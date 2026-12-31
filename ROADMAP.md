@@ -59,6 +59,16 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 - [ ] Lot D, expert technique : registre des scellés, convocations, dires et réponses, pré-rapport.
 - [ ] Lot E, expert technique : consignations, ordonnance de taxe, demande de déblocage.
 
+## Briques du quotidien
+
+- [ ] Lot F : empreinte SHA-256 et date d'import de chaque pièce, annexe d'intégrité au rapport (elle atteste l'absence de modification depuis l'import, pas l'authenticité avant).
+- [ ] Lot G : vérification d'un nom ou d'une société dans tous les dossiers, archivés compris (conflits d'intérêts).
+- [ ] Lot H : mode audience plein écran (conclusions, chronologie, citations clés).
+- [ ] Lot I : export pseudonymisé (codes SUJET_A, VICTIME_1), avec relecture obligatoire avant export.
+- [ ] Lot J : purge des dossiers clos, en tenant compte des sauvegardes et de la conservation comptable.
+- [ ] Lot K : lecteur audio et vidéo avec repères temporels, sans fichier temporaire en clair.
+- [ ] Lot L : transcription locale (Whisper), en option car le modèle est volumineux.
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.
