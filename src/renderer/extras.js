@@ -63,7 +63,7 @@ function timeline(events) {
       svg('text', { x: 900, y: 62 }, frDate(events[events.length - 1].date))),
     h('ol', { class: 'frise' }, events.map((e, i) => h('li', {},
       i > 0 && h('div', { class: 'gap' }, gapText(events[i - 1], e)),
-      h('strong', {}, [frDate(e.date), e.heure].filter(Boolean).join(' à ')), ` · ${e.description}`))),
+      h('strong', {}, [frDate(e.date), e.heure].filter(Boolean).join(' à ')), ` · ${[e.lieu, e.description].filter(Boolean).join(' : ')}`))),
   ];
 }
 

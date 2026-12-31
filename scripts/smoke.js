@@ -182,6 +182,54 @@ let lastPage;
   await page.getByText('DEMO-PAPIN').first().waitFor();
   assert.strictEqual(fs.readdirSync(saves).length, 2);
 
+  // Acteurs, glisser-déposer, chronomètre, journal, tableau de bord et verrouillage rapide.
+  await click('Missions');
+  await click('Ouvrir');
+  await page.getByText('Léonie Lancelin').first().waitFor();
+  await audit('dossier');
+  await click('Pièces');
+  const dropped = path.join(data, 'audition-deposee.txt');
+  fs.writeFileSync(dropped, 'contenu');
+  // Un vrai fichier est nécessaire pour obtenir son chemin : on passe par un champ de fichier temporaire.
+  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'file'; i.id = 'essai'; document.body.append(i); });
+  await page.locator('#essai').setInputFiles(dropped);
+  await page.evaluate(() => {
+    const input = document.getElementById('essai');
+    const transfer = new DataTransfer();
+    transfer.items.add(input.files[0]);
+    input.remove();
+    document.querySelector('.drop').dispatchEvent(new DragEvent('drop', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+  });
+  await toast('1 fichier(s) importé(s).');
+  await page.getByText('audition-deposee', { exact: true }).waitFor();
+  await audit('pièces');
+
+  await click('Temps et honoraires');
+  await click('Démarrer le chronomètre');
+  await click('Arrêter et enregistrer');
+  await toast('Temps enregistré.');
+  await click('Rapport');
+  await page.getByText('Rapport exporté en PDF').waitFor();
+
+  await click('Missions');
+  await page.getByText('Derniers dossiers consultés').waitFor();
+  await page.screenshot({ path: path.join(shots, 'tableau.png'), fullPage: true });
+  await audit('tableau de bord');
+
+  await click('Nouvelle mission');
+  await page.getByLabel(/^Référence/).fill('BROUILLON');
+  await page.keyboard.press('Control+l');
+  await page.getByText('Écran verrouillé').waitFor();
+  assert.strictEqual(await page.getByLabel(/^Référence/).isVisible(), false);
+  await audit('verrouillage rapide');
+  await page.getByLabel('Mot de passe').fill('mauvais');
+  await click('Reprendre');
+  await toast('Mot de passe incorrect.');
+  await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
+  await click('Reprendre');
+  assert.strictEqual(await page.getByLabel(/^Référence/).inputValue(), 'BROUILLON');
+  await click('Annuler');
+
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');
   await page.getByRole('button', { name: 'Ajouter' }).focus();

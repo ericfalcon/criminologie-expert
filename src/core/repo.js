@@ -8,7 +8,7 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
-  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire'], order: 'echeance IS NULL, echeance, id DESC' },
+  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience'], order: 'echeance IS NULL, echeance, id DESC' },
   contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
   constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
   seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
@@ -16,9 +16,10 @@ const TABLES = {
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
-  temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, origine, date_reception, note, fichier_nom', order: 'cote, id' },
-  evenement: { parent: 'mission_id', cols: ['date', 'heure', 'description', 'piece_id'], order: 'date, heure, id' },
+  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note'], order: 'role, nom' },
+  temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, fichier_nom', order: 'cote, id' },
+  evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
   trame: { cols: ['nom', 'contenu'], order: 'nom' },
@@ -148,12 +149,13 @@ function resetPlan(db, type) {
 const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 const SEARCHED = [
-  ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'questions']],
+  ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
+  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note']],
   ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],
-  ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'origine', 'note', 'fichier_nom']],
-  ['evenement', 'chrono', 'Chronologie', ['description']],
+  ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'etiquette', 'origine', 'note', 'fichier_nom']],
+  ['evenement', 'chrono', 'Chronologie', ['lieu', 'description']],
   ['entretien', 'entretiens', 'Entretien', ['personne', 'lieu', 'compte_rendu']],
   ['facteur', 'acte', 'Passage à l’acte', ['description', 'analyse']],
   ['constat', 'constats', 'Constat', ['categorie', 'description', 'recommandation']],
@@ -214,4 +216,65 @@ function compareEvaluations(db, firstId, secondId) {
   }));
 }
 
-module.exports = { getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+// ── Importation de fichiers : une pièce par fichier ──
+function importFiles(db, missionId, paths) {
+  const errors = [];
+  let added = 0;
+  for (const file of paths) {
+    try {
+      db.transaction(() => {
+        const piece = save(db, 'piece', { mission_id: missionId, titre: path.basename(file, path.extname(file)) });
+        attachFile(db, piece.id, file);
+      })();
+      added++;
+    } catch (err) {
+      errors.push(`${path.basename(file)} : ${err.code === 'EISDIR' ? 'les dossiers ne sont pas importés' : err.message}`);
+    }
+  }
+  return { added, errors };
+}
+
+// ── Journal des exports ──
+function log(db, missionId, action, now = new Date()) {
+  db.prepare('INSERT INTO journal (mission_id, date, action) VALUES (?, ?, ?)').run(missionId, now.toISOString(), action);
+}
+
+const journal = (db, missionId) => db.prepare('SELECT date, action FROM journal WHERE mission_id = ? ORDER BY id DESC LIMIT 100').all(missionId);
+
+// ── Chronomètre ──
+const chrono = (db) => db.prepare('SELECT c.mission_id, c.activite, c.debut, m.reference FROM chrono c JOIN mission m ON m.id = c.mission_id').get() || null;
+
+function startChrono(db, missionId, activite, now = new Date()) {
+  if (chrono(db)) throw new Error('Un chronomètre est déjà en cours.');
+  if (!String(activite || '').trim()) throw new Error('Indiquez l’activité.');
+  db.prepare('INSERT INTO chrono (id, mission_id, activite, debut) VALUES (1, ?, ?, ?)').run(missionId, String(activite).trim(), now.toISOString());
+}
+
+// Le temps mesuré est arrondi à la minute supérieure.
+function stopChrono(db, now = new Date()) {
+  const running = chrono(db);
+  if (!running) throw new Error('Aucun chronomètre en cours.');
+  const start = new Date(running.debut);
+  const minutes = Math.max(1, Math.ceil((now - start) / 60000));
+  return db.transaction(() => {
+    db.prepare('DELETE FROM chrono').run();
+    return save(db, 'temps', { mission_id: running.mission_id, date: start.toLocaleDateString('sv-SE'), activite: running.activite, minutes });
+  })();
+}
+
+// ── Tableau de bord ──
+// Noter la consultation ne doit pas déclencher à lui seul une sauvegarde automatique.
+function touch(db, missionId, now = new Date()) {
+  const { changes } = db.prepare('UPDATE mission SET consulte = ? WHERE id = ?').run(now.toISOString(), missionId);
+  db.openedAt += changes;
+}
+
+function dashboard(db) {
+  return {
+    recent: db.prepare('SELECT id, reference, titre FROM mission WHERE consulte IS NOT NULL ORDER BY consulte DESC LIMIT 5').all(),
+    unbilled: db.prepare('SELECT COALESCE(SUM(t.minutes), 0) AS minutes, COALESCE(SUM(t.minutes / 60.0 * m.taux_horaire), 0) AS amount FROM temps t JOIN mission m ON m.id = t.mission_id WHERE t.facture = 0').get(),
+    chrono: chrono(db),
+  };
+}
+
+module.exports = { importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

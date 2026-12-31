@@ -73,6 +73,7 @@ handle('session:create', (password) => {
 });
 handle('session:open', (password) => { lock(); db = store.open(dbFile(), password); });
 handle('session:lock', lock);
+handle('session:verify', (password) => store.verify(dbFile(), password));
 handle('session:password', (current, next) => store.changePassword(opened(), dbFile(), current, next));
 handle('session:backup', async () => {
   opened();
@@ -121,6 +122,18 @@ handle('data:reviews', () => repo.dueReviews(opened()));
 handle('data:compare', (a, b) => repo.compareEvaluations(opened(), a, b));
 handle('data:demo', () => demo.load(opened()));
 
+handle('piece:import', (missionId, paths) => repo.importFiles(opened(), missionId, paths));
+handle('piece:choose', async (missionId) => {
+  opened();
+  const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
+  return res.canceled ? null : repo.importFiles(opened(), missionId, res.filePaths);
+});
+handle('journal:list', (missionId) => repo.journal(opened(), missionId));
+handle('chrono:state', () => repo.chrono(opened()));
+handle('chrono:start', (missionId, activite) => repo.startChrono(opened(), missionId, activite));
+handle('chrono:stop', () => repo.stopChrono(opened()));
+handle('data:touch', (missionId) => repo.touch(opened(), missionId));
+handle('data:dashboard', () => repo.dashboard(opened()));
 handle('piece:attach', async (id) => {
   opened();
   const source = await chooseOpen([]);
@@ -129,7 +142,11 @@ handle('piece:attach', async (id) => {
 handle('piece:export', async (id) => {
   const file = repo.readFile(opened(), id);
   const target = await chooseSave(file.nom);
-  if (target) fs.writeFileSync(target, file.contenu);
+  if (target) {
+    fs.writeFileSync(target, file.contenu);
+    const piece = repo.get(opened(), 'piece', id);
+    repo.log(opened(), piece.mission_id, `Pièce « ${piece.titre} » exportée`);
+  }
   return target;
 });
 // Impression dans une fenêtre invisible : aucun fichier intermédiaire en clair sur le disque.
@@ -156,13 +173,19 @@ async function printPdf({ page, header, footer }) {
 handle('report:pdf', async (missionId, watermark) => {
   const mission = repo.get(opened(), 'mission', missionId);
   const target = await chooseSave(`rapport-${safeName(mission.reference)}.pdf`, 'pdf', 'Document PDF');
-  if (target) fs.writeFileSync(target, await printPdf(report.printable(opened(), missionId, watermark)));
+  if (target) {
+    fs.writeFileSync(target, await printPdf(report.printable(opened(), missionId, watermark)));
+    repo.log(opened(), missionId, 'Rapport exporté en PDF');
+  }
   return target;
 });
 handle('report:export', async (missionId) => {
   const mission = repo.get(opened(), 'mission', missionId);
   const target = await chooseSave(`rapport-${safeName(mission.reference)}.docx`, 'docx', 'Document Word');
-  if (target) fs.writeFileSync(target, await report.toBuffer(opened(), missionId));
+  if (target) {
+    fs.writeFileSync(target, await report.toBuffer(opened(), missionId));
+    repo.log(opened(), missionId, 'Rapport exporté en Word');
+  }
   return target;
 });
 

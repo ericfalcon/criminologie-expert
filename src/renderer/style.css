@@ -27,7 +27,7 @@ button.danger { color: var(--danger); }
 :focus-visible { outline: 3px solid #e0a100; outline-offset: 1px; }
 .dimensions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .dimensions h2 { margin-top: 0; }
-.filter { max-width: 340px; margin-bottom: 12px; }
+.filter { max-width: 620px; margin-bottom: 12px; }
 .tabs button.active { text-decoration: underline; }
 @media (max-width: 700px) { .dimensions { grid-template-columns: 1fr; } }
 .snippet { max-width: 420px; }
@@ -46,6 +46,10 @@ ol li.row { margin-bottom: 8px; }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
 caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
+.drop { border: 2px dashed var(--control); }
+.drop.over { background: #e8eefb; }
+button.link { border: 0; padding: 2px 0; min-height: 24px; color: var(--accent); text-decoration: underline; text-align: left; }
+[hidden] { display: none !important; }
 .muted { color: var(--muted); font-size: 13px; }
 .lock { max-width: 420px; margin: 10vh auto; }
 .late { color: var(--danger); font-weight: 600; }

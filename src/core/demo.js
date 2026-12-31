@@ -19,6 +19,8 @@ function load(db) {
       type: 'Évaluation criminologique',
       contact_id: repo.save(db, 'contact', { nom: 'Me Exemple (fictif)', qualite: 'Avocat' }).id,
       taux_horaire: 90,
+      juridiction: 'Tribunal du Mans (1933)',
+      resume: 'Le 2 février 1933, au Mans, Léonie Lancelin et sa fille Geneviève sont tuées par leurs deux employées, Christine et Léa Papin.',
       date_mission: '2027-01-11',
       echeance: '2027-03-15',
       questions: '1. Quels éléments ont pu permettre le passage à l’acte ?\n2. Comment les quatre dimensions se combinent-elles ?',
@@ -28,7 +30,10 @@ function load(db) {
       conclusions: '',
     });
 
-    const piece = (cote, titre, origine) => repo.save(db, 'piece', { mission_id: m.id, cote, titre, origine });
+    for (const [role, nom] of [['Mis en cause', 'Christine Papin'], ['Mis en cause', 'Léa Papin'], ['Victime', 'Léonie Lancelin'], ['Victime', 'Geneviève Lancelin']]) {
+      repo.save(db, 'acteur', { mission_id: m.id, role, nom });
+    }
+    const piece = (cote, titre, origine) => repo.save(db, 'piece', { mission_id: m.id, cote, titre, origine, etiquette: 'Autre' });
     const presse = piece('P1', 'Récit du procès dans la presse de l’époque', 'RetroNews (BnF)');
     const notice = piece('P2', 'Notice « Affaire Papin (1933) »', 'Criminocorpus');
 

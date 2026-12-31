@@ -172,6 +172,45 @@ test('le PDF reprend le contenu et échappe le texte saisi', () => {
   db.close();
 });
 
+test('importation de fichiers, journal, chronomètre et tableau de bord', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-imp-'));
+  fs.writeFileSync(path.join(dir, 'audition.txt'), 'x');
+  const before = repo.list(db, 'piece', m.id).length;
+  const res = repo.importFiles(db, m.id, [path.join(dir, 'audition.txt'), dir, path.join(dir, 'absent.pdf')]);
+  assert.strictEqual(res.added, 1);
+  assert.strictEqual(res.errors.length, 2);
+  assert.strictEqual(repo.list(db, 'piece', m.id).length, before + 1, 'aucune pièce vide en cas d’échec');
+
+  repo.startChrono(db, m.id, 'Lecture', new Date('2027-02-01T10:00:00Z'));
+  assert.throws(() => repo.startChrono(db, m.id, 'Autre'), /déjà en cours/);
+  assert.strictEqual(repo.stopChrono(db, new Date('2027-02-01T10:30:30Z')).minutes, 31);
+  assert.strictEqual(repo.chrono(db), null);
+  assert.strictEqual(repo.dashboard(db).unbilled.minutes, 121);
+  for (const temps of repo.list(db, 'temps', m.id)) repo.save(db, 'temps', { id: temps.id, facture: '1' });
+  assert.strictEqual(repo.dashboard(db).unbilled.minutes, 0);
+
+  repo.log(db, m.id, 'Rapport exporté en PDF');
+  assert.strictEqual(repo.journal(db, m.id)[0].action, 'Rapport exporté en PDF');
+  db.close();
+});
+
+test('consulter un dossier ne déclenche pas de sauvegarde ; anciens statuts convertis', () => {
+  const file = tmp();
+  let db = store.create(file, PASSWORD);
+  const m = repo.save(db, 'mission', { reference: 'R', titre: 't', statut: 'Rendue' });
+  db.close();
+  db = store.open(file, PASSWORD);
+  repo.touch(db, m.id);
+  assert.strictEqual(store.hasChanges(db), false);
+  assert.strictEqual(repo.dashboard(db).recent[0].reference, 'R');
+  assert.strictEqual(repo.get(db, 'mission', m.id).statut, 'Rapport rendu');
+  assert.throws(() => store.verify(file, 'mauvais mot de passe'), /incorrect/);
+  store.verify(file, PASSWORD);
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

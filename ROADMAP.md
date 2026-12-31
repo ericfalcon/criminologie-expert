@@ -32,6 +32,13 @@
 - [ ] Placer les éléments du schéma à la main et le reprendre dans le rapport.
 - [ ] Lettre de mission, devis et suivi des honoraires (la facturation suit des règles légales à vérifier).
 
+## Cahier des charges « Dossier »
+
+- [x] Lot 1 : acteurs et références judiciaires, statuts, étiquettes, glisser-déposer, lieu des faits.
+- [x] Lot 2 : tableau de bord, Ctrl+L, chronomètre, journal des exports.
+- [ ] Lot 3 : contrôles avant export, PDF protégé par mot de passe.
+- [ ] Lot 4 : devis et paiements, puis factures et mémoires de frais (barèmes à reprendre des textes officiels).
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.

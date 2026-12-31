@@ -1,18 +1,27 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const CHANNELS = [
   'session:state', 'session:create', 'session:open', 'session:lock', 'session:password', 'session:backup', 'session:restore',
   'data:list', 'data:get', 'data:save', 'data:remove', 'data:evaluate', 'data:demo', 'plan:get', 'plan:save', 'plan:reset', 'data:search', 'data:reviews', 'data:compare',
-  'backup:state', 'backup:choose', 'backup:disable', 'report:pdf', 'piece:attach', 'piece:export', 'report:export',
+  'backup:state', 'backup:choose', 'backup:disable', 'report:pdf', 'session:verify', 'piece:choose', 'journal:list', 'chrono:state', 'chrono:start', 'chrono:stop', 'data:touch', 'data:dashboard', 'piece:attach', 'piece:export', 'report:export',
 ];
+
+async function invoke(channel, ...args) {
+  const res = await ipcRenderer.invoke(channel, ...args);
+  if (!res.ok) throw new Error(res.error);
+  return res.value;
+}
 
 contextBridge.exposeInMainWorld('api', {
   async call(channel, ...args) {
     if (!CHANNELS.includes(channel)) throw new Error('Action inconnue.');
-    const res = await ipcRenderer.invoke(channel, ...args);
-    if (!res.ok) throw new Error(res.error);
-    return res.value;
+    return invoke(channel, ...args);
+  },
+  // Fichiers glissés-déposés : les chemins sont tirés ici des fichiers réels, l'interface n'en fournit aucun.
+  importDropped(missionId, files) {
+    const paths = Array.from(files, (file) => webUtils.getPathForFile(file)).filter(Boolean);
+    return invoke('piece:import', missionId, paths);
   },
 });

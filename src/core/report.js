@@ -41,7 +41,18 @@ function content(db, missionId) {
   };
 
   const sections = {
-    questions: () => out.push(...prose(m.questions)),
+    questions: () => {
+      out.push(...prose(m.questions));
+      if (m.resume) {
+        h2('Résumé des faits');
+        out.push(...prose(m.resume));
+      }
+      const acteurs = repo.list(db, 'acteur', missionId);
+      if (acteurs.length) {
+        h2('Parties et intervenants');
+        list(acteurs, (a) => `${a.role} : ${a.nom}`);
+      }
+    },
     personne: () => out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, '')),
     contexte: () => out.push(...prose(m.contexte)),
     methode: () => {
@@ -55,7 +66,7 @@ function content(db, missionId) {
         list(entretiens, (e) => [frDate(e.date), e.personne, e.lieu, e.duree_min && `${e.duree_min} min`].filter(Boolean).join(' – '), 'Aucun entretien enregistré.');
       }
     },
-    chrono: () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)}${e.heure ? ` à ${e.heure}` : ''} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.'),
+    chrono: () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)}${e.heure ? ` à ${e.heure}` : ''}${e.lieu ? `, ${e.lieu}` : ''} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.'),
     entretiens: () => {
       for (const e of entretiens) {
         h2([e.personne, frDate(e.date)].filter(Boolean).join(' – '));
@@ -126,6 +137,7 @@ function content(db, missionId) {
     { kind: 'title', text: type.nom },
     field('Référence', m.reference),
     field('Objet', m.titre),
+    ...[['Numéro de parquet, d’instruction ou RG', m.numero], ['Juridiction', m.juridiction], ['Magistrat mandant', m.magistrat]].filter(([, value]) => value).map(([label, value]) => field(label, value)),
     field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
     field('Date de la mission', frDate(m.date_mission)),
     field('Échéance', frDate(m.echeance)),

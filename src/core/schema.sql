@@ -206,3 +206,27 @@ CREATE TABLE IF NOT EXISTS reglage (
   dossier_sauvegarde TEXT
 );
 INSERT OR IGNORE INTO reglage (id) VALUES (1);
+
+CREATE TABLE IF NOT EXISTS acteur (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  nom TEXT NOT NULL,
+  coordonnees TEXT,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS journal (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  action TEXT NOT NULL
+);
+
+-- Un seul chronomètre à la fois ; il survit au verrouillage et à la fermeture.
+CREATE TABLE IF NOT EXISTS chrono (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  activite TEXT NOT NULL,
+  debut TEXT NOT NULL
+);

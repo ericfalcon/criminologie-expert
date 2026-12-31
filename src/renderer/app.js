@@ -34,6 +34,8 @@ const guard = (fn) => async (event) => {
 
 const button = (text, fn, cls = '') => h('button', { type: 'button', class: cls, onclick: guard(fn) }, text);
 const today = () => new Date().toLocaleDateString('sv-SE');
+const duration = (min) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+const euros = (n) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 const frDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '');
 
 function focusStart(container) {
@@ -138,6 +140,7 @@ function collection({ table, parent, fields, title, line, empty, extra, changed,
 
 // ── Verrouillage ───────────────────────────────────────
 async function showLock() {
+  removeMask();
   edited.clear();
   const state = await call('session:state');
   const password = h('input', { type: 'password', name: 'password', required: true, autocomplete: 'off' });
@@ -199,6 +202,42 @@ function layout(active, ...content) {
   }
 }
 
+let mask = null;
+function removeMask() {
+  mask?.remove();
+  mask = null;
+  root.hidden = false;
+}
+
+// Ctrl+L : cache tout immédiatement. Le mot de passe rend l'écran tel qu'il était, saisies comprises.
+async function quickLock() {
+  if (mask || !(await call('session:state')).open) return;
+  const title = document.title;
+  const password = h('input', { type: 'password', required: true, autocomplete: 'off' });
+  root.hidden = true;
+  document.getElementById('toast').textContent = '';
+  document.title = 'Verrouillé – Criminologie Expert';
+  const el = h('form', { class: 'card lock' }, h('h1', {}, 'Écran verrouillé'), h('label', {}, 'Mot de passe', password),
+    h('button', { type: 'submit', class: 'primary' }, 'Reprendre'));
+  el.addEventListener('submit', guard(async () => {
+    await call('session:verify', password.value);
+    removeMask();
+    document.title = title;
+  }));
+  mask = h('main', {}, el);
+  document.body.append(mask);
+  password.focus();
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+    e.preventDefault();
+    quickLock().catch((err) => toast(err.message, true));
+  }
+});
+// Un fichier lâché à côté de la zone prévue ne doit rien faire.
+for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
+
 async function lockNow() {
   const warning = await call('session:lock');
   await showLock();
@@ -206,7 +245,9 @@ async function lockNow() {
 }
 
 // ── Missions ───────────────────────────────────────────
-const STATUTS = ['En cours', 'En attente', 'Rendue', 'Archivée'];
+const STATUTS = ['En cours', 'En attente de pièces', 'Rapport rendu', 'Archivée'];
+const ROLES = ['Mis en cause', 'Victime', 'Partie civile', 'Avocat de la défense', 'Avocat de la partie civile', 'Magistrat', 'Témoin', 'Expert', 'Autre'];
+const ETIQUETTES = ['Audition', 'Procès-verbal', 'Expertise psychiatrique ou psychologique', 'Rapport médical', 'Scellé', 'Photographie', 'Enregistrement audio', 'Courrier', 'Autre'];
 async function missionFields() {
   const contacts = await call('data:list', 'contact');
   return [
@@ -216,22 +257,34 @@ async function missionFields() {
     ['contact_id', 'Commanditaire (annuaire)', 'select', [['', 'Aucun'], ...contacts.map((c) => [c.id, [c.nom, c.qualite].filter(Boolean).join(', ')])]],
     ['commanditaire', 'Commanditaire hors annuaire'],
     ['statut', 'Statut', 'select', STATUTS],
+    ['numero', 'Numéro de parquet, d’instruction ou RG'],
+    ['juridiction', 'Juridiction'],
+    ['magistrat', 'Magistrat mandant'],
     ['date_mission', 'Date de la mission', 'date'],
+    ['date_audience', 'Date d’audience', 'date'],
     ['echeance', 'Échéance', 'date'],
     ['taux_horaire', 'Taux horaire (€)', 'number'],
-    ['questions', 'Demande et questions posées', 'textarea'],
+    ['resume', 'Résumé des faits', 'textarea'],
+    ['questions', 'Mission confiée et questions posées', 'textarea'],
   ];
 }
 
-async function showHome(filter = '') {
+async function showHome(filter = '', statut = '') {
   const [missions, contacts, fields, reviews, backup] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews'), call('backup:state')]);
+  const board = await call('data:dashboard');
   const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
-  const closed = (m) => m.statut === 'Rendue' || m.statut === 'Archivée';
-  const upcoming = missions.filter((m) => m.echeance && !closed(m)).slice(0, 3);
-  const shown = missions.filter((m) => !filter || typeDe(m.type).nom === filter);
+  const closed = (m) => m.statut === 'Rapport rendu' || m.statut === 'Archivée';
+  const dates = missions.filter((m) => !closed(m)).flatMap((m) => [['Rapport à rendre', m.echeance], ['Audience', m.date_audience]]
+    .filter(([, date]) => date && (date >= today() || date === m.echeance))
+    .map(([label, date]) => ({ label, date, m })));
+  const upcoming = dates.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
+  const shown = missions.filter((m) => (!filter || typeDe(m.type).nom === filter) && (!statut || m.statut === statut));
+  const status = h('select', { 'aria-label': 'Filtrer par statut' }, h('option', { value: '' }, 'Tous les statuts'), STATUTS.map((s) => h('option', { value: s }, s)));
+  status.value = statut;
+  status.addEventListener('change', guard(() => showHome(filter, status.value)));
   const select = h('select', { 'aria-label': 'Filtrer par type' }, h('option', { value: '' }, 'Tous les types'), TYPES.map((t) => h('option', { value: t.nom }, t.nom)));
   select.value = filter;
-  select.addEventListener('change', guard(() => showHome(select.value)));
+  select.addEventListener('change', guard(() => showHome(select.value, statut)));
 
   layout('missions',
     h('div', { class: 'row' },
@@ -244,15 +297,26 @@ async function showHome(filter = '') {
     (!backup.folder || backup.missing) && h('div', { class: 'card row' },
       h('span', { class: 'grow late' }, backup.missing ? 'Le dossier de sauvegarde est introuvable.' : 'La sauvegarde automatique n’est pas activée.'),
       button('Régler la sauvegarde', showSettings)),
-    upcoming.length > 0 && h('div', { class: 'card' },
-      h('strong', {}, 'Prochaines échéances'),
-      upcoming.map((m) => h('div', { class: m.echeance < today() ? 'late' : '' }, `${frDate(m.echeance)} · ${m.reference} · ${m.titre}`))),
+    missions.length > 0 && h('div', { class: 'dimensions' },
+      h('section', { class: 'card' },
+        h('h2', {}, 'Échéances et audiences'),
+        upcoming.length ? upcoming.map((u) => h('div', { class: u.date < today() ? 'late' : '' }, `${frDate(u.date)}${u.date < today() ? ' (dépassée)' : ''} · ${u.label} · ${u.m.reference}`)) : h('p', { class: 'muted' }, 'Rien à venir.')),
+      h('section', { class: 'card' },
+        h('h2', {}, 'Derniers dossiers consultés'),
+        board.recent.length ? board.recent.map((r) => h('div', {}, button(`${r.reference} · ${r.titre}`, () => showMission(r.id), 'link'))) : h('p', { class: 'muted' }, 'Aucun pour le moment.')),
+      h('section', { class: 'card' },
+        h('h2', {}, 'Temps non facturé'),
+        h('p', {}, `${duration(board.unbilled.minutes)} · ${euros(board.unbilled.amount)} à titre indicatif`),
+        board.chrono && button(`Chronomètre en cours : ${board.chrono.reference}`, () => showMission(board.chrono.mission_id, 'temps'), 'link')),
+      h('section', { class: 'card' },
+        h('h2', {}, 'Sauvegarde'),
+        h('p', {}, backup.last ? `Dernière copie automatique : ${backup.last}.` : 'Aucune copie automatique pour le moment.'))),
     reviews.length > 0 && h('div', { class: 'card' },
       h('strong', {}, 'Réévaluations à prévoir'),
       reviews.slice(0, 5).map((r) => h('div', { class: 'row' },
         h('span', { class: r.prochaine <= today() ? 'grow late' : 'grow' }, `${frDate(r.prochaine)}${r.prochaine <= today() ? ' (à faire)' : ''} · ${r.reference} · ${r.grille_nom}`),
         button('Voir', () => showMission(r.mission_id, 'evaluations'))))),
-    missions.length > 0 && h('div', { class: 'filter' }, select),
+    missions.length > 0 && h('div', { class: 'row filter' }, h('div', { class: 'grow' }, select), h('div', { class: 'grow' }, status)),
     shown.length ? shown.map((m) => describeCard(h('div', { class: 'card row' },
       h('div', { class: 'grow' },
         h('strong', {}, `${m.reference} · ${m.titre}`),
@@ -277,6 +341,7 @@ const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à ex
 
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
+  await call('data:touch', id);
   const parent = ['mission_id', id];
   const tabs = ['mission', ...typeDe(m.type).onglets, 'rapport', 'temps'];
   if (!tabs.includes(tab)) tab = 'mission';
@@ -289,12 +354,17 @@ async function showMission(id, tab = 'mission') {
   }, extra);
 
   const views = {
-    mission: () => missionForm(fields, [button('Supprimer la mission', async () => {
+    mission: () => h('div', {}, missionForm(fields, [button('Supprimer la mission', async () => {
       if (!window.confirm('Supprimer définitivement la mission et tout son dossier ?')) return;
       edited.clear();
       await call('data:remove', 'mission', id);
       await showHome();
     }, 'danger')]),
+      collection({
+        table: 'acteur', parent, title: 'Parties et intervenants', empty: 'Aucun intervenant enregistré.',
+        fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['coordonnees', 'Coordonnées'], ['note', 'Notes', 'textarea']],
+        line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.coordonnees].filter(Boolean).join(' · '))],
+      })),
 
     personne: () => missionForm([
       ['personne_nom', 'Nom et prénom'],
@@ -302,17 +372,36 @@ async function showMission(id, tab = 'mission') {
       ['personne_infos', 'Renseignements utiles', 'large'],
     ]),
 
-    pieces: () => collection({
+    pieces: () => {
+      const holder = h('div');
+      const list = () => collection({
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
-      fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['origine', 'Transmise par'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · '))],
+      fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
+      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · '))],
       extra: (r, refresh) => [
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
         r.fichier_nom && button('Exporter', async () => {
           if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
         }),
       ],
-    }),
+      });
+      const done = (res) => {
+        if (!res) return;
+        holder.replaceChildren(list());
+        toast(res.errors.length ? `${res.added} importé(s). ${res.errors.join(' ; ')}` : `${res.added} fichier(s) importé(s).`, res.errors.length > 0);
+      };
+      const zone = h('div', { class: 'card drop' },
+        h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base.'),
+        button('Importer des fichiers', async () => { if (leave()) done(await call('piece:choose', id)); }));
+      zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
+      zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+      zone.addEventListener('drop', guard(async (e) => {
+        zone.classList.remove('over');
+        if (e.dataTransfer.files.length && leave()) done(await window.api.importDropped(id, Array.from(e.dataTransfer.files)));
+      }));
+      holder.append(list());
+      return h('div', {}, zone, holder);
+    },
 
     chrono: () => {
       const frise = h('div');
@@ -321,9 +410,9 @@ async function showMission(id, tab = 'mission') {
       table: 'evenement', parent, title: 'Chronologie des faits', empty: 'Aucun événement enregistré.',
       fields: async () => {
         const pieces = await call('data:list', 'piece', id);
-        return [['date', 'Date', 'date', 'required'], ['heure', 'Heure (si connue)', 'time'], ['description', 'Événement', 'textarea', 'required'], ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
+        return [['date', 'Date', 'date', 'required'], ['heure', 'Heure (si connue)', 'time'], ['lieu', 'Lieu'], ['description', 'Événement', 'textarea', 'required'], ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
       },
-      line: (r) => [h('strong', {}, [frDate(r.date), r.heure].filter(Boolean).join(' à ')), h('div', {}, r.description)],
+      line: (r) => [h('strong', {}, [frDate(r.date), r.heure].filter(Boolean).join(' à ')), h('div', {}, [r.lieu, r.description].filter(Boolean).join(' : '))],
       });
       return h('div', {}, frise, list);
     },
@@ -400,19 +489,30 @@ async function showMission(id, tab = 'mission') {
 
     evaluations: () => evaluationsView(id),
 
-    rapport: () => h('div', {},
+    rapport: () => {
+      const history = h('div');
+      const refreshHistory = async () => {
+        const rows = await call('journal:list', id);
+        history.replaceChildren(h('h2', {}, 'Journal des exports'), rows.length
+          ? h('ul', {}, rows.map((r) => h('li', {}, `${new Date(r.date).toLocaleString('fr-FR')} · ${r.action}`)))
+          : h('p', { class: 'muted' }, 'Aucun export.'));
+      };
+      refreshHistory().catch((err) => toast(err.message, true));
+      return h('div', {},
       h('p', { class: 'muted' }, `Plan adapté au type « ${typeDe(m.type).nom} ». Le document Word reprend le contenu du dossier, comptes rendus d’entretien complets compris. Relisez-le avant envoi.`),
       missionForm([['contexte', 'Contexte', 'textarea'], ['methodologie', 'Méthodologie', 'textarea'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
       button('Exporter le rapport Word', async () => {
         if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
-        if (await call('report:export', id)) toast('Rapport exporté. Le fichier Word n’est pas chiffré.');
+        if (await call('report:export', id)) { await refreshHistory(); toast('Rapport exporté. Le fichier Word n’est pas chiffré.'); }
       }, 'primary'),
       h('div', { class: 'card' },
         h('label', {}, 'Filigrane du PDF (laisser vide pour aucun)', h('input', { type: 'text', id: 'filigrane', value: 'Confidentiel' })),
         button('Exporter le rapport PDF', async () => {
           if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
-          if (await call('report:pdf', id, document.getElementById('filigrane').value)) toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.');
-        }, 'primary'))),
+          if (await call('report:pdf', id, document.getElementById('filigrane').value)) { await refreshHistory(); toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.'); }
+        }, 'primary')),
+      history);
+    },
 
     temps: () => {
       const total = h('p', {});
@@ -423,11 +523,11 @@ async function showMission(id, tab = 'mission') {
       };
       const list = collection({
         table: 'temps', parent, title: 'Temps passé', empty: 'Aucun temps saisi.',
-        fields: [['date', 'Date', 'date'], ['activite', 'Activité', 'text', 'required'], ['minutes', 'Durée (minutes)', 'number', 'required']],
-        line: (r) => { update(); return `${frDate(r.date)} · ${r.activite} · ${r.minutes} min`; },
+        fields: [['date', 'Date', 'date'], ['activite', 'Activité', 'text', 'required'], ['minutes', 'Durée (minutes)', 'number', 'required'], ['facture', 'Déjà facturé', 'select', [['0', 'Non'], ['1', 'Oui']]]],
+        line: (r) => { update(); return `${frDate(r.date)} · ${r.activite} · ${r.minutes} min${r.facture ? ' · facturé' : ''}`; },
       });
       update();
-      return h('div', {}, list, total);
+      return h('div', {}, stopwatch(id), list, total);
     },
   };
 
@@ -442,6 +542,32 @@ async function showMission(id, tab = 'mission') {
       return b;
     })),
     views[tab]());
+}
+
+// ── Chronomètre ────────────────────────────────────────
+function stopwatch(missionId) {
+  const box = h('div', { class: 'card' });
+  const draw = async () => {
+    const running = await call('chrono:state');
+    if (running && running.mission_id === missionId) {
+      box.replaceChildren(
+        h('p', { role: 'status' }, `Chronomètre lancé à ${new Date(running.debut).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} : ${running.activite}`),
+        button('Arrêter et enregistrer', async () => {
+          if (!leave()) return;
+          await call('chrono:stop');
+          await showMission(missionId, 'temps');
+          toast('Temps enregistré.');
+        }, 'primary'));
+    } else if (running) {
+      box.replaceChildren(h('p', {}, `Un chronomètre tourne sur le dossier ${running.reference}.`), button('Ouvrir ce dossier', () => showMission(running.mission_id, 'temps')));
+    } else {
+      const activity = h('input', { type: 'text', 'data-outil': true, value: 'Étude des pièces' });
+      box.replaceChildren(h('label', {}, 'Activité à chronométrer', activity),
+        button('Démarrer le chronomètre', async () => { await call('chrono:start', missionId, activity.value); await draw(); box.querySelector('button').focus(); }, 'primary'));
+    }
+  };
+  draw().catch((err) => toast(err.message, true));
+  return box;
 }
 
 // ── Évaluation ─────────────────────────────────────────
@@ -561,7 +687,7 @@ async function showSettings() {
       h('p', {}, 'La sauvegarde est chiffrée avec votre mot de passe. Conservez-la sur un autre support.'),
       button('Créer une sauvegarde', async () => { if (await call('session:backup')) toast('Sauvegarde créée.'); }, 'primary')),
     h('h2', {}, 'Mot de passe'), el,
-    h('p', { class: 'muted' }, 'Le logiciel se verrouille après 15 minutes sans activité.'));
+    h('p', { class: 'muted' }, 'Le logiciel se verrouille après 15 minutes sans activité. Ctrl+L masque immédiatement l’écran sans perdre les saisies en cours.'));
 }
 
 // Verrouillage automatique, annoncé une minute avant : toute action le repousse.

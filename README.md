@@ -23,6 +23,9 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 ## Ce qu'il fait
 
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.
+- **Dossier judiciaire** : numéro de parquet ou RG, juridiction, magistrat, parties et intervenants, date d'audience.
+- **Pièces** : glisser-déposer ou importation multiple, étiquettes.
+- **Quotidien** : tableau de bord, chronomètre, temps non facturé, journal des exports, Ctrl+L pour masquer l'écran sans perdre les saisies.
 - **Constats** : incohérences, risques et recommandations classés par priorité.
 - **Dossier** : personne évaluée, pièces reçues (fichiers joints), chronologie des faits.
 - **Entretiens** : trames personnalisables et comptes rendus.

@@ -9,6 +9,11 @@ const MIN_PASSWORD = 10;
 
 const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
+// Vérifie le mot de passe sans toucher à la base ouverte.
+function verify(file, password) {
+  unlock(file, password, { readonly: true }).close();
+}
+
 function checkNewPassword(password) {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
     throw new Error(`Le mot de passe doit compter au moins ${MIN_PASSWORD} caractères.`);
@@ -35,14 +40,17 @@ function init(db) {
   db.exec(SCHEMA);
   // Colonnes ajoutées après la première version.
   const added = {
-    mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL']],
-    evenement: [['heure', 'TEXT']],
+    mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT']],
+    evenement: [['heure', 'TEXT'], ['lieu', 'TEXT']],
+    piece: [['etiquette', 'TEXT']],
+    temps: [['facture', 'INTEGER NOT NULL DEFAULT 0']],
     evaluation: [['prochaine', 'TEXT']],
   };
   for (const [table, list] of Object.entries(added)) {
     const columns = new Set(db.pragma(`table_info(${table})`).map((c) => c.name));
     for (const [name, type] of list) if (!columns.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
+  db.exec("UPDATE mission SET statut = 'En attente de pièces' WHERE statut = 'En attente'; UPDATE mission SET statut = 'Rapport rendu' WHERE statut = 'Rendue'");
   db.openedAt = db.prepare('SELECT total_changes() AS n').get().n;
   return db;
 }
@@ -114,4 +122,4 @@ function autoBackup(db, file, now = new Date()) {
 // Rien à sauvegarder si la base n'a pas été modifiée depuis son ouverture.
 const hasChanges = (db) => db.prepare('SELECT total_changes() AS n').get().n > db.openedAt;
 
-module.exports = { autoFolder, setAutoFolder, autoBackups, autoBackup, hasChanges, create, open, changePassword, backup, restore, MIN_PASSWORD };
+module.exports = { verify, autoFolder, setAutoFolder, autoBackups, autoBackup, hasChanges, create, open, changePassword, backup, restore, MIN_PASSWORD };
