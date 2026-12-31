@@ -1,0 +1,40 @@
+# Feuille de route
+
+## Étape 1 — Essai par des praticiens (avant tout nouveau développement)
+
+- [ ] Installer la version Windows et vérifier qu'elle démarre, crée la base et exporte un rapport.
+- [ ] La faire essayer à deux ou trois criminologues, avec des dossiers fictifs.
+- [ ] Valider les quatre dimensions du passage à l'acte et leurs rôles.
+- [ ] Valider les neuf types de mission et le plan de chaque rapport.
+- [ ] Demander ce qu'ils utilisent aujourd'hui et ce qui leur manque.
+
+## Étape 2 — Indispensable avant un usage réel
+
+- [ ] Avis d'un juriste ou d'un DPO : données pénales (RGPD, article 10), santé, durées de conservation, information des personnes.
+- [ ] Suppression et archivage des dossiers selon ces durées ; effacement réel des données supprimées.
+- [ ] Essai avec NVDA et audit RGAA.
+- [ ] Vérifier le démarrage du logiciel compilé dans la compilation automatique.
+- [ ] Mettre à jour les dépendances signalées par `npm audit` (outils de compilation).
+- [ ] Sauvegarde rappelée automatiquement.
+
+## Étape 3 — Confort de travail (ordre à fixer après les essais)
+
+- [ ] Modèles de rapport modifiables et en-tête du cabinet.
+- [ ] Export PDF.
+- [ ] Bibliothèque de formules et de paragraphes types.
+- [ ] Recherche dans tous les dossiers.
+- [ ] Agenda des rendez-vous et échéances.
+- [ ] Schéma de relations et frise chronologique, avec une version texte accessible.
+- [ ] Lettre de mission, devis et suivi des honoraires (la facturation suit des règles légales à vérifier).
+
+## Étape 4 — Commercialisation
+
+- [ ] Nom définitif et icône.
+- [ ] Licences (réutiliser `esculab-license-api` est à étudier).
+- [ ] Signature de l'installateur Windows.
+- [ ] Guide utilisateur.
+
+## Écarté pour l'instant
+
+- Aide à la rédaction par IA : demande un modèle installé sur le poste, à étudier après les essais.
+- Score automatique de risque : le jugement reste celui de l'expert.
