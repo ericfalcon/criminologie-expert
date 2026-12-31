@@ -115,7 +115,25 @@ function content(db, missionId) {
     return found;
   }
 
+  // Extraits retenus pour le rapport.
+  const extraits = repo.list(db, 'extrait', missionId).filter((x) => x.retenu !== 'non');
+  const quote = (x) => `${x.auteur ? `${x.auteur} – ` : ''}${x.statut} : « ${x.texte.trim()} »${source(x.piece_id && `${pieceName(x.piece_id)}${x.page ? `, page ${x.page}` : ''}`)}`;
+
   const sections = {
+    matrice: () => {
+      const events = repo.list(db, 'evenement', missionId);
+      for (const e of events) {
+        const rows = extraits.filter((x) => x.evenement_id === e.id);
+        if (!rows.length) continue;
+        h2(`${frDate(e.date)}${e.heure ? ` à ${e.heure}` : ''} – ${e.description}`);
+        list(rows, quote, '');
+      }
+      const others = extraits.filter((x) => !x.evenement_id);
+      if (others.length) {
+        h2('Extraits non rattachés à un événement');
+        list(others, quote, '');
+      }
+    },
     questions: () => {
       out.push(...prose(m.questions));
       if (m.resume) {
@@ -350,7 +368,8 @@ function content(db, missionId) {
       field('Échéance', frDate(m.echeance)),
     );
   }
-  plan.sections.filter((x) => x.actif).forEach((x, i) => {
+  // Sans extrait retenu, la section de confrontation n'apparaît pas.
+  plan.sections.filter((x) => x.actif && (x.cle !== 'matrice' || extraits.length)).forEach((x, i) => {
     out.push(title(`${(type.romains && ROMAINS[i]) || i + 1}. ${x.titre}`));
     sections[x.cle]();
   });

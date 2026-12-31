@@ -349,7 +349,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
@@ -550,6 +550,24 @@ async function showMission(id, tab = 'mission') {
           if (await call('report:pdf', id, document.getElementById('filigrane').value)) { await refreshHistory(); toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.'); }
         }, 'primary')),
       history);
+    },
+
+    extraits: () => {
+      const box = h('div', {}, h('p', {}, 'Chargement…'));
+      extractFields(id).then(({ fields, describe }) => box.replaceChildren(
+        h('p', { class: 'muted' }, 'Un extrait garde sa source et son statut. Pour le relever depuis une pièce : onglet « Pièces », « Voir le texte », sélectionnez le passage puis « Relever un extrait ».'),
+        collection({
+          table: 'extrait', parent, title: 'Extraits du dossier', empty: 'Aucun extrait.', fields,
+          line: (x) => describe(x),
+          extra: (x) => x.piece_id && button('Ouvrir la source', async () => { if (leave()) await showPieceText(id, x.piece_id, x.page); }),
+        }))).catch((err) => toast(err.message, true));
+      return box;
+    },
+
+    matrice: () => {
+      const box = h('div', {}, h('p', {}, 'Chargement…'));
+      matrixView(id).then((view) => box.replaceChildren(view)).catch((err) => toast(err.message, true));
+      return box;
     },
 
     memoire: () => memoireView(m, parent, missionForm),

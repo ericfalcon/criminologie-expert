@@ -311,6 +311,8 @@ let lastPage;
   await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, scan);
   await click('Missions');
   await click('Ouvrir');
+  await page.getByLabel('Type de mission').selectOption('Évaluation criminologique');
+  await click('Enregistrer');
   await click('Pièces');
   await click('Importer des fichiers');
   await page.locator('.card', { hasText: 'attestation.png' }).getByText('Texte lu : 1 page').waitFor({ timeout: 60000 });
@@ -324,6 +326,32 @@ let lastPage;
   await page.getByText('vérifiez toute citation').waitFor();
   await page.getByText(/boulangerie/).first().waitFor();
   await audit('texte d’une pièce');
+
+  // Extrait relevé depuis le texte, rattaché à un événement, puis lu dans la matrice.
+  await page.evaluate(() => {
+    const node = document.querySelector('#page-1 .texte').firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, 'Attestation du voisin'.length);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await click('Relever un extrait, page 1');
+  assert.strictEqual(await page.locator('textarea[name="texte"]').inputValue(), 'Attestation du voisin');
+  await page.locator('input[name="auteur"]').fill('Voisin FICTIF');
+  await page.locator('select[name="statut"]').selectOption('Déclaration d’une personne');
+  await page.locator('select[name="evenement_id"]').selectOption({ index: 1 });
+  await audit('relever un extrait');
+  await page.locator('form:has(textarea[name="texte"]) button[type="submit"]').click();
+  await toast('Enregistré');
+  await click('Retour aux pièces');
+  await click('Extraits');
+  await page.getByText('« Attestation du voisin »').waitFor();
+  await audit('extraits');
+  await click('Matrice des faits');
+  await page.getByRole('columnheader', { name: 'Voisin FICTIF' }).waitFor();
+  await audit('matrice');
+  await page.screenshot({ path: path.join(shots, 'matrice.png') });
   await page.screenshot({ path: path.join(shots, 'texte.png') });
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.

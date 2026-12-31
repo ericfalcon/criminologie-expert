@@ -36,6 +36,7 @@
     sources: 'Périmètre d’analyse et sources étudiées',
     risques: 'Diagnostic et analyse des risques',
     preconisations: 'Préconisations opérationnelles',
+    matrice: 'Confrontation des déclarations et des sources',
   };
 
   // Intitulés propres aux rapports destinés à la justice.
@@ -145,8 +146,21 @@
       titre: 'Note d’analyse criminologique et de conseil', bandeau: 'CONFIDENTIEL', signataire: 'du consultant',
     },
   );
+  // Les dossiers avec des pièces ont des extraits ; avec une chronologie, une matrice des faits.
+  for (const t of TYPES) {
+    if (!t.onglets.includes('pieces')) continue;
+    const chrono = t.onglets.includes('chrono');
+    t.onglets.splice(t.onglets.indexOf(chrono ? 'chrono' : 'pieces') + 1, 0, ...(chrono ? ['extraits', 'matrice'] : ['extraits']));
+    const before = ['synthese', 'technique', 'risques', 'constats', 'discussion', 'conclusions'].map((k) => t.rapport.indexOf(k)).find((i) => i >= 0);
+    const after = t.rapport.indexOf('chrono');
+    t.rapport.splice(after >= 0 ? after + 1 : before ?? t.rapport.length, 0, 'matrice');
+  }
+
+  // Ce qu'est une information : à ne jamais confondre.
+  const STATUTS_EXTRAIT = ['Information tirée d’une pièce', 'Déclaration d’une personne', 'Observation du professionnel', 'Hypothèse de travail', 'Analyse', 'Conclusion'];
+
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];
-  const api = { SECTIONS, TYPES, typeDe };
+  const api = { SECTIONS, TYPES, STATUTS_EXTRAIT, typeDe };
   if (typeof module === 'object') module.exports = api;
   else root.Missions = api;
 })(this);

@@ -60,3 +60,7 @@ button.link { border: 0; padding: 2px 0; min-height: 24px; color: var(--accent);
 .texte { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .case { display: flex; gap: 0.5rem; align-items: center; }
 .case input { width: auto; }
+.defile { overflow-x: auto; }
+.matrice { border-collapse: collapse; min-width: 100%; }
+.matrice th, .matrice td { border: 1px solid #8886; padding: 0.5rem; text-align: left; vertical-align: top; min-width: 14rem; }
+.matrice .extrait + .extrait { border-top: 1px dashed #8886; margin-top: 0.5rem; padding-top: 0.5rem; }

@@ -265,9 +265,27 @@ async function showPieceText(missionId, pieceId, target) {
     h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'))),
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
-    pages.length ? pages.map((p) => h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
-      h('h2', {}, `Page ${p.page}${p.ocr ? ' (texte reconnu)' : ''}`),
-      h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.'))) : h('p', {}, 'Aucun texte disponible pour le moment.'));
+    pages.length ? pages.map((p) => {
+      const slot = h('div');
+      const text = h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.');
+      return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
+        h('h2', {}, `Page ${p.page}${p.ocr ? ' (texte reconnu)' : ''}`),
+        text,
+        button(`Relever un extrait, page ${p.page}`, async () => {
+          if (!leave()) return;
+          // Le passage sélectionné dans cette page préremplit l'extrait.
+          const selection = window.getSelection();
+          const chosen = selection.rangeCount && text.contains(selection.anchorNode) && text.contains(selection.focusNode) ? selection.toString().trim() : '';
+          const { fields } = await extractFields(missionId);
+          const editor = form(fields, { piece_id: pieceId, page: p.page, texte: chosen }, async (data) => {
+            await call('data:save', 'extrait', { ...data, mission_id: missionId });
+            slot.replaceChildren();
+          });
+          slot.replaceChildren(editor);
+          editor.querySelector(chosen ? '[name=auteur]' : '[name=texte]').focus();
+        }),
+        slot);
+    }) : h('p', {}, 'Aucun texte disponible pour le moment.'));
   const found = target && document.getElementById(`page-${target}`);
   if (found) {
     found.focus();
@@ -317,4 +335,58 @@ async function showPseudonyms(missionId) {
     holder,
     button('Voir l’aperçu', show, 'primary'),
     preview);
+}
+
+// ── Extraits et matrice des faits ──
+const jour = (iso) => (iso || '').split('-').reverse().join('/');
+
+async function extractData(missionId) {
+  const [pieces, events, extraits, acteurs] = await Promise.all(['piece', 'evenement', 'extrait', 'acteur'].map((t) => call('data:list', t, missionId)));
+  const pieceName = (id) => {
+    const p = pieces.find((y) => y.id === id);
+    return p ? [p.cote, p.titre].filter(Boolean).join(' – ') : '';
+  };
+  const eventName = (e) => `${jour(e.date)}${e.heure ? ` à ${e.heure}` : ''} – ${e.description.slice(0, 80)}`;
+  const sourceOf = (y) => [pieceName(y.piece_id), y.page && `page ${y.page}`].filter(Boolean).join(', ') || 'sans pièce';
+  return { pieces, events, extraits, acteurs, pieceName, eventName, sourceOf };
+}
+
+async function extractFields(missionId) {
+  const d = await extractData(missionId);
+  const people = [...new Set([...d.acteurs.map((a) => a.nom), ...d.extraits.map((y) => y.auteur).filter(Boolean)])];
+  const fields = [
+    ['texte', 'Passage relevé, mot pour mot', 'textarea', 'required'],
+    ['auteur', `Qui le dit ou l’écrit${people.length ? ` (par exemple ${people.slice(0, 3).join(', ')})` : ''}`],
+    ['statut', 'Statut de l’information', 'select', window.Missions.STATUTS_EXTRAIT],
+    ['evenement_id', 'Événement concerné', 'select', [['', 'Aucun'], ...d.events.map((e) => [e.id, d.eventName(e)])]],
+    ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...d.pieces.map((p) => [p.id, d.pieceName(p.id)])]],
+    ['page', 'Page', 'number'],
+    ['commentaire', 'Commentaire', 'textarea'],
+    ['retenu', 'Reprendre dans le rapport', 'select', ['oui', 'non']],
+  ];
+  const describe = (y) => [h('strong', {}, `${y.auteur || 'Auteur non précisé'} · ${y.statut}`), h('div', { class: 'texte' }, `« ${y.texte} »`), h('div', { class: 'muted' }, d.sourceOf(y))];
+  return { fields, describe };
+}
+
+// Un événement par ligne, une personne (ou une pièce) par colonne. La matrice ne départage personne.
+async function matrixView(missionId) {
+  const d = await extractData(missionId);
+  if (!d.extraits.length) return h('p', {}, 'Aucun extrait pour le moment. Relevez des passages et rattachez-les aux événements de la chronologie.');
+  const column = (y) => (y.auteur || '').trim() || d.pieceName(y.piece_id) || 'Source non précisée';
+  const columns = [...new Set(d.extraits.map(column))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const rows = d.events.filter((e) => d.extraits.some((y) => y.evenement_id === e.id)).map((e) => [d.eventName(e), d.extraits.filter((y) => y.evenement_id === e.id)]);
+  const loose = d.extraits.filter((y) => !y.evenement_id);
+  if (loose.length) rows.push(['Sans événement', loose]);
+  const cell = (list) => (list.length ? list.map((y) => h('div', { class: 'extrait' },
+    h('div', { class: 'muted' }, y.statut),
+    h('div', { class: 'texte' }, `« ${y.texte} »`),
+    y.piece_id ? h('button', { type: 'button', class: 'link', onclick: guard(() => showPieceText(missionId, y.piece_id, y.page)) }, d.sourceOf(y)) : h('div', { class: 'muted' }, 'sans pièce')))
+    : h('span', { class: 'muted' }, 'Rien de relevé'));
+  return h('div', {},
+    h('p', { class: 'muted' }, 'La matrice met les versions côte à côte avec leurs sources. Elle ne dit pas qui dit vrai, et une case vide signifie seulement qu’aucun passage n’a été relevé.'),
+    h('div', { class: 'defile', tabindex: '0', role: 'region', 'aria-label': 'Matrice des faits' },
+      h('table', { class: 'matrice' },
+        h('caption', {}, `${rows.length} ligne(s), ${columns.length} source(s)`),
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fait'), columns.map((c) => h('th', { scope: 'col' }, c)))),
+        h('tbody', {}, rows.map(([label, list]) => h('tr', {}, h('th', { scope: 'row' }, label), columns.map((c) => h('td', {}, cell(list.filter((y) => column(y) === c))))))))));
 }

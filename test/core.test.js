@@ -405,6 +405,35 @@ test('pseudonymisation : noms, accents, coordonnées, choix conservés, images r
   db.close();
 });
 
+test('extraits : sources de la mission, rapport, place dans un plan déjà personnalisé, pseudonymes', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const other = repo.save(db, 'mission', { reference: 'AUTRE', titre: 'Autre dossier' });
+  const event = repo.list(db, 'evenement', m.id)[0];
+  const foreign = repo.save(db, 'evenement', { mission_id: other.id ?? other, date: '2026-01-01', description: 'Ailleurs' });
+  const base = { mission_id: m.id, statut: 'Déclaration d’une personne' };
+  assert.throws(() => repo.save(db, 'extrait', { ...base, texte: 'x', evenement_id: foreign.id ?? foreign }), /autre mission/);
+
+  const plan = repo.getPlan(db, m.type);
+  repo.savePlan(db, m.type, plan.sections.filter((s) => s.cle !== 'matrice'), '');
+  const keys = repo.getPlan(db, m.type).sections.map((s) => s.cle);
+  assert.strictEqual(keys[keys.indexOf('chrono') + 1], 'matrice');
+  assert.ok(!report.printable(db, m.id, '').page.includes('Confrontation des déclarations'));
+
+  const piece = repo.list(db, 'piece', m.id)[0];
+  repo.save(db, 'extrait', { ...base, texte: 'Passage fictif retenu', auteur: 'Témoin Inventé', piece_id: piece.id, page: 3, evenement_id: event.id, retenu: 'oui' });
+  repo.save(db, 'extrait', { ...base, texte: 'Passage fictif écarté', retenu: 'non' });
+  const { page } = report.printable(db, m.id, '');
+  for (const w of ['Confrontation des déclarations', 'Passage fictif retenu', 'page 3', 'Témoin Inventé']) assert.ok(page.includes(w), w);
+  assert.ok(!page.includes('écarté'));
+  pseudonym.suggest(db, m.id);
+  assert.ok(!pseudonym.preview(db, m.id).lines.join(' ').includes('Témoin Inventé'));
+  assert.ok(repo.search(db, 'retenu fictif').some((x) => x.onglet === 'extraits'));
+  repo.remove(db, 'piece', piece.id);
+  assert.strictEqual(repo.list(db, 'extrait', m.id).length, 2);
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

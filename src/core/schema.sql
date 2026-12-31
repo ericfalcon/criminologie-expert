@@ -314,3 +314,17 @@ CREATE TABLE IF NOT EXISTS pseudonyme (
   terme TEXT NOT NULL,
   remplacement TEXT NOT NULL
 );
+
+-- Passages relevés dans les pièces, avec leur source et leur statut.
+CREATE TABLE IF NOT EXISTS extrait (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  page INTEGER,
+  texte TEXT NOT NULL,
+  auteur TEXT,
+  statut TEXT NOT NULL,
+  evenement_id INTEGER REFERENCES evenement(id) ON DELETE SET NULL,
+  commentaire TEXT,
+  retenu TEXT
+);

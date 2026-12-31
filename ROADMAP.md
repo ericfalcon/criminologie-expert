@@ -79,6 +79,10 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 - [ ] Lot P : schéma des relations relié aux fiches acteurs et inséré en image dans le rapport.
 - [ ] Factures : émises non modifiables, annulées par avoir ; Factur-X. Avant tout suivi des encaissements, trancher l'obligation de l'article 286 I 3° bis du CGI (certificat ou attestation de l'éditeur). Factur-X seul ne suffit pas : les factures entre professionnels passent par une plateforme agréée.
 
+## Extraits et matrice
+
+- [x] Extraits sourcés avec statut, matrice des faits et des déclarations, reprise dans le rapport.
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.

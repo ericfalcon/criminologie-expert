@@ -22,6 +22,7 @@ const TABLES = {
   reunion: { parent: 'mission_id', cols: ['date', 'lieu', 'objet', 'presents'], order: 'date, id' },
   dire: { parent: 'mission_id', cols: ['avocat', 'date_reception', 'resume', 'reponse'], order: 'date_reception, id' },
   scelle: { parent: 'mission_id', cols: ['numero', 'description', 'etat', 'date_ouverture', 'date_restitution'], order: 'numero, id' },
+  extrait: { parent: 'mission_id', cols: ['piece_id', 'page', 'texte', 'auteur', 'statut', 'evenement_id', 'commentaire', 'retenu'], order: 'piece_id, page, id' },
   pseudonyme: { parent: 'mission_id', cols: ['terme', 'remplacement'], order: 'remplacement, terme' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
@@ -65,12 +66,12 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation', 'extrait'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;
   if (name === 'lien' && row.source_id === row.cible_id) throw new Error('Choisissez deux éléments différents.');
-  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien'], ['source_id', 'noeud'], ['cible_id', 'noeud']]) {
+  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien'], ['source_id', 'noeud'], ['cible_id', 'noeud'], ['evenement_id', 'evenement']]) {
     if (!row[col]) continue;
     const found = db.prepare(`SELECT 1 FROM ${source} WHERE id = ? AND mission_id = ?`).get(row[col], missionId);
     if (!found) throw new Error('La source choisie appartient à une autre mission.');
@@ -139,10 +140,13 @@ function getPlan(db, type) {
   const def = typeDe(type);
   const row = db.prepare('SELECT sections, methodologie FROM plan WHERE type = ?').get(def.nom);
   const saved = row ? JSON.parse(row.sections) : [];
-  // Les sections apparues depuis la personnalisation sont ajoutées à la fin.
+  // Les sections apparues depuis la personnalisation prennent leur place prévue.
   const sections = saved.filter((s) => def.rapport.includes(s.cle));
   for (const cle of def.rapport) {
-    if (!sections.some((s) => s.cle === cle)) sections.push({ cle, titre: def.titres?.[cle] || SECTIONS[cle], actif: true });
+    if (sections.some((s) => s.cle === cle)) continue;
+    const before = def.rapport.slice(0, def.rapport.indexOf(cle)).reverse();
+    const at = before.map((k) => sections.findIndex((s) => s.cle === k)).find((i) => i >= 0);
+    sections.splice(at === undefined ? 0 : at + 1, 0, { cle, titre: def.titres?.[cle] || SECTIONS[cle], actif: true });
   }
   return { type: def.nom, sections, methodologie: row?.methodologie || '' };
 }
@@ -167,6 +171,7 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 const SEARCHED = [
   ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
   ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'coordonnees', 'vehicules']],
+  ['extrait', 'extraits', 'Extrait', ['texte', 'auteur', 'commentaire']],
   ['vacation', 'enquete', 'Vacation', ['lieu', 'constat']],
   ['dire', 'contradictoire', 'Dire', ['avocat', 'resume', 'reponse']],
   ['scelle', 'contradictoire', 'Scellé', ['numero', 'description']],

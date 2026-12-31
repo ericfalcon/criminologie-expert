@@ -101,6 +101,7 @@ function suggest(db, missionId) {
   for (const e of repo.list(db, 'entretien', missionId)) person(e.personne, 'Témoin');
   for (const n of repo.list(db, 'noeud', missionId)) person(n.nom, n.type || 'Autre');
   for (const d of repo.list(db, 'dire', missionId)) person(d.avocat, 'Avocat');
+  for (const x of repo.list(db, 'extrait', missionId)) person(x.auteur, 'Témoin');
 
   db.transaction(() => {
     for (const p of people) add(p.name, p.replacement);
