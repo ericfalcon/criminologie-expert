@@ -43,7 +43,9 @@
 
 - [x] Rapport d'expertise criminologique et victimologique.
 - [x] Mémoire de frais en PDF.
-- [ ] XML Chorus Pro (format UBL) : demande la spécification et les référentiels à jour, puis un essai sur l'espace de qualification.
+- [ ] XML Chorus Pro (flux E3, UBL Invoice 2.2, format FSO1120A). Source : annexe EDI V5.1 du dossier de spécifications externes v1.2 (portail.chorus-pro.gouv.fr, article KB0011471).
+  Manque : le fichier des référentiels (Annexe_Mémoire-de-frais-de-justice_ChorusPro.xlsx : juridictions, prestations, textes, autorités requérantes, TVA), puis un essai de dépôt.
+  Règles à respecter : au moins une pièce jointe typée (REQ, RIB…), identifiant de 16 caractères alphanumériques au plus, débiteur SIRET 11000201100044, 50 lignes au plus conseillées.
 - [ ] Barèmes réglementés préremplis, à partir des textes officiels.
 
 ## Étape 4 — Commercialisation
