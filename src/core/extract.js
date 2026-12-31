@@ -31,10 +31,11 @@ function kind(data, name) {
 async function pdf(data, from, emit, ocr) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = require('@napi-rs/canvas');
-  const root = dirOf('pdfjs-dist') + path.sep;
+  // pdfjs exige des chemins terminés par « / », y compris sous Windows.
+  const root = `${dirOf('pdfjs-dist').split(path.sep).join('/')}/`;
   const task = pdfjs.getDocument({
     data: new Uint8Array(data), verbosity: 0, isEvalSupported: false, disableFontFace: true,
-    standardFontDataUrl: `${root}standard_fonts${path.sep}`, cMapUrl: `${root}cmaps${path.sep}`, wasmUrl: `${root}wasm${path.sep}`,
+    standardFontDataUrl: `${root}standard_fonts/`, cMapUrl: `${root}cmaps/`, wasmUrl: `${root}wasm/`,
   });
   const doc = await task.promise;
   try {
