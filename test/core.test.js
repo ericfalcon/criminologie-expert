@@ -412,6 +412,10 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   const event = repo.list(db, 'evenement', m.id)[0];
   const foreign = repo.save(db, 'evenement', { mission_id: other.id ?? other, date: '2026-01-01', description: 'Ailleurs' });
   const base = { mission_id: m.id, statut: 'Déclaration d’une personne' };
+  // Les extraits de la démonstration sont des reformulations : jamais présentées entre guillemets.
+  const demoPage = report.printable(db, m.id, '').page;
+  assert.ok(demoPage.includes('docteur Logre') && !demoPage.includes('« La défense'));
+  for (const x of repo.list(db, 'extrait', m.id)) repo.remove(db, 'extrait', x.id);
   assert.throws(() => repo.save(db, 'extrait', { ...base, texte: 'x', evenement_id: foreign.id ?? foreign }), /autre mission/);
 
   const plan = repo.getPlan(db, m.type);

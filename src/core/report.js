@@ -117,7 +117,9 @@ function content(db, missionId) {
 
   // Extraits retenus pour le rapport.
   const extraits = repo.list(db, 'extrait', missionId).filter((x) => x.retenu !== 'non');
-  const quote = (x) => `${x.auteur ? `${x.auteur} – ` : ''}${x.statut} : « ${x.texte.trim()} »${source(x.piece_id && `${pieceName(x.piece_id)}${x.page ? `, page ${x.page}` : ''}`)}`;
+  const quote = (x) => `${x.auteur ? `${x.auteur} – ` : ''}${x.statut} : ${guillemets(x)}${source(x.piece_id && `${pieceName(x.piece_id)}${x.page ? `, page ${x.page}` : ''}`)}`;
+
+  const guillemets = (x) => (x.commentaire?.startsWith('Reformulation') ? x.texte.trim() : `« ${x.texte.trim()} »`);
 
   const sections = {
     matrice: () => {

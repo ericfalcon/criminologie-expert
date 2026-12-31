@@ -36,6 +36,8 @@ function load(db) {
     const piece = (cote, titre, origine) => repo.save(db, 'piece', { mission_id: m.id, cote, titre, origine, etiquette: 'Autre' });
     const presse = piece('P1', 'Récit du procès dans la presse de l’époque', 'RetroNews (BnF)');
     const notice = piece('P2', 'Notice « Affaire Papin (1933) »', 'Criminocorpus');
+    // Cité par sa référence et son lien : le texte, sous licence CC BY-NC-ND, n'est pas reproduit dans le logiciel.
+    const chapitre = piece('P3', 'I. Garcin-Marrou, « Le crime des sœurs Papin : des archives aux discours médiatiques », 2023, p. 389-399', 'Éditions de l’Université de Lorraine, doi:10.62688/edul/b9782384510207/c25');
 
     for (const [date, description, source] of [
       ['1933-02-02', 'Léonie Lancelin et sa fille Geneviève sont tuées au domicile familial, au Mans.', notice],
@@ -49,7 +51,7 @@ function load(db) {
     for (const [dimension_id, role, description, analyse] of [
       [1, 'Prédisposant', 'Aucun élément organique établi par les sources retenues.', 'À vérifier sur les pièces.'],
       [2, 'Prédisposant', 'Lien fusionnel et exclusif entre les deux sœurs.', 'Hypothèse. Lacan y a vu une psychose paranoïaque ; les experts du procès ont retenu la responsabilité entière.'],
-      [3, 'Précipitant', 'Condition de domestiques et isolement dans la maison employeuse.', 'Hypothèse souvent discutée.'],
+      [3, 'Précipitant', 'Condition de domestiques et isolement dans la maison employeuse.', 'Hypothèse souvent discutée. Garcin-Marrou (2023) analyse comment la presse de 1933 a lu le crime selon la classe et le genre (P3).'],
       [4, 'Déclenchant', 'Incident domestique (panne liée à un fer à repasser) puis face-à-face avec les victimes.', 'Version couramment rapportée, à vérifier sur les pièces.'],
     ]) repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, analyse, piece_id: notice.id });
 
@@ -63,6 +65,15 @@ function load(db) {
       [christine, 'sœur de', lea], [christine, 'employée de', leonie], [lea, 'employée de', leonie],
       [leonie, 'mère de', genevieve], [christine, 'travaille à', maison],
     ]) repo.save(db, 'lien', { mission_id: m.id, source_id: source.id, cible_id: cible.id, libelle, piece_id: notice.id });
+
+    // Extraits : des reformulations de la pièce P3, sans numéro de page, l’analyse de l’autrice distinguée des faits.
+    const crime = repo.list(db, 'evenement', m.id)[0];
+    for (const [auteur, statut, texte] of [
+      ['I. Garcin-Marrou (2023)', 'Information tirée d’une pièce', 'Le rapport médico-légal du 1er juin 1933, signé des docteurs Schutzenberger, Baruk et Truelle, conclut à la pleine responsabilité des deux sœurs.'],
+      ['I. Garcin-Marrou (2023)', 'Information tirée d’une pièce', 'Selon le chapitre, les sœurs disent s’être défendues après un échange avec Mme Lancelin au sujet d’un fer à repasser en panne.'],
+      ['I. Garcin-Marrou (2023)', 'Information tirée d’une pièce', 'La défense demande une seconde expertise au docteur Logre ; elle est refusée. Celui-ci, sans avoir pu voir les sœurs, pointe un trouble psychiatrique.'],
+      ['I. Garcin-Marrou (2023)', 'Analyse', 'Les médecins se prononcent aussi sur la vraisemblance du motif avancé par les sœurs, ce qui semble sortir du registre de l’examen médico-légal.'],
+    ]) repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, texte, auteur, statut, evenement_id: crime.id, commentaire: 'Reformulation, non citation. Voir le chapitre en ligne.', retenu: 'oui' });
 
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');

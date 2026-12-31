@@ -340,6 +340,9 @@ async function showPseudonyms(missionId) {
 // ── Extraits et matrice des faits ──
 const jour = (iso) => (iso || '').split('-').reverse().join('/');
 
+// Les guillemets sont réservés au mot pour mot.
+const quoted = (y) => (y.commentaire?.startsWith('Reformulation') ? y.texte : `« ${y.texte} »`);
+
 async function extractData(missionId) {
   const [pieces, events, extraits, acteurs] = await Promise.all(['piece', 'evenement', 'extrait', 'acteur'].map((t) => call('data:list', t, missionId)));
   const pieceName = (id) => {
@@ -364,7 +367,7 @@ async function extractFields(missionId) {
     ['commentaire', 'Commentaire', 'textarea'],
     ['retenu', 'Reprendre dans le rapport', 'select', ['oui', 'non']],
   ];
-  const describe = (y) => [h('strong', {}, `${y.auteur || 'Auteur non précisé'} · ${y.statut}`), h('div', { class: 'texte' }, `« ${y.texte} »`), h('div', { class: 'muted' }, d.sourceOf(y))];
+  const describe = (y) => [h('strong', {}, `${y.auteur || 'Auteur non précisé'} · ${y.statut}`), h('div', { class: 'texte' }, quoted(y)), h('div', { class: 'muted' }, d.sourceOf(y))];
   return { fields, describe };
 }
 
@@ -379,7 +382,7 @@ async function matrixView(missionId) {
   if (loose.length) rows.push(['Sans événement', loose]);
   const cell = (list) => (list.length ? list.map((y) => h('div', { class: 'extrait' },
     h('div', { class: 'muted' }, y.statut),
-    h('div', { class: 'texte' }, `« ${y.texte} »`),
+    h('div', { class: 'texte' }, quoted(y)),
     y.piece_id ? h('button', { type: 'button', class: 'link', onclick: guard(() => showPieceText(missionId, y.piece_id, y.page)) }, d.sourceOf(y)) : h('div', { class: 'muted' }, 'sans pièce')))
     : h('span', { class: 'muted' }, 'Rien de relevé'));
   return h('div', {},
