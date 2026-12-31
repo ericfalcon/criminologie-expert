@@ -247,7 +247,7 @@ async function lockNow() {
 
 // ── Missions ───────────────────────────────────────────
 const STATUTS = ['En cours', 'En attente de pièces', 'Rapport rendu', 'Archivée'];
-const ROLES = ['Mis en cause', 'Victime', 'Partie civile', 'Avocat de la défense', 'Avocat de la partie civile', 'Magistrat', 'Témoin', 'Expert', 'Autre'];
+const ROLES = ['Sujet surveillé', 'Mandant', 'Demandeur', 'Défendeur', 'Avocat du demandeur', 'Avocat du défendeur', 'Mis en cause', 'Victime', 'Partie civile', 'Avocat de la défense', 'Avocat de la partie civile', 'Magistrat', 'Témoin', 'Expert', 'Autre'];
 const ETIQUETTES = ['Audition', 'Procès-verbal', 'Expertise psychiatrique ou psychologique', 'Rapport médical', 'Scellé', 'Photographie', 'Enregistrement audio', 'Courrier', 'Autre'];
 async function missionFields() {
   const contacts = await call('data:list', 'contact');
@@ -338,7 +338,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
@@ -364,7 +364,7 @@ async function showMission(id, tab = 'mission') {
     }, 'danger')]),
       collection({
         table: 'acteur', parent, title: 'Parties et intervenants', empty: 'Aucun intervenant enregistré.',
-        fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['coordonnees', 'Coordonnées'], ['note', 'Notes', 'textarea']],
+        fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Notes ou signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)']],
         line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.coordonnees].filter(Boolean).join(' · '))],
       })),
 
@@ -375,6 +375,9 @@ async function showMission(id, tab = 'mission') {
       ['personne_infos', 'Renseignements utiles', 'textarea'],
       ['anamnese', 'Anamnèse et parcours de vie (histoire personnelle, familiale, sociale, professionnelle, antécédents)', 'large'],
       ['retentissement', 'Retentissement traumatique (victime)', 'large'],
+      ['parcours', 'Parcours scolaire, professionnel et antécédents', 'large'],
+      ['observations', 'Éléments cliniques observés', 'large'],
+      ['evaluation_risque', 'Évaluation du risque de récidive et de la dangerosité', 'large'],
     ]),
 
     pieces: () => {
@@ -535,6 +538,44 @@ async function showMission(id, tab = 'mission') {
     },
 
     memoire: () => memoireView(m, parent, missionForm),
+
+    enquete: () => {
+      const box = h('div', {}, h('p', {}, 'Chargement…'));
+      call('data:list', 'piece', id).then((rows) => box.replaceChildren(
+        missionForm([['date_mandat', 'Date du mandat', 'date'], ['type_procedure', 'Procédure concernée'],
+          ['justification', 'Intérêt légitime et proportionnalité de l’enquête', 'large'],
+          ['conclusions', 'Synthèse des constatations (faits seuls, sans interprétation)', 'large']]),
+        h('p', { class: 'muted' }, 'Les sujets surveillés s’ajoutent dans l’onglet « Mission », avec le rôle « Sujet surveillé ». Les photos s’importent dans « Pièces » puis se rattachent à une vacation.'),
+        collection({
+          table: 'vacation', parent, title: 'Journal de surveillance', empty: 'Aucune vacation.',
+          fields: [['date', 'Date', 'date', 'required'], ['debut', 'Heure de début', 'time'], ['fin', 'Heure de fin', 'time'], ['lieu', 'Lieu ou adresse'], ['meteo', 'Météo'],
+            ['constat', 'Constatation factuelle', 'large', 'required'],
+            ['piece_id', 'Photo ou pièce rattachée', 'select', [['', 'Aucune'], ...rows.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]],
+          line: (v) => [h('strong', {}, [v.date.split('-').reverse().join('/'), v.debut && `de ${v.debut}`, v.fin && `à ${v.fin}`, v.lieu].filter(Boolean).join(' ')), h('div', { class: 'muted' }, v.constat.slice(0, 160))],
+        }))).catch((err) => toast(err.message, true));
+      return box;
+    },
+
+    contradictoire: () => h('div', {},
+      missionForm([['minute', 'N° de minute'], ['consignation_date', 'Consignation versée le', 'date'], ['consignation_montant', 'Montant consigné en euros', 'number'], ['consignation_complement', 'Consignation complémentaire demandée en euros', 'number'],
+        ['prerapport_date', 'Note de synthèse envoyée le', 'date'], ['dires_limite', 'Date limite des dires', 'date'], ['developpement', 'Constatations techniques et analyses', 'large']]),
+      collection({
+        table: 'reunion', parent, title: 'Réunions d’expertise', empty: 'Aucune réunion.',
+        fields: [['date', 'Date', 'date', 'required'], ['lieu', 'Lieu'], ['objet', 'Objet'], ['presents', 'Personnes présentes', 'textarea']],
+        line: (x) => [h('strong', {}, [x.date.split('-').reverse().join('/'), x.objet].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, x.lieu || '')],
+      }),
+      collection({
+        table: 'scelle', parent, title: 'Scellés et prélèvements', empty: 'Aucun scellé.',
+        fields: [['numero', 'Numéro du scellé', 'text', 'required'], ['description', 'Description'], ['etat', 'État à la réception', 'select', ['', 'Intact', 'Brisé', 'Sans objet'].map((v) => [v, v || 'Choisir…'])], ['date_ouverture', 'Date d’ouverture', 'date'], ['date_restitution', 'Date de restitution', 'date']],
+        line: (x) => [h('strong', {}, x.numero), h('div', { class: 'muted' }, [x.description, x.etat].filter(Boolean).join(' · '))],
+      }),
+      collection({
+        table: 'dire', parent, title: 'Dires des parties', empty: 'Aucun dire.',
+        fields: [['avocat', 'Avocat ou partie', 'text', 'required'], ['date_reception', 'Reçu le', 'date'], ['resume', 'Résumé de l’observation', 'textarea', 'required'], ['reponse', 'Réponse de l’expert', 'large']],
+        line: (x) => [h('strong', {}, x.avocat), h('div', { class: 'muted' }, x.reponse ? 'Répondu' : 'Sans réponse')],
+      })),
+
+    conseil: () => missionForm([['analyse_risques', 'Diagnostic et analyse des risques', 'large'], ['recommandations', 'Préconisations opérationnelles, par priorité', 'large']]),
 
     temps: () => {
       const total = h('p', {});

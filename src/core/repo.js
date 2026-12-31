@@ -8,22 +8,26 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
-  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience', 'bandeau', 'personne_statut', 'anamnese', 'retentissement', 'acte_nature', 'acte_date', 'code_service', 'chorus_juridiction', 'autorite', 'texte_ref', 'date_prestation'], order: 'echeance IS NULL, echeance, id DESC' },
+  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience', 'bandeau', 'personne_statut', 'anamnese', 'retentissement', 'acte_nature', 'acte_date', 'code_service', 'chorus_juridiction', 'autorite', 'texte_ref', 'date_prestation', 'parcours', 'observations', 'evaluation_risque', 'justification', 'type_procedure', 'date_mandat', 'minute', 'consignation_date', 'prerapport_date', 'dires_limite', 'developpement', 'analyse_risques', 'recommandations', 'consignation_montant', 'consignation_complement'], order: 'echeance IS NULL, echeance, id DESC' },
   contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
   constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
   seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
   cabinet: {
-    cols: ['nom', 'titre', 'adresse', 'contact', 'mention', 'diplomes', 'inscription', 'siret', 'iban', 'bic', 'tva_mention', 'tva_taux', 'taux_km', 'lieu', 'attestation', 'categorie_chorus', 'tva_type'],
-    select: 'id, nom, titre, adresse, contact, mention, diplomes, inscription, siret, iban, bic, tva_mention, tva_taux, taux_km, lieu, attestation, categorie_chorus, tva_type, signature IS NOT NULL AS a_signature',
+    cols: ['nom', 'titre', 'adresse', 'contact', 'mention', 'diplomes', 'inscription', 'siret', 'iban', 'bic', 'tva_mention', 'tva_taux', 'taux_km', 'lieu', 'attestation', 'categorie_chorus', 'tva_type', 'cour_appel', 'specialite', 'agrement_cnaps', 'autorisation_cnaps', 'assureur', 'police_rcp', 'mention_cnaps'],
+    select: 'id, nom, titre, adresse, contact, mention, diplomes, inscription, siret, iban, bic, tva_mention, tva_taux, taux_km, lieu, attestation, categorie_chorus, tva_type, cour_appel, specialite, agrement_cnaps, autorisation_cnaps, assureur, police_rcp, mention_cnaps, signature IS NOT NULL AS a_signature',
     order: 'id',
     fixed: true,
   },
+  vacation: { parent: 'mission_id', cols: ['date', 'debut', 'fin', 'lieu', 'meteo', 'constat', 'piece_id'], order: 'date, debut, id' },
+  reunion: { parent: 'mission_id', cols: ['date', 'lieu', 'objet', 'presents'], order: 'date, id' },
+  dire: { parent: 'mission_id', cols: ['avocat', 'date_reception', 'resume', 'reponse'], order: 'date_reception, id' },
+  scelle: { parent: 'mission_id', cols: ['numero', 'description', 'etat', 'date_ouverture', 'date_restitution'], order: 'numero, id' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
-  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note'], order: 'role, nom' },
+  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
   piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, fichier_nom', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
@@ -60,7 +64,7 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;
@@ -157,8 +161,15 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 const SEARCHED = [
   ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
-  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note']],
-  ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos', 'anamnese', 'retentissement']],
+  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'coordonnees', 'vehicules']],
+  ['vacation', 'enquete', 'Vacation', ['lieu', 'constat']],
+  ['dire', 'contradictoire', 'Dire', ['avocat', 'resume', 'reponse']],
+  ['scelle', 'contradictoire', 'Scellé', ['numero', 'description']],
+  ['reunion', 'contradictoire', 'Réunion', ['objet', 'lieu', 'presents']],
+  ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos', 'anamnese', 'retentissement', 'parcours', 'observations', 'evaluation_risque']],
+  ['mission', 'enquete', 'Enquête', ['justification']],
+  ['mission', 'contradictoire', 'Expertise', ['developpement']],
+  ['mission', 'conseil', 'Conseil', ['analyse_risques', 'recommandations']],
   ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],

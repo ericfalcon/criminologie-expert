@@ -21,6 +21,21 @@
     attestation: 'Déontologie et attestation',
     anamnese: 'Anamnèse et parcours de vie',
     retentissement: 'Retentissement traumatique',
+    observations: 'Éléments cliniques observés',
+    risque: 'Évaluation du risque de récidive et de la dangerosité',
+    mandat: 'Cadre juridique et légitimité du mandat',
+    sujets: 'Identification des sujets de l’enquête',
+    moyens: 'Moyens mis en œuvre',
+    constatations: 'Chronologie détaillée des constatations',
+    planches: 'Annexes et planches photographiques horodatées',
+    synthese: 'Synthèse des constatations',
+    operations: 'Rappel de la procédure et des opérations contradictoires',
+    technique: 'Constatations techniques et analyses',
+    dires: 'Note de synthèse et réponses aux dires des parties',
+    frais: 'État récapitulatif des frais et honoraires',
+    sources: 'Périmètre d’analyse et sources étudiées',
+    risques: 'Diagnostic et analyse des risques',
+    preconisations: 'Préconisations opérationnelles',
   };
 
   // Intitulés propres aux rapports destinés à la justice.
@@ -93,15 +108,41 @@
       nom: 'Expertise criminologique judiciaire', famille: 'Justice',
       description: 'Rapport sur ordonnance ou réquisition, avec mémoire de frais.',
       onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'acte', 'evaluations', 'relations', 'memoire'],
-      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'acte', 'evaluations', 'discussion', 'conclusions'],
-      titres: JUDICIAIRE,
+      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'observations', 'acte', 'risque', 'evaluations', 'discussion', 'conclusions'],
+      titres: JUDICIAIRE, romains: true,
     },
     {
       nom: 'Expertise victimologique', famille: 'Justice',
       description: 'Retentissement des faits sur une victime, avec mémoire de frais.',
       onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'evaluations', 'memoire'],
-      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'retentissement', 'evaluations', 'discussion', 'conclusions'],
-      titres: JUDICIAIRE,
+      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'observations', 'retentissement', 'evaluations', 'discussion', 'conclusions'],
+      titres: JUDICIAIRE, romains: true,
+    },
+  );
+  TYPES.push(
+    {
+      nom: 'Enquête privée', famille: 'Enquête',
+      description: 'Rapport d’agent de recherches privées : mandat, constatations horodatées, planches.',
+      onglets: ['enquete', 'pieces', 'chrono', 'relations'],
+      rapport: ['mandat', 'sujets', 'moyens', 'constatations', 'planches', 'synthese'],
+      titre: 'Rapport d’enquête privée', romains: true, bandeau: 'STRICTEMENT CONFIDENTIEL',
+      signataire: 'de l’agent de recherches privées', cloture: 'Rapport établi pour servir et valoir ce que de droit.',
+    },
+    {
+      nom: 'Expertise judiciaire technique', famille: 'Justice',
+      description: 'Expertise contradictoire : réunions, scellés, dires, consignation.',
+      onglets: ['contradictoire', 'pieces', 'chrono', 'memoire'],
+      rapport: ['questions', 'operations', 'technique', 'dires', 'discussion', 'conclusions', 'frais'],
+      titres: { questions: 'Désignation et rappel de la mission', discussion: 'Réponses aux chefs de mission', conclusions: 'Conclusions' },
+      titre: 'Expertise judiciaire – rapport définitif', romains: true,
+    },
+    {
+      nom: 'Note de conseil', famille: 'Organisation',
+      description: 'Consultation privée : diagnostic des risques et préconisations.',
+      onglets: ['conseil', 'pieces', 'constats'],
+      rapport: ['contexte', 'sources', 'risques', 'preconisations'],
+      titres: { contexte: 'Contexte et problématique posée' },
+      titre: 'Note d’analyse criminologique et de conseil', bandeau: 'CONFIDENTIEL', signataire: 'du consultant',
     },
   );
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];

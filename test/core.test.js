@@ -278,6 +278,39 @@ test('saisie guidée : ordre du formulaire, listes officielles, avertissements',
   db.close();
 });
 
+test('modèles : enquête privée, expertise contradictoire, note de conseil', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const image = path.join(os.tmpdir(), `photo-${process.pid}.png`);
+  fs.writeFileSync(image, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  const piece = repo.save(db, 'piece', { mission_id: m.id, cote: 'PH1', titre: 'Photographie fictive' });
+  repo.attachFile(db, piece.id ?? piece, image);
+  const pieceId = piece.id ?? piece;
+  const render = async (type) => {
+    repo.save(db, 'mission', { id: m.id, type });
+    assert.ok((await report.toBuffer(db, m.id)).length > 3000);
+    return report.printable(db, m.id, '').page;
+  };
+  const expect = (page, words) => words.forEach((w) => assert.ok(page.includes(w), w));
+
+  repo.save(db, 'acteur', { mission_id: m.id, role: 'Sujet surveillé', nom: 'Sujet Fictif', vehicules: 'AA-000-AA' });
+  repo.save(db, 'vacation', { mission_id: m.id, date: '2026-05-02', debut: '07:15', fin: '09:40', lieu: 'Voie publique', constat: 'Constat fictif.', piece_id: pieceId });
+  const enquete = await render('Enquête privée');
+  expect(enquete, ['I. Cadre juridique', 'AA-000-AA', 'de 07:15 à 09:40', 'Planche n° 1', 'SHA-256', 'data:image/png', 'aucune prérogative de puissance publique', 'servir et valoir']);
+  assert.ok(!enquete.includes('612-14'));
+
+  repo.save(db, 'acteur', { mission_id: m.id, role: 'Demandeur', nom: 'Société Fictive' });
+  repo.save(db, 'dire', { mission_id: m.id, avocat: 'Me Fictif', resume: 'Observation fictive', reponse: 'Réponse fictive' });
+  repo.save(db, 'scelle', { mission_id: m.id, numero: 'SC-1', etat: 'Intact' });
+  repo.save(db, 'reunion', { mission_id: m.id, date: '2026-04-01', presents: 'Les parties' });
+  repo.save(db, 'mission', { id: m.id, consignation_montant: 1500 });
+  expect(await render('Expertise judiciaire technique'), ['Société Fictive', 'Dire n° 1 de Me Fictif', 'Réponse fictive', 'SC-1', 'Les parties', '1 500,00'.replace(' ', (1500).toLocaleString('fr-FR').charAt(1))]);
+
+  repo.save(db, 'mission', { id: m.id, analyse_risques: 'Risque pour {{client.nom_ou_entreprise}}', recommandations: 'Préconisation fictive' });
+  expect(await render('Note de conseil'), ['Préconisations opérationnelles', 'Préconisation fictive', 'usage exclusif de', 'Risque pour Me Exemple']);
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

@@ -239,6 +239,8 @@ async function showReportModels(typeName = TYPES[0].nom) {
     h('h2', {}, 'Identité de l’expert'),
     form([['nom', 'Nom du cabinet ou de l’expert'], ['titre', 'Titre'], ['diplomes', 'Diplômes'], ['inscription', 'Inscription sur une liste d’experts (si applicable)'], ['adresse', 'Adresse', 'textarea'], ['contact', 'Courriel et téléphone'], ['siret', 'SIRET'], ['lieu', 'Lieu de signature'], ['mention', 'Mention en pied de page (« Confidentiel » par défaut)'], ['attestation', 'Texte d’attestation (un texte par défaut est utilisé si vide)', 'textarea'],
       ['iban', 'IBAN'], ['bic', 'BIC'], ['tva_mention', 'Mention de TVA (ex. TVA non applicable, art. 293 B du CGI)'], ['tva_taux', 'Taux de TVA en % (vide si non assujetti)', 'number'], ['taux_km', 'Indemnité kilométrique en euros selon votre véhicule', 'number'],
+      ['cour_appel', 'Cour d’appel (expert inscrit)'], ['specialite', 'Spécialité'],
+      ['agrement_cnaps', 'Agrément dirigeant CNAPS (enquêteur privé)'], ['autorisation_cnaps', 'Autorisation d’exercer CNAPS'], ['assureur', 'Assureur responsabilité civile professionnelle'], ['police_rcp', 'Numéro du contrat d’assurance'], ['mention_cnaps', 'Mention légale du rapport d’enquête (formule d’usage si vide ; ajoutez l’article après vérification)', 'textarea'],
       ['tva_type', 'Type de TVA sur Chorus Pro (si assujetti)', 'select', [['', 'Choisir…'], 'TVA sur les débits', 'TVA sur les encaissements']],
       ['categorie_chorus', 'Catégorie de prestataire Chorus Pro', 'select', [['', 'Choisir…'], ...refs.categories]]],
       cabinet, (data) => call('data:save', 'cabinet', { ...data, id: 1 })),

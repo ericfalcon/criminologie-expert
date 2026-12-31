@@ -27,6 +27,13 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - **Saisie guidée Portail** : une fenêtre flottante reprend les champs du formulaire Chorus Pro dans l'ordre, avec un bouton « Copier ». Les listes (juridictions, autorités, prestations) viennent des référentiels AIFE V2.11. Le presse-papiers est vidé à la fermeture.
 - Les textes d'attestation et les mentions sont à faire valider par un expert inscrit avant tout dépôt.
 
+## Autres modèles de rapports
+
+- **Enquête privée** : agréments CNAPS, légitimité du mandat, sujets surveillés, journal de vacations, planches photos avec empreinte SHA-256.
+- **Expertise judiciaire technique** : consignation, réunions, scellés, dires et réponses.
+- **Note de conseil** : contexte, sources, risques, préconisations.
+- La formule d'usage du rapport d'enquête est modifiable ; aucun article n'est cité par défaut. La recevabilité d'un rapport dépend de son contenu et des faits : faites valider les modèles par un praticien.
+
 ## Ce qu'il fait
 
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.

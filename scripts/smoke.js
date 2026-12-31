@@ -268,6 +268,17 @@ let lastPage;
   await page.locator('main input[type="password"]').fill('mot de passe d’essai');
   await click('Reprendre');
 
+  // Nouveaux modèles : onglets propres à chaque métier, audités.
+  for (const [type, tab, screen] of [['Enquête privée', 'Enquête', 'enquête'], ['Expertise judiciaire technique', 'Contradictoire', 'contradictoire'], ['Note de conseil', 'Conseil', 'conseil']]) {
+    await click('Missions');
+    await click('Ouvrir');
+    await page.getByLabel('Type de mission').selectOption(type);
+    await click('Enregistrer');
+    await click(tab);
+    await page.getByRole('button', { name: 'Enregistrer' }).first().waitFor();
+    await audit(screen);
+  }
+
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');
   await page.getByRole('button', { name: 'Ajouter' }).focus();

@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Table, TableCell, TableRow, WidthType, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
 const repo = require('./repo');
 const { typeDe } = require('./types');
@@ -12,6 +13,27 @@ const line = (text, options = {}) => ({ kind: 'text', text, italics: !!options.i
 const field = (label, value) => ({ kind: 'field', label, text: value || 'à compléter' });
 const bullet = (text) => ({ kind: 'bullet', text });
 const DEFAULT_ATTESTATION = 'Je soussigné(e) {{expert.nom}} atteste avoir personnellement accompli la mission qui m’a été confiée, et déclare l’avoir accomplie en mon honneur et en ma conscience.';
+
+// La formule est modifiable dans les paramètres ; la référence de l'article reste à vérifier par le praticien.
+const DEFAULT_CNAPS = 'L’autorisation d’exercice ne confère aucune prérogative de puissance publique à l’entreprise ou aux personnes qui en bénéficient.';
+
+const ROMAINS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+
+// Format et dimensions d'une photo PNG ou JPEG ; null pour tout autre fichier.
+function photo(data) {
+  if (!data || data.length < 24) return null;
+  if (data.readUInt32BE(0) === 0x89504e47) return { type: 'png', width: data.readUInt32BE(16), height: data.readUInt32BE(20) };
+  if (data.readUInt16BE(0) !== 0xffd8) return null;
+  for (let i = 2; i + 9 < data.length;) {
+    if (data[i] !== 0xff) return null;
+    const marker = data[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) return { type: 'jpg', height: data.readUInt16BE(i + 5), width: data.readUInt16BE(i + 7) };
+    i += 2 + data.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+const slot = (v) => [v.debut && `de ${v.debut}`, v.fin && `à ${v.fin}`].filter(Boolean).join(' ');
 
 function content(db, missionId) {
   const m = repo.get(db, 'mission', missionId);
@@ -43,6 +65,28 @@ function content(db, missionId) {
     'personne.nom': m.personne_nom,
     'pieces.liste': pieces.map((p) => [p.cote, p.titre].filter(Boolean).join(' – ')).join(' ; '),
   };
+  // Les noms de variables des modèles de documents sont aussi acceptés.
+  const today = new Date().toLocaleDateString('fr-FR');
+  const mandant = contact ? contact.nom : m.commanditaire;
+  Object.assign(variables, {
+    'expert.nom_prenom': cabinet.nom,
+    'expert.adresse': cabinet.adresse,
+    'expert.siret': cabinet.siret,
+    'expert.ville': cabinet.lieu,
+    'sujet.nom_prenom': m.personne_nom,
+    'sujet.date_naissance': frDate(m.personne_naissance),
+    'dossier.numero_rg': m.numero,
+    'dossier.reference_interne': m.reference,
+    'dossier.type_procedure': m.type_procedure,
+    'mandant.nom_ou_societe': mandant,
+    'client.nom_ou_entreprise': mandant,
+    liste_pieces_automatique: variables['pieces.liste'],
+    date_generation: today,
+  });
+  const acteurs = repo.list(db, 'acteur', missionId);
+  const role = (name) => acteurs.filter((a) => a.role === name);
+  const names = (name) => role(name).map((a) => a.nom).join(', ');
+  const fileData = db.prepare('SELECT fichier FROM piece WHERE id = ?');
   const fill = (text) => String(text).replace(/\{\{\s*([a-z_.]+)\s*\}\}/g, (all, key) => (Object.hasOwn(variables, key) && variables[key]) || all);
   const prose = (text, empty = 'À compléter.') => (text ? fill(text).split(/\r?\n/).map((l) => line(l)) : [line(empty, { italics: true })]);
   const h2 = (text) => out.push(title(text, 2));
@@ -53,6 +97,24 @@ function content(db, missionId) {
     return found ? ` (source : ${found})` : '';
   };
 
+  // Une planche par photo rattachée au journal, dans l'ordre des vacations.
+  function plates(vacations) {
+    const found = [];
+    for (const v of vacations) {
+      const piece = pieces.find((p) => p.id === v.piece_id);
+      if (!piece) continue;
+      const known = found.find((x) => x.piece.id === piece.id);
+      if (known) {
+        known.vacations.push(v);
+        continue;
+      }
+      const data = fileData.get(piece.id)?.fichier;
+      const info = photo(data);
+      if (info) found.push({ piece, data, info, vacations: [v] });
+    }
+    return found;
+  }
+
   const sections = {
     questions: () => {
       out.push(...prose(m.questions));
@@ -60,7 +122,6 @@ function content(db, missionId) {
         h2('Résumé des faits');
         out.push(...prose(m.resume));
       }
-      const acteurs = repo.list(db, 'acteur', missionId);
       if (acteurs.length) {
         h2('Parties et intervenants');
         list(acteurs, (a) => `${a.role} : ${a.nom}`);
@@ -144,7 +205,102 @@ function content(db, missionId) {
       list(repo.list(db, 'lien', missionId), (l) => `${nom(l.source_id)} – ${l.libelle} – ${nom(l.cible_id)}${source(pieceName(l.piece_id))}`, 'Aucune relation enregistrée.');
     },
     attestation: () => out.push(...prose(cabinet.attestation || DEFAULT_ATTESTATION)),
-    anamnese: () => out.push(...prose(m.anamnese)),
+    anamnese: () => {
+      if (!m.parcours) return out.push(...prose(m.anamnese));
+      h2('Histoire familiale, développementale et sociale');
+      out.push(...prose(m.anamnese));
+      h2('Parcours scolaire, professionnel et antécédents');
+      return out.push(...prose(m.parcours));
+    },
+    observations: () => out.push(...prose(m.observations)),
+    risque: () => out.push(...prose(m.evaluation_risque)),
+    mandat: () => {
+      out.push(line(`Mandat confié le ${frDate(m.date_mandat) || '____________'} par ${mandant || '____________'}.`));
+      h2('Intérêt légitime et proportionnalité de l’enquête');
+      out.push(...prose(m.justification));
+      if (m.type_procedure) out.push(field('Procédure concernée', m.type_procedure));
+    },
+    sujets: () => {
+      const sujets = role('Sujet surveillé');
+      if (!sujets.length) out.push(line('Aucun sujet enregistré.', { italics: true }));
+      for (const a of sujets) {
+        h2(a.nom);
+        out.push(field('Signalement', a.note), field('Adresses connues', a.coordonnees), field('Véhicules', a.vehicules));
+      }
+    },
+    moyens: () => {
+      out.push(...prose(m.methodologie || plan.methodologie, ''));
+      const dates = [...new Set(repo.list(db, 'vacation', missionId).map((v) => frDate(v.date)))];
+      out.push(field('Dates des vacations', dates.join(', ')));
+    },
+    constatations: () => {
+      const vacations = repo.list(db, 'vacation', missionId);
+      if (!vacations.length) out.push(line('Aucune vacation enregistrée.', { italics: true }));
+      const planches = plates(vacations);
+      for (const v of vacations) {
+        h2([`Le ${frDate(v.date)}`, slot(v), v.lieu].filter(Boolean).join(' – '));
+        if (v.meteo) out.push(field('Météo', v.meteo));
+        out.push(...prose(v.constat));
+        const n = planches.findIndex((p) => p.piece.id === v.piece_id);
+        if (n >= 0) out.push(line(`Voir la planche photo n° ${n + 1}.`));
+        else if (v.piece_id) out.push(line(`Voir la pièce ${pieceName(v.piece_id)}.`));
+      }
+    },
+    planches: () => {
+      const planches = plates(repo.list(db, 'vacation', missionId));
+      if (!planches.length) out.push(line('Aucune photo rattachée aux vacations.', { italics: true }));
+      planches.forEach(({ piece, data, info, vacations }, i) => {
+        h2(`Planche n° ${i + 1} – ${pieceName(piece.id)}`);
+        const when = vacations.map((v) => [frDate(v.date), slot(v), v.lieu].filter(Boolean).join(', ')).join(' ; ');
+        out.push({ kind: 'image', data, ...info, alt: `Photographie ${pieceName(piece.id)}, ${when}` });
+        out.push(field('Vacation (date, heure et lieu saisis au journal)', when));
+        out.push(field('Empreinte SHA-256 du fichier original', crypto.createHash('sha256').update(data).digest('hex')));
+      });
+    },
+    synthese: () => out.push(...prose(m.conclusions)),
+    operations: () => {
+      h2('Consignation');
+      const euros = (v) => (v || v === 0 ? `${Number(v).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} €` : '');
+      out.push(line(`Versée le ${frDate(m.consignation_date) || '____________'} pour un montant de ${euros(m.consignation_montant) || '____________'}.`));
+      if (m.consignation_complement) out.push(field('Consignation complémentaire demandée', euros(m.consignation_complement)));
+      h2('Pièces communiquées');
+      list(pieces, (p) => [p.cote, p.titre, p.origine && `communiquée par ${p.origine}`, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
+      h2('Réunions d’expertise');
+      list(repo.list(db, 'reunion', missionId), (x) => `${[frDate(x.date), x.lieu, x.objet].filter(Boolean).join(' – ')}${x.presents ? `. Présents : ${x.presents}` : ''}`, 'Aucune réunion enregistrée.');
+      const scelles = repo.list(db, 'scelle', missionId);
+      if (scelles.length) {
+        h2('Scellés et prélèvements');
+        out.push({ kind: 'table', head: ['Scellé', 'Description', 'État à réception', 'Ouverture', 'Restitution'], rows: scelles.map((x) => [x.numero, x.description || '', x.etat || '', frDate(x.date_ouverture), frDate(x.date_restitution)]) });
+      }
+    },
+    technique: () => out.push(...prose(m.developpement)),
+    dires: () => {
+      out.push(line(`Une note de synthèse a été adressée aux parties le ${frDate(m.prerapport_date) || '____________'}, avec un délai jusqu’au ${frDate(m.dires_limite) || '____________'} pour formuler leurs observations.`));
+      const dires = repo.list(db, 'dire', missionId);
+      if (!dires.length) out.push(line('Aucun dire enregistré.', { italics: true }));
+      dires.forEach((x, i) => {
+        h2([`Dire n° ${i + 1} de ${x.avocat}`, x.date_reception && `reçu le ${frDate(x.date_reception)}`].filter(Boolean).join(', '));
+        out.push(field('Résumé de l’observation', x.resume));
+        h3('Réponse de l’expert');
+        out.push(...prose(x.reponse));
+      });
+    },
+    frais: () => {
+      const lines = repo.list(db, 'frais', missionId);
+      const ht = lines.reduce((sum, l) => sum + Math.round(l.quantite * l.prix_unitaire * 100), 0);
+      const ttc = ht + Math.round(ht * (cabinet.tva_taux || 0) / 100);
+      out.push(line(lines.length ? `Montant total des frais et honoraires soumis à la taxe : ${(ttc / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC.` : 'Aucune ligne de frais enregistrée.'));
+    },
+    sources: () => list(pieces, (p) => [p.cote, p.titre, p.origine].filter(Boolean).join(' – '), 'Aucune source enregistrée.'),
+    risques: () => {
+      out.push(...prose(m.analyse_risques));
+      list(repo.list(db, 'constat', missionId), (c) => `${c.categorie} : ${c.description} (priorité ${c.priorite.toLowerCase()})`, '');
+    },
+    preconisations: () => {
+      out.push(...prose(m.recommandations));
+      const recos = repo.list(db, 'constat', missionId).filter((c) => c.recommandation);
+      if (recos.length) list(recos, (c) => `${c.recommandation} (priorité ${c.priorite.toLowerCase()})`, '');
+    },
     retentissement: () => out.push(...prose(m.retentissement)),
     discussion: () => {
       for (const x of repo.list(db, 'reponse', missionId)) {
@@ -156,29 +312,55 @@ function content(db, missionId) {
     conclusions: () => out.push(...prose(m.conclusions)),
   };
 
-  if (m.bandeau) out.push({ kind: 'band', text: m.bandeau });
-  for (const text of [cabinet.nom, cabinet.titre, cabinet.diplomes, cabinet.inscription, cabinet.siret && `SIRET ${cabinet.siret}`, ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
+  const bandeau = m.bandeau || type.bandeau;
+  if (bandeau) out.push({ kind: 'band', text: bandeau });
+  const enquete = m.type === 'Enquête privée';
+  const technique = m.type === 'Expertise judiciaire technique';
+  for (const text of [cabinet.nom, cabinet.titre, cabinet.diplomes, cabinet.inscription,
+    technique && cabinet.cour_appel && `Expert inscrit sur la liste de la cour d’appel de ${cabinet.cour_appel}`,
+    technique && cabinet.specialite && `Spécialité : ${cabinet.specialite}`,
+    enquete && `Agrément dirigeant CNAPS n° ${cabinet.agrement_cnaps || 'à compléter'}`,
+    enquete && `Autorisation d’exercer CNAPS n° ${cabinet.autorisation_cnaps || 'à compléter'}`,
+    cabinet.siret && `SIRET ${cabinet.siret}`,
+    enquete && `Responsabilité civile professionnelle : ${cabinet.assureur || 'à compléter'}, contrat n° ${cabinet.police_rcp || 'à compléter'}`,
+    ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
     out.push({ kind: 'letterhead', text });
   }
-  out.push(
-    { kind: 'title', text: type.nom },
-    field('Référence', m.reference),
-    field('Objet', m.titre),
-    ...[['Numéro de parquet, d’instruction ou RG', m.numero], ['Juridiction', m.juridiction], ['Magistrat mandant', m.magistrat]].filter(([, value]) => value).map(([label, value]) => field(label, value)),
-    field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
-    ...(m.personne_nom ? [field(m.personne_statut || 'Personne examinée', [m.personne_nom, m.personne_naissance && `né(e) le ${frDate(m.personne_naissance)}`].filter(Boolean).join(', '))] : []),
-    field('Date de la mission', frDate(m.date_mission)),
-    field('Échéance', frDate(m.echeance)),
-  );
+  if (enquete) out.push(line(cabinet.mention_cnaps || DEFAULT_CNAPS, { italics: true }));
+  const person = [m.personne_nom, m.personne_naissance && `né(e) le ${frDate(m.personne_naissance)}`].filter(Boolean).join(', ');
+  const optional = (rows) => rows.filter(([, value]) => value).map(([label, value]) => field(label, value));
+  out.push({ kind: 'title', text: type.titre || type.nom }, field('Référence', m.reference), field('Objet', m.titre));
+  if (enquete) {
+    out.push(field('Mandant', mandant), ...optional([['Avocat', names('Avocat du demandeur') || names('Avocat de la défense') || names('Avocat de la partie civile')]]), field('Date du mandat', frDate(m.date_mandat)));
+  } else if (technique) {
+    out.push(
+      field('Juridiction', m.juridiction), field('N° RG', m.numero), ...optional([['N° de minute', m.minute]]),
+      field('Magistrat chargé du contrôle', m.magistrat), field('Date de la désignation', frDate(m.date_mission)),
+      field('Demandeur', [names('Demandeur'), names('Avocat du demandeur') && `représenté par ${names('Avocat du demandeur')}`].filter(Boolean).join(', ')),
+      field('Défendeur', [names('Défendeur'), names('Avocat du défendeur') && `représenté par ${names('Avocat du défendeur')}`].filter(Boolean).join(', ')),
+    );
+  } else if (m.type === 'Note de conseil') {
+    out.push(field('Client ou commanditaire', mandant ? [mandant, contact?.qualite].filter(Boolean).join(', ') : ''), field('Date', today));
+  } else {
+    out.push(
+      ...optional([['Numéro de parquet, d’instruction ou RG', m.numero], ['Juridiction', m.juridiction], ['Magistrat mandant', m.magistrat]]),
+      field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
+      ...(person ? [field(m.personne_statut || 'Personne examinée', person)] : []),
+      field('Date de la mission', frDate(m.date_mission)),
+      field('Échéance', frDate(m.echeance)),
+    );
+  }
   plan.sections.filter((x) => x.actif).forEach((x, i) => {
-    out.push(title(`${i + 1}. ${x.titre}`));
+    out.push(title(`${(type.romains && ROMAINS[i]) || i + 1}. ${x.titre}`));
     sections[x.cle]();
   });
+  if (type.cloture) out.push(line(type.cloture));
+  if (m.type === 'Note de conseil') out.push(line(`Document strictement confidentiel destiné à l’usage exclusif de ${mandant || 'son destinataire'}.`));
   const signature = repo.getSignature(db);
-  out.push({ kind: 'signature', place: cabinet.lieu, date: '', image: signature });
+  out.push({ kind: 'signature', place: cabinet.lieu, date: today, signer: type.signataire, image: signature });
 
   return {
-    title: `${type.nom} – ${m.reference}`,
+    title: `${type.titre || type.nom} – ${m.reference}`,
     header: cabinet.nom ? `${cabinet.nom} – ${m.reference}` : '',
     footer: cabinet.mention || 'Confidentiel',
     blocks: out,
@@ -198,6 +380,12 @@ function imageSize(png) {
   return { width: Math.round(width * scale), height: Math.round(height * scale) };
 }
 
+// Photo ramenée à la largeur utile de la page.
+function fit({ width, height }) {
+  const scale = Math.min(1, 560 / (width || 1), 420 / (height || 1));
+  return { width: Math.round((width || 1) * scale), height: Math.round((height || 1) * scale) };
+}
+
 function paragraphs(b) {
   const spaced = { after: 80 };
   switch (b.kind) {
@@ -213,9 +401,10 @@ function paragraphs(b) {
       rows: [b.head, ...b.rows].map((row, i) => new TableRow({ tableHeader: i === 0, children: row.map((t) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: String(t), bold: i === 0 })] })] })) })),
     })];
     case 'box': return [new Paragraph({ text: b.text, border: frame(), spacing: { before: 400, after: 1600 } })];
+    case 'image': return [new Paragraph({ children: [new ImageRun({ type: b.type, data: b.data, transformation: fit(b), altText: { name: 'photo', title: 'Photographie', description: b.alt } })] })];
     case 'signature': return [
-      new Paragraph({ text: `Fait à ${b.place || '____________'}, le ____________`, spacing: { before: 600 } }),
-      new Paragraph({ text: 'Signature et cachet :' }),
+      new Paragraph({ text: `Fait à ${b.place || '____________'}, le ${b.date || '____________'}`, spacing: { before: 600 } }),
+      new Paragraph({ text: `Signature et cachet${b.signer ? ` ${b.signer}` : ''} :` }),
       ...(b.image ? [new Paragraph({ children: [new ImageRun({ type: 'png', data: b.image, transformation: imageSize(b.image), altText: { name: 'signature', title: 'Signature', description: 'Signature de l’expert' } })] })] : []),
     ];
     default: throw new Error(`Bloc inconnu : ${b.kind}`);
@@ -250,7 +439,8 @@ function html(b) {
     case 'band': return `<p class="band">${t}</p>`;
     case 'table': return `<table><thead><tr>${b.head.map((c) => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'box': return `<div class="box">${t}</div>`;
-    case 'signature': return `<p class="sign">Fait à ${escape(b.place || '____________')}, le ____________</p><p>Signature et cachet :</p>${b.image ? `<img class="signature" alt="Signature de l’expert" src="data:image/png;base64,${b.image.toString('base64')}">` : ''}`;
+    case 'image': return `<img class="photo" alt="${escape(b.alt)}" src="data:image/${b.type === 'jpg' ? 'jpeg' : 'png'};base64,${b.data.toString('base64')}">`;
+    case 'signature': return `<p class="sign">Fait à ${escape(b.place || '____________')}, le ${escape(b.date || '____________')}</p><p>Signature et cachet${b.signer ? ` ${escape(b.signer)}` : ''} :</p>${b.image ? `<img class="signature" alt="Signature de l’expert" src="data:image/png;base64,${b.image.toString('base64')}">` : ''}`;
     default: throw new Error(`Bloc inconnu : ${b.kind}`);
   }
 }
@@ -262,6 +452,7 @@ h2, h3, h4 { break-after: avoid; } p { margin: 0 0 4pt; } .right { text-align: r
 table { width: 100%; border-collapse: collapse; margin: 6pt 0; } th, td { border: 1px solid #555; padding: 3pt 5pt; text-align: left; vertical-align: top; }
 .box { border: 1px solid #111; height: 90pt; padding: 5pt; margin-top: 18pt; break-inside: avoid; }
 .signature { max-width: 220px; max-height: 110px; }
+.photo { max-width: 100%; max-height: 420px; break-inside: avoid; }
 .filigrane { position: fixed; top: 45%; left: -10%; width: 120%; text-align: center; transform: rotate(-35deg); font-size: 54pt; font-weight: bold; color: #000; opacity: .08; }`;
 
 // Renvoie le contenu de la page et les réglages d'impression (en-tête et pied).

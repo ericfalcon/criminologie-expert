@@ -247,3 +247,45 @@ CREATE TABLE IF NOT EXISTS frais (
   quantite REAL NOT NULL CHECK (quantite >= 0),
   prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0)
 );
+
+-- Enquête privée : journal de surveillance.
+CREATE TABLE IF NOT EXISTS vacation (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  debut TEXT,
+  fin TEXT,
+  lieu TEXT,
+  meteo TEXT,
+  constat TEXT NOT NULL,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
+);
+
+-- Expertise contradictoire : réunions, dires et scellés.
+CREATE TABLE IF NOT EXISTS reunion (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  lieu TEXT,
+  objet TEXT,
+  presents TEXT
+);
+
+CREATE TABLE IF NOT EXISTS dire (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  avocat TEXT NOT NULL,
+  date_reception TEXT,
+  resume TEXT NOT NULL,
+  reponse TEXT
+);
+
+CREATE TABLE IF NOT EXISTS scelle (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  numero TEXT NOT NULL,
+  description TEXT,
+  etat TEXT,
+  date_ouverture TEXT,
+  date_restitution TEXT
+);

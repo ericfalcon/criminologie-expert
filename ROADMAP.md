@@ -54,9 +54,10 @@
 Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, champs, modèles et modules.
 
 - [ ] Lot A : sélecteur de profil (criminologue ou psychologue, enquêteur privé, expert technique) et masquage des modules.
-- [ ] Lot B, enquêteur privé : agréments CNAPS, assurance, mention de l'article L. 612-14 du CSI (texte à vérifier), intérêt légitime et proportionnalité, sujets et véhicules, journal de vacations, rapport d'enquête.
+- [x] Lot B, enquêteur privé : agréments CNAPS, assurance, mention de l'article L. 612-14 du CSI (texte à vérifier), intérêt légitime et proportionnalité, sujets et véhicules, journal de vacations, rapport d'enquête.
 - [ ] Lot C, enquêteur privé : provisions, devis, factures, décompte des heures et kilomètres ; planches photos horodatées (originaux et EXIF conservés).
-- [ ] Lot D, expert technique : registre des scellés, convocations, dires et réponses, pré-rapport.
+- [x] Lot D, expert technique : registre des scellés, réunions, dires et réponses, dates de la note de synthèse.
+- [ ] Lot D bis : courriers de convocation, photos avant et après analyse des scellés.
 - [ ] Lot E, expert technique : consignations, ordonnance de taxe, demande de déblocage.
 
 ## Briques du quotidien
