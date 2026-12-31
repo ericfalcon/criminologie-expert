@@ -33,8 +33,8 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - **Frise** chronologique à l'échelle, avec les écarts entre les faits.
 - **Suivi** : comparaison de deux évaluations et rappel de réévaluation.
 - **Évaluation** : grilles configurables, facteurs de risque et de protection, sources citées. Aucun score automatique.
-- **Rapport** : export Word prérempli.
-- **Sécurité** : base chiffrée (SQLCipher), verrouillage après 15 minutes, sauvegarde et restauration.
+- **Rapport** : export Word ou PDF prérempli, filigrane au choix pour le PDF. Les exports ne sont pas chiffrés.
+- **Sécurité** : base chiffrée (SQLCipher), verrouillage après 15 minutes, sauvegarde automatique au verrouillage et à la fermeture (10 copies gardées), restauration.
 
 ## Accessibilité
 
@@ -46,6 +46,10 @@ Objectif : RGAA / WCAG 2.2 niveau AA.
 - Rapport Word structuré par titres, langue déclarée en français.
 
 `scripts/smoke.js` lance un contrôle automatique (axe-core) sur les principaux écrans. Il ne remplace pas un audit RGAA ni un essai avec NVDA, pas encore faits.
+
+## Exemple de démonstration
+
+Le bouton d'accueil charge l'affaire des sœurs Papin (Le Mans, 1933), à partir de sources publiques ([Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/), [RetroNews](https://www.retronews.fr/faits-divers/echo-de-presse/2017/03/02/lexpeditif-proces-des-soeurs-papin-22)). L'analyse proposée est illustrative et doit être vérifiée. La mission, le commanditaire, l'entretien et la grille sont inventés.
 
 ## Lancer
 
@@ -64,7 +68,7 @@ Tests : `npm test`. Installateur Windows : `npm run build`, ou l'action GitHub �
 - Un seul utilisateur par poste.
 - Le mot de passe perdu ne se récupère pas.
 - Les fichiers exportés (rapport, pièces) ne sont pas chiffrés.
-- Pas encore de schéma de relations, de statistiques, de facturation ni d'export PDF.
+- Pas encore de statistiques ni de facturation. Le PDF n'est pas protégé par mot de passe.
 - Installateur non signé : Windows affichera un avertissement.
 
 ## Avant un usage réel

@@ -6,13 +6,14 @@ const { typeDe } = require('./types');
 
 const frDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : iso || '');
 
-const title = (text, heading = HeadingLevel.HEADING_1) => new Paragraph({ text, heading, spacing: { before: 280, after: 140 } });
-const line = (text, options = {}) => new Paragraph({ children: [new TextRun({ text, ...options })], spacing: { after: 80 } });
-const field = (label, value) => new Paragraph({ children: [new TextRun({ text: `${label} : `, bold: true }), new TextRun(value || 'à compléter')], spacing: { after: 80 } });
-const bullet = (text) => new Paragraph({ text, bullet: { level: 0 } });
+// Le rapport est d'abord une liste de blocs, rendue ensuite en Word ou en PDF.
+const title = (text, level = 1) => ({ kind: 'heading', level, text });
+const line = (text, options = {}) => ({ kind: 'text', text, italics: !!options.italics });
+const field = (label, value) => ({ kind: 'field', label, text: value || 'à compléter' });
+const bullet = (text) => ({ kind: 'bullet', text });
 const prose = (text, empty = 'À compléter.') => (text ? String(text).split(/\r?\n/).map((l) => line(l)) : [line(empty, { italics: true })]);
 
-function build(db, missionId) {
+function content(db, missionId) {
   const m = repo.get(db, 'mission', missionId);
   if (!m) throw new Error('Mission introuvable.');
   const pieces = repo.list(db, 'piece', missionId);
@@ -31,8 +32,8 @@ function build(db, missionId) {
   const cabinet = repo.get(db, 'cabinet', 1);
   const contact = m.contact_id && repo.get(db, 'contact', m.contact_id);
   const out = [];
-  const h2 = (text) => out.push(title(text, HeadingLevel.HEADING_2));
-  const h3 = (text) => out.push(title(text, HeadingLevel.HEADING_3));
+  const h2 = (text) => out.push(title(text, 2));
+  const h3 = (text) => out.push(title(text, 3));
   const list = (rows, toText, empty) => out.push(...(rows.length ? rows.map((r) => bullet(toText(r))) : [line(empty, { italics: true })]));
   const source = (...names) => {
     const found = names.filter(Boolean).join(' ; ');
@@ -119,10 +120,10 @@ function build(db, missionId) {
   };
 
   for (const text of [cabinet.nom, cabinet.titre, ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
-    out.push(new Paragraph({ text, alignment: AlignmentType.RIGHT }));
+    out.push({ kind: 'letterhead', text });
   }
   out.push(
-    new Paragraph({ text: type.nom, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+    { kind: 'title', text: type.nom },
     field('Référence', m.reference),
     field('Objet', m.titre),
     field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
@@ -133,22 +134,94 @@ function build(db, missionId) {
     out.push(title(`${i + 1}. ${x.titre}`));
     sections[x.cle]();
   });
-  out.push(
-    new Paragraph({ text: 'Fait à ____________, le ____________', spacing: { before: 600 } }),
-    line('Signature :'),
-  );
+  out.push({ kind: 'signature' });
 
-  return new Document({
+  return {
     title: `${type.nom} – ${m.reference}`,
+    header: cabinet.nom ? `${cabinet.nom} – ${m.reference}` : '',
+    footer: cabinet.mention || 'Confidentiel',
+    blocks: out,
+  };
+}
+
+// ── Word ──
+const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
+
+function paragraphs(b) {
+  const spaced = { after: 80 };
+  switch (b.kind) {
+    case 'letterhead': return [new Paragraph({ text: b.text, alignment: AlignmentType.RIGHT })];
+    case 'title': return [new Paragraph({ text: b.text, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER })];
+    case 'heading': return [new Paragraph({ text: b.text, heading: HEADINGS[b.level], spacing: { before: 280, after: 140 } })];
+    case 'text': return [new Paragraph({ children: [new TextRun({ text: b.text, italics: b.italics })], spacing: spaced })];
+    case 'field': return [new Paragraph({ children: [new TextRun({ text: `${b.label} : `, bold: true }), new TextRun(b.text)], spacing: spaced })];
+    case 'bullet': return [new Paragraph({ text: b.text, bullet: { level: 0 } })];
+    case 'signature': return [new Paragraph({ text: 'Fait à ____________, le ____________', spacing: { before: 600 } }), new Paragraph({ text: 'Signature :' })];
+    default: throw new Error(`Bloc inconnu : ${b.kind}`);
+  }
+}
+
+function toDocx(report) {
+  const right = (children) => new Paragraph({ alignment: AlignmentType.RIGHT, children });
+  return new Document({
+    title: report.title,
     styles: { default: { document: { run: { font: 'Calibri', size: 22, language: { value: 'fr-FR' } } } } },
     sections: [{
-      headers: cabinet.nom ? { default: new Header({ children: [new Paragraph({ text: `${cabinet.nom} – ${m.reference}`, alignment: AlignmentType.RIGHT })] }) } : {},
-      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [`${cabinet.mention || 'Confidentiel'} – page `, PageNumber.CURRENT] })] })] }) },
-      children: out,
+      headers: report.header ? { default: new Header({ children: [right([new TextRun(report.header)])] }) } : {},
+      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [`${report.footer} – page `, PageNumber.CURRENT] })] })] }) },
+      children: report.blocks.flatMap(paragraphs),
     }],
   });
 }
 
-const toBuffer = (db, missionId) => Packer.toBuffer(build(db, missionId));
+// ── PDF (HTML imprimé par Electron) ──
+const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-module.exports = { toBuffer, frDate };
+function html(b) {
+  const t = escape(b.text ?? '');
+  switch (b.kind) {
+    case 'letterhead': return `<p class="right">${t}</p>`;
+    case 'title': return `<h1>${t}</h1>`;
+    case 'heading': return `<h${b.level + 1}>${t}</h${b.level + 1}>`;
+    case 'text': return `<p>${b.italics ? `<em>${t}</em>` : t}</p>`;
+    case 'field': return `<p><strong>${escape(b.label)} :</strong> ${t}</p>`;
+    case 'bullet': return `<li>${t}</li>`;
+    case 'signature': return '<p class="sign">Fait à ____________, le ____________</p><p>Signature :</p>';
+    default: throw new Error(`Bloc inconnu : ${b.kind}`);
+  }
+}
+
+const STYLE = `body { font: 11pt Calibri, "Segoe UI", sans-serif; color: #111; }
+h1 { text-align: center; font-size: 18pt; } h2 { font-size: 14pt; margin-top: 18pt; } h3 { font-size: 12pt; } h4 { font-size: 11pt; }
+h2, h3, h4 { break-after: avoid; } p { margin: 0 0 4pt; } .right { text-align: right; margin: 0; } .sign { margin-top: 30pt; }
+.filigrane { position: fixed; top: 45%; left: -10%; width: 120%; text-align: center; transform: rotate(-35deg); font-size: 54pt; font-weight: bold; color: #000; opacity: .08; }`;
+
+// Renvoie le contenu de la page et les réglages d'impression (en-tête et pied).
+function toPrint(report, watermark) {
+  const parts = [];
+  let items = [];
+  const flush = () => {
+    if (items.length) parts.push(`<ul>${items.join('')}</ul>`);
+    items = [];
+  };
+  for (const b of report.blocks) {
+    if (b.kind === 'bullet') items.push(html(b));
+    else {
+      flush();
+      parts.push(html(b));
+    }
+  }
+  flush();
+  const mark = String(watermark || '').trim();
+  const band = (text) => `<div style="width:100%;font-size:8px;text-align:center;font-family:sans-serif">${text}</div>`;
+  return {
+    page: `<head><meta charset="utf-8"><title>${escape(report.title)}</title><style>${STYLE}</style></head><body>${mark ? `<div class="filigrane" aria-hidden="true">${escape(mark)}</div>` : ''}<main>${parts.join('\n')}</main></body>`,
+    header: band(escape(report.header)),
+    footer: band(`${escape(report.footer)} – page <span class="pageNumber"></span> / <span class="totalPages"></span>`),
+  };
+}
+
+const toBuffer = (db, missionId) => Packer.toBuffer(toDocx(content(db, missionId)));
+const printable = (db, missionId, watermark) => toPrint(content(db, missionId), watermark);
+
+module.exports = { toBuffer, printable, frDate };

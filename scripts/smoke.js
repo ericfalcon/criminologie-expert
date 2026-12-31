@@ -35,7 +35,7 @@ let lastPage;
   await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
   await page.getByLabel('Confirmation').fill('mot de passe d’essai');
   await click('Créer ma base');
-  await click('Charger un exemple fictif');
+  await click('Charger l’exemple (affaire Papin, 1933)');
   await audit('accueil');
   await page.screenshot({ path: path.join(shots, 'missions.png') });
   await click('Ouvrir');
@@ -105,7 +105,7 @@ let lastPage;
   await toast('Mot de passe incorrect.');
   await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
   await click('Ouvrir');
-  await page.getByText('DEMO-001').first().waitFor();
+  await page.getByText('DEMO-PAPIN').first().waitFor();
 
   // Modèles de rapport, paragraphes types, recherche, relations, frise et comparaison.
   await click('Modèles de rapport');
@@ -123,21 +123,21 @@ let lastPage;
   await audit('modèles');
 
   await click('Recherche');
-  await page.getByLabel('Rechercher dans tous les dossiers').fill('entrepot');
+  await page.getByLabel('Rechercher dans tous les dossiers').fill('travaille à');
   await click('Rechercher');
   await page.getByText(/résultat\(s\)/).waitFor();
   await audit('recherche');
   await click('Ouvrir');
   await page.locator('svg.graph').waitFor();
-  assert.strictEqual(await page.locator('svg.graph line').count(), 3);
-  assert.strictEqual(await page.locator('svg.graph circle, svg.graph rect').count(), 4);
-  await page.getByText('Personne FICTIVE – y travaillait – Entrepôt (fictif)').waitFor();
+  assert.strictEqual(await page.locator('svg.graph line').count(), 5);
+  assert.strictEqual(await page.locator('svg.graph circle, svg.graph rect').count(), 5);
+  await page.getByText('Christine Papin – travaille à – Maison Lancelin, Le Mans').waitFor();
   await page.screenshot({ path: path.join(shots, 'relations.png'), fullPage: true });
   await audit('relations');
 
   await click('Chronologie');
   await page.locator('.frise li').nth(1).waitFor();
-  assert.strictEqual(await page.locator('svg.axis circle').count(), 2);
+  assert.strictEqual(await page.locator('svg.axis circle').count(), 4);
   await page.screenshot({ path: path.join(shots, 'frise.png'), fullPage: true });
   await audit('frise');
 
@@ -158,6 +158,29 @@ let lastPage;
   await page.getByRole('table').waitFor();
   await page.screenshot({ path: path.join(shots, 'comparaison.png'), fullPage: true });
   await audit('comparaison');
+
+  // Export PDF avec filigrane.
+  const pdf = path.join(shots, 'rapport.pdf');
+  await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, pdf);
+  await click('Rapport');
+  await click('Exporter le rapport PDF');
+  await toast('PDF exporté');
+  assert.strictEqual(fs.readFileSync(pdf).subarray(0, 4).toString(), '%PDF');
+  await audit('rapport');
+
+  // Sauvegarde automatique : choix du dossier, puis copie au verrouillage après une modification.
+  const saves = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-sauv-'));
+  await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, saves);
+  await click('Sécurité');
+  await click('Choisir un dossier');
+  await toast('Sauvegarde automatique activée');
+  await audit('sauvegarde');
+  assert.strictEqual(fs.readdirSync(saves).length, 1);
+  await click('Verrouiller');
+  await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
+  await click('Ouvrir');
+  await page.getByText('DEMO-PAPIN').first().waitFor();
+  assert.strictEqual(fs.readdirSync(saves).length, 2);
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');

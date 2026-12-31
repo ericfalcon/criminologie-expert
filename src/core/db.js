@@ -43,6 +43,7 @@ function init(db) {
     const columns = new Set(db.pragma(`table_info(${table})`).map((c) => c.name));
     for (const [name, type] of list) if (!columns.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
+  db.openedAt = db.prepare('SELECT total_changes() AS n').get().n;
   return db;
 }
 
@@ -82,4 +83,35 @@ function restore(file, source, password) {
   return previous;
 }
 
-module.exports = { create, open, changePassword, backup, restore, MIN_PASSWORD };
+const AUTO = /^criminologie-auto-\d{4}-\d{2}-\d{2}_\d{6}-\d{3}\.db$/;
+const KEPT = 10;
+
+const autoFolder = (db) => db.prepare('SELECT dossier_sauvegarde AS d FROM reglage WHERE id = 1').get().d;
+
+function setAutoFolder(db, folder) {
+  db.prepare('UPDATE reglage SET dossier_sauvegarde = ? WHERE id = 1').run(folder || null);
+}
+
+function autoBackups(folder) {
+  return fs.readdirSync(folder).filter((n) => AUTO.test(n)).sort();
+}
+
+// Copie la base dans le dossier choisi et ne garde que les dernières copies automatiques.
+// Les autres fichiers du dossier ne sont jamais touchés.
+function autoBackup(db, file, now = new Date()) {
+  const folder = autoFolder(db);
+  if (!folder) return null;
+  if (!fs.existsSync(folder)) throw new Error(`Dossier de sauvegarde introuvable : ${folder}. Le support est-il branché ?`);
+  const stamp = now.toISOString().replace('T', '_').replace(/:/g, '').replace('.', '-').replace('Z', '');
+  const target = path.join(folder, `criminologie-auto-${stamp}.db`);
+  // Écriture puis renommage : une copie interrompue n'est pas prise pour une sauvegarde.
+  fs.copyFileSync(file, `${target}.partiel`);
+  fs.renameSync(`${target}.partiel`, target);
+  for (const old of autoBackups(folder).slice(0, -KEPT)) fs.rmSync(path.join(folder, old));
+  return target;
+}
+
+// Rien à sauvegarder si la base n'a pas été modifiée depuis son ouverture.
+const hasChanges = (db) => db.prepare('SELECT total_changes() AS n').get().n > db.openedAt;
+
+module.exports = { autoFolder, setAutoFolder, autoBackups, autoBackup, hasChanges, create, open, changePassword, backup, restore, MIN_PASSWORD };

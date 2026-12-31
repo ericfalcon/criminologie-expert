@@ -2,28 +2,64 @@
 
 const repo = require('./repo');
 
-// Données entièrement fictives, pour les démonstrations.
+// Exemple pédagogique tiré d'une affaire ancienne et très étudiée : les sœurs Papin (Le Mans, 1933).
+// Les faits sont résumés de sources publiques ; l'analyse est une illustration, pas une expertise.
+// Le commanditaire, la mission, l'entretien et la grille sont inventés.
 function load(db) {
   return db.transaction(() => {
-    const grille = repo.save(db, 'grille', { nom: 'Grille de démonstration', description: "Exemple libre, sans valeur scientifique. À remplacer par votre propre grille." });
-    for (const [nature, libelle] of [['Risque', 'Antécédents de faits similaires'], ['Risque', 'Entourage favorisant le passage à l’acte'], ['Risque', 'Instabilité professionnelle'], ['Protection', 'Soutien familial'], ['Protection', 'Adhésion à un suivi']]) {
+    const grille = repo.save(db, 'grille', { nom: 'Grille de démonstration', description: 'Exemple libre, sans valeur scientifique. À remplacer par votre propre grille.' });
+    for (const [nature, libelle] of [['Risque', 'Antécédents de faits similaires'], ['Risque', 'Isolement social'], ['Risque', 'Relation exclusive avec un co-auteur'], ['Protection', 'Soutien familial'], ['Protection', 'Accès à une aide extérieure']]) {
       repo.save(db, 'item', { grille_id: grille.id, nature, libelle });
     }
     repo.save(db, 'trame', { nom: 'Premier entretien', contenu: 'Présentation du cadre et des limites de la confidentialité\n\nParcours de vie\n\nSituation actuelle\n\nRécit des faits\n\nProjet et perspectives' });
-    const m = repo.save(db, 'mission', { reference: 'DEMO-001', titre: 'Évaluation criminologique (dossier fictif)', type: 'Évaluation criminologique', contact_id: repo.save(db, 'contact', { nom: 'Me Exemple (fictif)', qualite: 'Avocat' }).id, taux_horaire: 90, date_mission: '2027-01-11', echeance: '2027-03-15', questions: '1. Quels facteurs ont pu contribuer aux faits ?\n2. Quels sont les facteurs de protection mobilisables ?', personne_nom: 'Personne FICTIVE', personne_naissance: '1990-05-04' });
-    const piece = repo.save(db, 'piece', { mission_id: m.id, cote: 'P1', titre: 'Ordonnance de renvoi (fictive)', origine: 'Commanditaire', date_reception: '2027-01-12' });
-    repo.save(db, 'evenement', { mission_id: m.id, date: '2026-09-02', description: 'Faits reprochés (exemple).', piece_id: piece.id });
-    repo.save(db, 'entretien', { mission_id: m.id, date: '2027-01-20', personne: 'Personne FICTIVE', lieu: 'Cabinet', duree_min: 90, compte_rendu: 'Compte rendu d’exemple.' });
-    for (const [dimension_id, role, description] of [[2, 'Prédisposant', 'Difficulté à gérer la frustration (exemple).'], [3, 'Précipitant', 'Perte d’emploi récente (exemple).'], [4, 'Déclenchant', 'Altercation immédiate (exemple).']]) {
-      repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, piece_id: piece.id });
-    }
-    const personne = repo.save(db, 'noeud', { mission_id: m.id, nom: 'Personne FICTIVE', categorie: 'Personne' });
-    for (const [nom, categorie, libelle] of [['Victime FICTIVE', 'Personne', 'ancienne relation de travail'], ['Entrepôt (fictif)', 'Lieu', 'y travaillait'], ['Altercation', 'Fait', 'mise en cause']]) {
-      const autre = repo.save(db, 'noeud', { mission_id: m.id, nom, categorie });
-      repo.save(db, 'lien', { mission_id: m.id, source_id: personne.id, cible_id: autre.id, libelle, piece_id: piece.id });
-    }
-    repo.save(db, 'evenement', { mission_id: m.id, date: '2026-11-15', heure: '18:30', description: 'Dépôt de plainte (exemple).' });
-    repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Entretien', minutes: 90 });
+
+    const m = repo.save(db, 'mission', {
+      reference: 'DEMO-PAPIN',
+      titre: 'Affaire des sœurs Papin, 1933 (exemple pédagogique)',
+      type: 'Évaluation criminologique',
+      contact_id: repo.save(db, 'contact', { nom: 'Me Exemple (fictif)', qualite: 'Avocat' }).id,
+      taux_horaire: 90,
+      date_mission: '2027-01-11',
+      echeance: '2027-03-15',
+      questions: '1. Quels éléments ont pu permettre le passage à l’acte ?\n2. Comment les quatre dimensions se combinent-elles ?',
+      personne_nom: 'Christine Papin',
+      personne_infos: 'Employée de maison au service de la famille Lancelin, au Mans, avec sa sœur Léa.',
+      contexte: 'Affaire réelle de 1933, utilisée comme exemple de démonstration. L’analyse est illustrative : ce document n’est pas une expertise.',
+      conclusions: '',
+    });
+
+    const piece = (cote, titre, origine) => repo.save(db, 'piece', { mission_id: m.id, cote, titre, origine });
+    const presse = piece('P1', 'Récit du procès dans la presse de l’époque', 'RetroNews (BnF)');
+    const notice = piece('P2', 'Notice « Affaire Papin (1933) »', 'Criminocorpus');
+
+    for (const [date, description, source] of [
+      ['1933-02-02', 'Léonie Lancelin et sa fille Geneviève sont tuées au domicile familial, au Mans.', notice],
+      ['1933-07-01', 'Au cours de l’instruction (juillet, jour non précisé), Christine modifie sa version et s’accuse seule.', notice],
+      ['1933-09-29', 'Audience et condamnation (les sources divergent d’un jour) : la mort pour Christine, dix ans de travaux forcés pour Léa.', presse],
+      ['1934-01-22', 'Christine est graciée : peine commuée en travaux forcés à perpétuité.', notice],
+    ]) repo.save(db, 'evenement', { mission_id: m.id, date, description, piece_id: source.id });
+
+    repo.save(db, 'entretien', { mission_id: m.id, date: '2027-01-20', personne: 'Entretien simulé (formation)', lieu: 'Cabinet', duree_min: 90, compte_rendu: 'Aucun entretien réel : cette fiche montre seulement la forme d’un compte rendu.' });
+
+    for (const [dimension_id, role, description, analyse] of [
+      [1, 'Prédisposant', 'Aucun élément organique établi par les sources retenues.', 'À vérifier sur les pièces.'],
+      [2, 'Prédisposant', 'Lien fusionnel et exclusif entre les deux sœurs.', 'Hypothèse. Lacan y a vu une psychose paranoïaque ; les experts du procès ont retenu la responsabilité entière.'],
+      [3, 'Précipitant', 'Condition de domestiques et isolement dans la maison employeuse.', 'Hypothèse souvent discutée.'],
+      [4, 'Déclenchant', 'Incident domestique (panne liée à un fer à repasser) puis face-à-face avec les victimes.', 'Version couramment rapportée, à vérifier sur les pièces.'],
+    ]) repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, analyse, piece_id: notice.id });
+
+    const noeud = (nom, categorie) => repo.save(db, 'noeud', { mission_id: m.id, nom, categorie });
+    const christine = noeud('Christine Papin', 'Personne');
+    const lea = noeud('Léa Papin', 'Personne');
+    const leonie = noeud('Léonie Lancelin', 'Personne');
+    const genevieve = noeud('Geneviève Lancelin', 'Personne');
+    const maison = noeud('Maison Lancelin, Le Mans', 'Lieu');
+    for (const [source, libelle, cible] of [
+      [christine, 'sœur de', lea], [christine, 'employée de', leonie], [lea, 'employée de', leonie],
+      [leonie, 'mère de', genevieve], [christine, 'travaille à', maison],
+    ]) repo.save(db, 'lien', { mission_id: m.id, source_id: source.id, cible_id: cible.id, libelle, piece_id: notice.id });
+
+    repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');
     return m;
   })();

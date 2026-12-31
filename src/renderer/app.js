@@ -200,8 +200,9 @@ function layout(active, ...content) {
 }
 
 async function lockNow() {
-  await call('session:lock');
+  const warning = await call('session:lock');
   await showLock();
+  if (warning) toast(warning, true);
 }
 
 // ── Missions ───────────────────────────────────────────
@@ -223,7 +224,7 @@ async function missionFields() {
 }
 
 async function showHome(filter = '') {
-  const [missions, contacts, fields, reviews] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews')]);
+  const [missions, contacts, fields, reviews, backup] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews'), call('backup:state')]);
   const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
   const closed = (m) => m.statut === 'Rendue' || m.statut === 'Archivée';
   const upcoming = missions.filter((m) => m.echeance && !closed(m)).slice(0, 3);
@@ -235,11 +236,14 @@ async function showHome(filter = '') {
   layout('missions',
     h('div', { class: 'row' },
       h('h1', { class: 'grow' }, 'Missions'),
-      !missions.length && button('Charger un exemple fictif', async () => { await call('data:demo'); await showHome(); }),
+      !missions.length && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showHome(); }),
       button('Nouvelle mission', () => layout('missions', h('h1', {}, 'Nouvelle mission'), form(fields, {}, async (data) => {
         const m = await call('data:save', 'mission', data);
         await showMission(m.id);
       }, [button('Annuler', async () => { if (leave()) await showHome(); })])), 'primary')),
+    (!backup.folder || backup.missing) && h('div', { class: 'card row' },
+      h('span', { class: 'grow late' }, backup.missing ? 'Le dossier de sauvegarde est introuvable.' : 'La sauvegarde automatique n’est pas activée.'),
+      button('Régler la sauvegarde', showSettings)),
     upcoming.length > 0 && h('div', { class: 'card' },
       h('strong', {}, 'Prochaines échéances'),
       upcoming.map((m) => h('div', { class: m.echeance < today() ? 'late' : '' }, `${frDate(m.echeance)} · ${m.reference} · ${m.titre}`))),
@@ -402,7 +406,13 @@ async function showMission(id, tab = 'mission') {
       button('Exporter le rapport Word', async () => {
         if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
         if (await call('report:export', id)) toast('Rapport exporté. Le fichier Word n’est pas chiffré.');
-      }, 'primary')),
+      }, 'primary'),
+      h('div', { class: 'card' },
+        h('label', {}, 'Filigrane du PDF (laisser vide pour aucun)', h('input', { type: 'text', id: 'filigrane', value: 'Confidentiel' })),
+        button('Exporter le rapport PDF', async () => {
+          if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
+          if (await call('report:pdf', id, document.getElementById('filigrane').value)) toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.');
+        }, 'primary'))),
 
     temps: () => {
       const total = h('p', {});
@@ -516,7 +526,8 @@ function showModels() {
 }
 
 // ── Sécurité ───────────────────────────────────────────
-function showSettings() {
+async function showSettings() {
+  const backup = await call('backup:state');
   const field = (name, label) => h('label', {}, label, h('input', { type: 'password', name, required: true }));
   const el = h('form', { class: 'card' },
     field('current', 'Mot de passe actuel'), field('next', 'Nouveau mot de passe'), field('confirmation', 'Confirmation'),
@@ -530,7 +541,22 @@ function showSettings() {
   }));
   layout('reglages',
     h('h1', {}, 'Sécurité'),
-    h('h2', {}, 'Sauvegarde'),
+    h('h2', {}, 'Sauvegarde automatique'),
+    h('div', { class: 'card' },
+      h('p', {}, 'À chaque verrouillage ou fermeture, après une modification, une copie chiffrée est écrite dans le dossier choisi. Les 10 dernières sont gardées. Choisissez de préférence un autre support : clé USB, disque externe.'),
+      backup.folder
+        ? h('p', { class: backup.missing ? 'late' : '' }, backup.missing ? `Dossier introuvable : ${backup.folder}` : `Dossier : ${backup.folder}. Dernière copie : ${backup.last || 'aucune'}.`)
+        : h('p', { class: 'late' }, 'Non activée.'),
+      h('div', { class: 'row' },
+        button(backup.folder ? 'Changer de dossier' : 'Choisir un dossier', async () => {
+          if (await call('backup:choose')) { await showSettings(); toast('Sauvegarde automatique activée.'); }
+        }, 'primary'),
+        backup.folder && button('Désactiver', async () => {
+          await call('backup:disable');
+          await showSettings();
+          toast('Sauvegarde automatique désactivée.');
+        }))),
+    h('h2', {}, 'Sauvegarde manuelle'),
     h('div', { class: 'card' },
       h('p', {}, 'La sauvegarde est chiffrée avec votre mot de passe. Conservez-la sur un autre support.'),
       button('Créer une sauvegarde', async () => { if (await call('session:backup')) toast('Sauvegarde créée.'); }, 'primary')),

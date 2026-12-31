@@ -199,3 +199,10 @@ CREATE TABLE IF NOT EXISTS lien (
   libelle TEXT NOT NULL,
   piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
 );
+
+-- Dossier choisi pour la sauvegarde automatique.
+CREATE TABLE IF NOT EXISTS reglage (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  dossier_sauvegarde TEXT
+);
+INSERT OR IGNORE INTO reglage (id) VALUES (1);

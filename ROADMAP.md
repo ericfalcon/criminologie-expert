@@ -15,12 +15,14 @@
 - [ ] Essai avec NVDA et audit RGAA.
 - [ ] Vérifier le démarrage du logiciel compilé dans la compilation automatique.
 - [ ] Mettre à jour les dépendances signalées par `npm audit` (outils de compilation).
-- [ ] Sauvegarde rappelée automatiquement.
+- [x] Sauvegarde automatique et rappel si elle n’est pas activée.
+- [ ] Déverrouillage par Windows Hello (à étudier).
 
 ## Étape 3 — Confort de travail (ordre à fixer après les essais)
 
 - [x] Modèles de rapport modifiables et en-tête du cabinet.
-- [ ] Export PDF.
+- [x] Export PDF avec filigrane.
+- [ ] Protection du PDF par mot de passe.
 - [x] Bibliothèque de paragraphes types.
 - [x] Recherche dans tous les dossiers.
 - [ ] Recherche dans le contenu des fichiers joints.

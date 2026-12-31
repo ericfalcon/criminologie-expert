@@ -106,8 +106,8 @@ test('plan de rapport personnalisé et en-tête', async () => {
 test('recherche, relations, comparaison et réévaluation', () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);
-  assert.ok(repo.search(db, 'PERTE emploi').some((r) => r.onglet === 'acte' && r.mission_id === m.id));
-  assert.ok(repo.search(db, 'entrepot').some((r) => r.onglet === 'relations'), 'sans accents');
+  assert.ok(repo.search(db, 'FUSIONNEL exclusif').some((r) => r.onglet === 'acte' && r.mission_id === m.id));
+  assert.ok(repo.search(db, 'lea').some((r) => r.onglet === 'relations'), 'sans accents');
   assert.deepStrictEqual(repo.search(db, 'a'), []);
   assert.deepStrictEqual(repo.search(db, 'introuvable%'), []);
 
@@ -137,6 +137,38 @@ test('une base de la version précédente est mise à niveau', () => {
   db.close();
   db = store.open(file, PASSWORD);
   demo.load(db);
+  db.close();
+});
+
+test('sauvegarde automatique : rotation, autres fichiers préservés, support absent', () => {
+  const file = tmp();
+  const db = store.create(file, PASSWORD);
+  assert.strictEqual(store.autoBackup(db, file), null);
+  assert.strictEqual(store.hasChanges(db), false);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-sauv-'));
+  fs.writeFileSync(path.join(folder, 'mes-notes.db'), 'à garder');
+  store.setAutoFolder(db, folder);
+  assert.strictEqual(store.hasChanges(db), true);
+  for (let i = 0; i < 13; i++) store.autoBackup(db, file, new Date(Date.UTC(2027, 0, 1, 10, i)));
+  const kept = store.autoBackups(folder);
+  assert.strictEqual(kept.length, 10);
+  assert.match(kept[0], /_100300-000\.db$/);
+  assert.ok(fs.existsSync(path.join(folder, 'mes-notes.db')));
+  store.open(path.join(folder, kept[9]), PASSWORD).close();
+  store.setAutoFolder(db, path.join(folder, 'absent'));
+  assert.throws(() => store.autoBackup(db, file), /introuvable/);
+  db.close();
+});
+
+test('le PDF reprend le contenu et échappe le texte saisi', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  repo.save(db, 'mission', { id: m.id, conclusions: '<img src=x onerror=alert(1)>' });
+  const { page, footer } = report.printable(db, m.id, 'Brouillon');
+  assert.ok(page.includes('&lt;img src=x') && !page.includes('<img'));
+  assert.ok(page.includes('class="filigrane"') && page.includes('Brouillon'));
+  assert.ok(footer.includes('pageNumber'));
+  assert.ok(!report.printable(db, m.id, ' ').page.includes('<div class="filigrane"'));
   db.close();
 });
 

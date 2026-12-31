@@ -22,9 +22,19 @@ let db = null;
 
 const dbFile = () => path.join(app.getPath('userData'), 'dossiers.db');
 
+// Ferme la base, après une sauvegarde automatique si des données ont changé.
+// Renvoie un avertissement si la sauvegarde a échoué.
 function lock() {
-  if (db) db.close();
+  if (!db) return null;
+  let warning = null;
+  try {
+    if (store.hasChanges(db)) store.autoBackup(db, dbFile());
+  } catch (err) {
+    warning = `La sauvegarde automatique a échoué. ${err.message}`;
+  }
+  db.close();
   db = null;
+  return warning;
 }
 
 function opened() {
@@ -71,6 +81,24 @@ handle('session:backup', async () => {
   store.backup(dbFile(), target);
   return target;
 });
+function backupState() {
+  const folder = store.autoFolder(opened());
+  if (!folder) return { folder: null };
+  if (!fs.existsSync(folder)) return { folder, missing: true };
+  const last = store.autoBackups(folder).pop();
+  return { folder, last: last ? fs.statSync(path.join(folder, last)).mtime.toLocaleString('fr-FR') : null };
+}
+
+handle('backup:state', backupState);
+handle('backup:choose', async () => {
+  opened();
+  const res = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (res.canceled) return null;
+  store.setAutoFolder(opened(), res.filePaths[0]);
+  store.autoBackup(opened(), dbFile()); // vérifie tout de suite que le dossier est utilisable
+  return backupState();
+});
+handle('backup:disable', () => store.setAutoFolder(opened(), null));
 handle('session:restore', async (password) => {
   const source = await chooseOpen([{ name: 'Sauvegarde', extensions: ['db'] }]);
   if (!source) return null;
@@ -102,6 +130,33 @@ handle('piece:export', async (id) => {
   const file = repo.readFile(opened(), id);
   const target = await chooseSave(file.nom);
   if (target) fs.writeFileSync(target, file.contenu);
+  return target;
+});
+// Impression dans une fenêtre invisible : aucun fichier intermédiaire en clair sur le disque.
+async function printPdf({ page, header, footer }) {
+  const sheet = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } });
+  try {
+    await sheet.loadURL('about:blank');
+    await sheet.webContents.executeJavaScript(`document.documentElement.lang = 'fr'; document.documentElement.innerHTML = ${JSON.stringify(page)}; 0`);
+    return await sheet.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: header,
+      footerTemplate: footer,
+      margins: { top: 0.8, bottom: 0.8, left: 0.8, right: 0.8 },
+      generateTaggedPDF: true,
+      generateDocumentOutline: true,
+    });
+  } finally {
+    sheet.destroy();
+  }
+}
+
+handle('report:pdf', async (missionId, watermark) => {
+  const mission = repo.get(opened(), 'mission', missionId);
+  const target = await chooseSave(`rapport-${safeName(mission.reference)}.pdf`, 'pdf', 'Document PDF');
+  if (target) fs.writeFileSync(target, await printPdf(report.printable(opened(), missionId, watermark)));
   return target;
 });
 handle('report:export', async (missionId) => {
@@ -142,5 +197,9 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
   app.whenReady().then(createWindow);
-  app.on('window-all-closed', () => { lock(); app.quit(); });
+  app.on('window-all-closed', () => {
+    const warning = lock();
+    if (warning) dialog.showErrorBox('Sauvegarde', warning);
+    app.quit();
+  });
 }
