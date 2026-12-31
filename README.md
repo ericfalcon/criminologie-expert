@@ -48,6 +48,10 @@ Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa 
 
 Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dossier sont proposés au remplacement (SUJET_A, VICTIME_1…), la liste se corrige, et l'export n'est possible qu'après relecture de l'aperçu. Images et signature sont retirées. Ce n'est pas une anonymisation : le document reste une donnée personnelle.
 
+## Essayer
+
+Le dossier [essai](essai/) contient un dossier entièrement fictif (six pièces) et un guide d'essai avec une grille de retours. `node scripts/essai.js` les reconstruit.
+
 ## Ce qu'il fait
 
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.
