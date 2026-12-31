@@ -12,7 +12,8 @@ let lastPage;
 (async () => {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-'));
   const shots = process.env.SHOTS || data;
-  const app = await _electron.launch({ executablePath: require('electron'), args: [path.join(__dirname, '..'), '--no-sandbox'], env: { ...process.env, CRIMINOLOGIE_DATA_DIR: data } });
+  // APP_BINARY permet de rejouer le parcours sur le logiciel empaqueté.
+  const app = await _electron.launch({ executablePath: process.env.APP_BINARY || require('electron'), args: [...(process.env.APP_BINARY ? [] : [path.join(__dirname, '..')]), '--no-sandbox'], env: { ...process.env, CRIMINOLOGIE_DATA_DIR: data } });
   const page = await app.firstWindow();
   lastPage = page;
   const errors = [];
@@ -278,6 +279,35 @@ let lastPage;
     await page.getByRole('button', { name: 'Enregistrer' }).first().waitFor();
     await audit(screen);
   }
+
+  // Lecture d'une image importée, puis recherche dans son contenu.
+  const png = await app.evaluate(async ({ BrowserWindow }) => {
+    const sheet = new BrowserWindow({ show: false, width: 900, height: 300 });
+    await sheet.loadURL('data:text/html;charset=utf-8,<body style="font:40px sans-serif;padding:40px">Attestation du voisin concernant la boulangerie</body>');
+    await new Promise((r) => setTimeout(r, 800));
+    const image = (await sheet.webContents.capturePage()).toPNG().toString('base64');
+    sheet.destroy();
+    return image;
+  });
+  const scan = path.join(shots, 'attestation.png');
+  fs.writeFileSync(scan, Buffer.from(png, 'base64'));
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, scan);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Pièces');
+  await click('Importer des fichiers');
+  await page.locator('.card', { hasText: 'attestation.png' }).getByText('Texte lu : 1 page').waitFor({ timeout: 60000 });
+  await audit('pièces lues');
+  await click('Recherche');
+  await page.getByLabel('Rechercher dans tous les dossiers').fill('boulangerie');
+  await page.locator('form[role="search"] button[type="submit"]').click();
+  await page.getByText('(texte reconnu)').waitFor();
+  await audit('recherche dans les pièces');
+  await page.getByRole('button', { name: 'Ouvrir' }).first().click();
+  await page.getByText('vérifiez toute citation').waitFor();
+  await page.getByText(/boulangerie/).first().waitFor();
+  await audit('texte d’une pièce');
+  await page.screenshot({ path: path.join(shots, 'texte.png') });
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');

@@ -12,6 +12,7 @@ const demo = require('../src/core/demo');
 const money = require('../src/core/money');
 const memoire = require('../src/core/memoire');
 const chorus = require('../src/core/chorus');
+const extract = require('../src/core/extract');
 const { TYPES } = require('../src/core/types');
 
 const PASSWORD = "mot de passe d'essai";
@@ -308,6 +309,73 @@ test('modèles : enquête privée, expertise contradictoire, note de conseil', a
 
   repo.save(db, 'mission', { id: m.id, analyse_risques: 'Risque pour {{client.nom_ou_entreprise}}', recommandations: 'Préconisation fictive' });
   expect(await render('Note de conseil'), ['Préconisations opérationnelles', 'Préconisation fictive', 'usage exclusif de', 'Risque pour Me Exemple']);
+  db.close();
+});
+
+// PDF d'une page qui ne contient qu'une image, comme un document numérisé.
+function scannedPdf(jpeg, width, height) {
+  const draw = `q ${width / 2} 0 0 ${height / 2} 0 0 cm /I Do Q`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${width / 2} ${height / 2}] /Resources << /XObject << /I 4 0 R >> >> /Contents 5 0 R >>`,
+    [`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream'],
+    `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`,
+  ];
+  const parts = [Buffer.from('%PDF-1.4\n')];
+  const offsets = [];
+  let size = parts[0].length;
+  const push = (x) => { const b = Buffer.from(x); parts.push(b); size += b.length; };
+  objects.forEach((body, i) => {
+    offsets.push(size);
+    push(`${i + 1} 0 obj\n`);
+    for (const chunk of [].concat(body)) push(chunk);
+    push('\nendobj\n');
+  });
+  const xref = size;
+  push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return Buffer.concat(parts);
+}
+
+test('lecture des pièces : OCR d’un PDF numérisé, recherche, remplacement et suppression', async () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const canvas = createCanvas(1240, 400);
+  const c = canvas.getContext('2d');
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, 1240, 400);
+  c.fillStyle = '#000';
+  c.font = '48px sans-serif';
+  c.fillText('Procès-verbal d’audition du témoin', 60, 120);
+  c.fillText('Le véhicule stationnait près de la mairie.', 60, 220);
+  const file = path.join(os.tmpdir(), `scan-${process.pid}.pdf`);
+  fs.writeFileSync(file, scannedPdf(canvas.toBuffer('image/jpeg'), 1240, 400));
+
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.save(db, 'piece', { mission_id: m.id, cote: 'D12', titre: 'Audition numérisée' });
+  const id = piece.id ?? piece;
+  repo.attachFile(db, id, file);
+  let job = repo.nextToRead(db);
+  while (job && job.id !== id) {
+    repo.setTextState(db, job.id, 'lu');
+    job = repo.nextToRead(db);
+  }
+  assert.strictEqual(job.from, 1);
+  assert.strictEqual(await extract.extract(job.data, job.name, (page) => repo.savePage(db, id, page), job.from), true);
+  repo.setTextState(db, id, 'lu');
+  assert.strictEqual(repo.pieceText(db, id).pages[0].ocr, 1);
+  const hits = repo.search(db, 'vehicule MAIRIE').filter((r) => r.piece_id === id);
+  assert.strictEqual(hits.length, 1, JSON.stringify(repo.pieceText(db, id).pages));
+  assert.strictEqual(hits[0].page, 1);
+  assert.doesNotThrow(() => repo.search(db, '"mairie" OR ( *'));
+
+  repo.attachFile(db, id, file);
+  assert.strictEqual(repo.pieceText(db, id).pages.length, 0);
+  assert.strictEqual(repo.search(db, 'mairie').filter((r) => r.piece_id === id).length, 0);
+  repo.savePage(db, id, { page: 1, total: 2, texte: 'texte provisoire mairie', ocr: false });
+  assert.strictEqual(repo.nextToRead(db).from, 2);
+  repo.remove(db, 'piece', id);
+  assert.strictEqual(db.prepare("SELECT count(*) AS n FROM texte_fts WHERE texte_fts MATCH 'provisoire'").get().n, 0);
+  assert.strictEqual(await extract.extract(Buffer.from('données'), 'son.mp3', () => {}), false);
   db.close();
 });
 

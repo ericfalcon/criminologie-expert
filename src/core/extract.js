@@ -1,0 +1,100 @@
+'use strict';
+
+// Texte d'une pièce, page par page, sur le poste : couche texte du fichier, sinon reconnaissance (OCR).
+// Rien n'est écrit sur le disque et rien n'est téléchargé : la langue française est livrée avec le logiciel.
+const path = require('path');
+
+const MAX_PAGES = 3000;
+const MAX_PIXELS = 4000;
+const dirOf = (name) => path.dirname(require.resolve(`${name}/package.json`));
+
+async function recognizer() {
+  const { createWorker } = require('tesseract.js');
+  return createWorker('fra', 1, {
+    langPath: path.join(dirOf('@tesseract.js-data/fra'), '4.0.0_best_int'),
+    gzip: true,
+    cacheMethod: 'none',
+    errorHandler: () => {},
+  });
+}
+
+const tidy = (text) => String(text || '').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+function kind(data, name) {
+  if (data.subarray(0, 5).toString() === '%PDF-') return 'pdf';
+  if (data.length > 4 && (data.readUInt32BE(0) === 0x89504e47 || data.readUInt16BE(0) === 0xffd8)) return 'image';
+  if (/\.docx$/i.test(name)) return 'docx';
+  if (/\.(txt|csv|md)$/i.test(name)) return 'texte';
+  return null;
+}
+
+async function pdf(data, from, emit, ocr) {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const { createCanvas } = require('@napi-rs/canvas');
+  const root = dirOf('pdfjs-dist') + path.sep;
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(data), verbosity: 0, isEvalSupported: false, disableFontFace: true,
+    standardFontDataUrl: `${root}standard_fonts${path.sep}`, cMapUrl: `${root}cmaps${path.sep}`, wasmUrl: `${root}wasm${path.sep}`,
+  });
+  const doc = await task.promise;
+  try {
+    const total = Math.min(doc.numPages, MAX_PAGES);
+    for (let n = from; n <= total; n++) {
+      const page = await doc.getPage(n);
+      const content = await page.getTextContent();
+      let text = tidy(content.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join(''));
+      let recognized = false;
+      // Une page presque vide est sans doute une image : un simple tampon ne suffit pas à l'exclure.
+      if (text.length < 200) {
+        const base = page.getViewport({ scale: 1 });
+        const scale = Math.min(200 / 72, MAX_PIXELS / Math.max(base.width, base.height));
+        const viewport = page.getViewport({ scale });
+        const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+        await page.render({ canvas, viewport }).promise;
+        const read = tidy(await ocr(canvas.toBuffer('image/png')));
+        if (read.length > text.length) {
+          text = read;
+          recognized = true;
+        }
+      }
+      page.cleanup();
+      emit({ page: n, total, texte: text, ocr: recognized });
+    }
+  } finally {
+    await task.destroy();
+  }
+}
+
+async function docx(data) {
+  const zip = await require('jszip').loadAsync(data);
+  const entry = zip.file('word/document.xml');
+  if (!entry) throw new Error('Document Word illisible.');
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  return (await entry.async('string'))
+    .replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
+}
+
+// `emit` reçoit chaque page ; `from` permet de reprendre une lecture interrompue.
+// Renvoie false si le format n'est pas pris en charge.
+async function extract(data, name, emit, from = 1) {
+  const type = kind(data, name);
+  if (!type) return false;
+  let worker = null;
+  const ocr = async (image) => {
+    worker ||= await recognizer();
+    return (await worker.recognize(image)).data.text;
+  };
+  try {
+    if (type === 'pdf') await pdf(data, from, emit, ocr);
+    else {
+      const text = type === 'image' ? await ocr(data) : type === 'docx' ? await docx(data) : data.toString('utf8');
+      emit({ page: 1, total: 1, texte: tidy(text), ocr: type === 'image' });
+    }
+  } finally {
+    await worker?.terminate();
+  }
+  return true;
+}
+
+module.exports = { extract };

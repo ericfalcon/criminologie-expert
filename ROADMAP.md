@@ -72,7 +72,8 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 
 ## Derniers piliers
 
-- [ ] Lot M : texte des pièces (couche texte des PDF, puis OCR local Tesseract en français) et recherche plein texte (FTS5), en arrière-plan.
+- [x] Lot M : texte des pièces (couche texte des PDF, puis OCR local Tesseract en français) et recherche plein texte (FTS5), en arrière-plan.
+- [ ] Mesurer la vitesse et la qualité de lecture sur de vrais documents numérisés (tampons, pages de travers).
 - [ ] Lot N : journal complet du dossier, chaîné pour rendre une modification détectable (il ne peut pas être « non modifiable » sur un poste local).
 - [ ] Lot O : courriers types (prorogation, convocation, demande de pièces, mandat ou convention d'honoraires), textes à faire valider.
 - [ ] Lot P : schéma des relations relié aux fiches acteurs et inséré en image dans le rapport.

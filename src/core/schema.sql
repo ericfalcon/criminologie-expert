@@ -289,3 +289,20 @@ CREATE TABLE IF NOT EXISTS scelle (
   date_ouverture TEXT,
   date_restitution TEXT
 );
+
+-- Texte des pièces, page par page, pour la recherche.
+CREATE TABLE IF NOT EXISTS texte_piece (
+  id INTEGER PRIMARY KEY,
+  piece_id INTEGER NOT NULL REFERENCES piece(id) ON DELETE CASCADE,
+  page INTEGER NOT NULL,
+  texte TEXT NOT NULL,
+  ocr INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS texte_piece_ordre ON texte_piece(piece_id, page);
+CREATE VIRTUAL TABLE IF NOT EXISTS texte_fts USING fts5(texte, content='texte_piece', content_rowid='id', tokenize='unicode61 remove_diacritics 2');
+CREATE TRIGGER IF NOT EXISTS texte_ajout AFTER INSERT ON texte_piece BEGIN
+  INSERT INTO texte_fts(rowid, texte) VALUES (new.id, new.texte);
+END;
+CREATE TRIGGER IF NOT EXISTS texte_retrait AFTER DELETE ON texte_piece BEGIN
+  INSERT INTO texte_fts(texte_fts, rowid, texte) VALUES ('delete', old.id, old.texte);
+END;

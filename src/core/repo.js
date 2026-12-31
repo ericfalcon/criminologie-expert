@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { SECTIONS, typeDe } = require('./types');
 
-const MAX_FILE = 50 * 1024 * 1024;
+const MAX_FILE = 200 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
@@ -29,7 +29,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, fichier_nom', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, fichier_nom, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -118,8 +118,12 @@ function createEvaluation(db, missionId, grilleId, date) {
 
 // Le fichier est stocké dans la base, donc chiffré avec elle.
 function attachFile(db, pieceId, filePath) {
-  if (fs.statSync(filePath).size > MAX_FILE) throw new Error('Fichier trop volumineux (50 Mo au maximum).');
-  db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ? WHERE id = ?').run(path.basename(filePath), fs.readFileSync(filePath), pieceId);
+  if (fs.statSync(filePath).size > MAX_FILE) throw new Error('Fichier trop volumineux (200 Mo au maximum).');
+  const content = fs.readFileSync(filePath);
+  db.transaction(() => {
+    db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, texte_etat = NULL, texte_pages = NULL WHERE id = ?').run(path.basename(filePath), content, pieceId);
+  })();
   return get(db, 'piece', pieceId);
 }
 
@@ -202,7 +206,52 @@ function search(db, query) {
       results.push({ mission_id: m.id, reference: m.reference, titre: m.titre, onglet, libelle, extrait: excerpt });
     }
   }
-  return results.slice(0, 200);
+  return [...results.slice(0, 200), ...searchPieces(db, words)];
+}
+
+// ── Texte des pièces ──
+function searchPieces(db, words) {
+  const terms = words.flatMap((w) => w.split(/[^\p{L}\p{N}]+/u)).filter(Boolean);
+  if (!terms.length) return [];
+  // Chaque mot est cherché comme début de mot, et tous doivent figurer sur la même page.
+  return db.prepare(`
+    SELECT m.id AS mission_id, m.reference, m.titre, p.id AS piece_id, p.cote, p.titre AS piece, t.page, t.ocr,
+      snippet(texte_fts, 0, '', '', '…', 24) AS extrait
+    FROM texte_fts JOIN texte_piece t ON t.id = texte_fts.rowid JOIN piece p ON p.id = t.piece_id JOIN mission m ON m.id = p.mission_id
+    WHERE texte_fts MATCH ? ORDER BY m.id, p.cote, p.id, t.page LIMIT 200`).all(terms.map((w) => `"${w}"*`).join(' '))
+    .map((x) => ({ mission_id: x.mission_id, reference: x.reference, titre: x.titre, onglet: 'pieces', piece_id: x.piece_id, page: x.page,
+      libelle: `${[x.cote, x.piece].filter(Boolean).join(' – ')}, page ${x.page}${x.ocr ? ' (texte reconnu)' : ''}`, extrait: x.extrait }));
+}
+
+// Prochaine pièce à lire, et la page où reprendre.
+function nextToRead(db) {
+  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id LIMIT 1').get();
+  if (!row) return null;
+  return { ...row, from: db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n };
+}
+
+function savePage(db, pieceId, { page, total, texte, ocr }) {
+  db.transaction(() => {
+    db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr) VALUES (?, ?, ?, ?)').run(pieceId, page, texte, ocr ? 1 : 0);
+    db.prepare('UPDATE piece SET texte_pages = ? WHERE id = ?').run(total, pieceId);
+  })();
+}
+
+const unread = (db) => db.prepare('SELECT count(*) AS n FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL').get().n;
+
+const setTextState = (db, pieceId, state) => db.prepare('UPDATE piece SET texte_etat = ? WHERE id = ?').run(state, pieceId);
+
+function retryText(db, pieceId) {
+  db.transaction(() => {
+    db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
+    db.prepare('UPDATE piece SET texte_etat = NULL, texte_pages = NULL WHERE id = ?').run(pieceId);
+  })();
+}
+
+function pieceText(db, pieceId) {
+  const piece = get(db, 'piece', pieceId);
+  if (!piece) throw new Error('Pièce introuvable.');
+  return { piece, pages: db.prepare('SELECT page, texte, ocr FROM texte_piece WHERE piece_id = ? ORDER BY page').all(pieceId) };
 }
 
 // ── Réévaluations ──
@@ -317,4 +366,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

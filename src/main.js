@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, utilityProcess } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -21,6 +21,54 @@ if (process.env.PORTABLE_EXECUTABLE_DIR) {
 const PAGE = path.join(__dirname, 'renderer', 'index.html');
 let win = null;
 let db = null;
+
+// Lecture du texte des pièces, une à la fois, dans un processus séparé.
+let reader = null;
+let reading = null;
+
+function notify(id) {
+  if (win && !win.isDestroyed()) win.webContents.send('text:changed', repo.get(db, 'piece', id));
+}
+
+function stopReading() {
+  const child = reader;
+  reader = null;
+  reading = null;
+  child?.kill();
+}
+
+function finish(id, state) {
+  repo.setTextState(db, id, state);
+  reading = null;
+  notify(id);
+  readNext();
+}
+
+function readNext() {
+  if (!db || reading !== null) return;
+  const job = repo.nextToRead(db);
+  if (!job) return;
+  if (!reader) {
+    const child = utilityProcess.fork(path.join(__dirname, 'core', 'reader.js'), [], { serviceName: 'Lecture des pièces' });
+    child.on('message', (message) => {
+      // Un message d'un processus arrêté (verrouillage, fichier remplacé) est ignoré.
+      if (child !== reader || !db || message.id !== reading) return;
+      if (message.page) {
+        repo.savePage(db, message.id, message.page);
+        notify(message.id);
+      } else if (message.error) finish(message.id, `échec : ${message.error}`);
+      else finish(message.id, message.supported ? 'lu' : 'format non lu');
+    });
+    child.on('exit', () => {
+      if (child !== reader) return;
+      reader = null;
+      if (db && reading !== null) finish(reading, 'échec : la lecture s’est interrompue');
+    });
+    reader = child;
+  }
+  reading = job.id;
+  reader.postMessage(job);
+}
 
 // Fenêtre flottante de saisie sur le portail Chorus Pro.
 const GUIDE = path.join(__dirname, 'renderer', 'guide.html');
@@ -47,6 +95,7 @@ const dbFile = () => path.join(app.getPath('userData'), 'dossiers.db');
 // Renvoie un avertissement si la sauvegarde a échoué.
 function lock() {
   closeGuide();
+  stopReading();
   if (!db) return null;
   let warning = null;
   try {
@@ -92,6 +141,14 @@ handle('session:state', () => ({ exists: fs.existsSync(dbFile()), open: !!db, mi
 handle('session:create', (password) => {
   fs.mkdirSync(path.dirname(dbFile()), { recursive: true });
   db = store.create(dbFile(), password);
+});
+handle('text:start', () => readNext());
+handle('text:pending', () => repo.unread(opened()));
+handle('text:get', (id) => repo.pieceText(opened(), id));
+handle('text:retry', (id) => {
+  if (reading === id) stopReading();
+  repo.retryText(opened(), id);
+  readNext();
 });
 handle('session:open', (password) => { lock(); db = store.open(dbFile(), password); });
 handle('session:lock', lock);
@@ -144,11 +201,18 @@ handle('data:reviews', () => repo.dueReviews(opened()));
 handle('data:compare', (a, b) => repo.compareEvaluations(opened(), a, b));
 handle('data:demo', () => demo.load(opened()));
 
-handle('piece:import', (missionId, paths) => repo.importFiles(opened(), missionId, paths));
+handle('piece:import', (missionId, paths) => {
+  const result = repo.importFiles(opened(), missionId, paths);
+  readNext();
+  return result;
+});
 handle('piece:choose', async (missionId) => {
   opened();
   const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
-  return res.canceled ? null : repo.importFiles(opened(), missionId, res.filePaths);
+  if (res.canceled) return null;
+  const result = repo.importFiles(opened(), missionId, res.filePaths);
+  readNext();
+  return result;
 });
 handle('reponse:generate', (missionId) => repo.questionsFromMission(opened(), missionId));
 handle('signature:choose', async () => {
@@ -208,7 +272,11 @@ handle('data:dashboard', () => repo.dashboard(opened()));
 handle('piece:attach', async (id) => {
   opened();
   const source = await chooseOpen([]);
-  return source ? repo.attachFile(opened(), id, source) : null;
+  if (!source) return null;
+  if (reading === id) stopReading();
+  const piece = repo.attachFile(opened(), id, source);
+  readNext();
+  return piece;
 });
 handle('piece:export', async (id) => {
   const file = repo.readFile(opened(), id);

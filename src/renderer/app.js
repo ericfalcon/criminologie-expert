@@ -245,6 +245,17 @@ async function lockNow() {
   if (warning) toast(warning, true);
 }
 
+// ── Texte des pièces ───────────────────────────────────
+function textState(p) {
+  if (p.texte_etat === 'lu') return `Texte lu : ${p.texte_pages || 1} page(s)`;
+  if (p.texte_etat) return `Texte : ${p.texte_etat}`;
+  return p.texte_pages ? `Lecture en cours : page ${p.texte_lues} sur ${p.texte_pages}` : 'Texte en attente de lecture';
+}
+
+window.api.onText((piece) => {
+  for (const el of document.querySelectorAll(`[data-texte="${piece.id}"]`)) el.textContent = textState(piece);
+});
+
 // ── Missions ───────────────────────────────────────────
 const STATUTS = ['En cours', 'En attente de pièces', 'Rapport rendu', 'Archivée'];
 const ROLES = ['Sujet surveillé', 'Mandant', 'Demandeur', 'Défendeur', 'Avocat du demandeur', 'Avocat du défendeur', 'Mis en cause', 'Victime', 'Partie civile', 'Avocat de la défense', 'Avocat de la partie civile', 'Magistrat', 'Témoin', 'Expert', 'Autre'];
@@ -381,13 +392,16 @@ async function showMission(id, tab = 'mission') {
     ]),
 
     pieces: () => {
+      call('text:start').catch(() => {});
       const holder = h('div');
       const list = () => collection({
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
       fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · '))],
+      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r))],
       extra: (r, refresh) => [
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
+        r.fichier_nom && button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); }),
+        r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
         r.fichier_nom && button('Exporter', async () => {
           if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
         }),
@@ -399,7 +413,7 @@ async function showMission(id, tab = 'mission') {
         toast(res.errors.length ? `${res.added} importé(s). ${res.errors.join(' ; ')}` : `${res.added} fichier(s) importé(s).`, res.errors.length > 0);
       };
       const zone = h('div', { class: 'card drop' },
-        h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base.'),
+        h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base. Son texte est ensuite lu sur votre ordinateur pour la recherche, y compris dans les documents numérisés.'),
         button('Importer des fichiers', async () => { if (leave()) done(await call('piece:choose', id)); }));
       zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
       zone.addEventListener('dragleave', () => zone.classList.remove('over'));

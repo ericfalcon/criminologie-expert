@@ -34,6 +34,12 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - **Note de conseil** : contexte, sources, risques, préconisations.
 - La formule d'usage du rapport d'enquête est modifiable ; aucun article n'est cité par défaut. La recevabilité d'un rapport dépend de son contenu et des faits : faites valider les modèles par un praticien.
 
+## Lecture et recherche dans les pièces
+
+- PDF, PDF numérisés, images, Word (.docx) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
+- La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
+- Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
+
 ## Ce qu'il fait
 
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.

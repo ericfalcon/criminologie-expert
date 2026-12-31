@@ -42,10 +42,10 @@ function init(db) {
   const added = {
     mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT'], ['bandeau', 'TEXT'], ['personne_statut', 'TEXT'], ['anamnese', 'TEXT'], ['retentissement', 'TEXT'], ['acte_nature', 'TEXT'], ['acte_date', 'TEXT'], ['code_service', 'TEXT'], ['chorus_juridiction', 'TEXT'], ['autorite', 'TEXT'], ['texte_ref', 'TEXT'], ['date_prestation', 'TEXT'], ['parcours', 'TEXT'], ['observations', 'TEXT'], ['evaluation_risque', 'TEXT'], ['justification', 'TEXT'], ['type_procedure', 'TEXT'], ['date_mandat', 'TEXT'], ['minute', 'TEXT'], ['consignation_date', 'TEXT'], ['prerapport_date', 'TEXT'], ['dires_limite', 'TEXT'], ['developpement', 'TEXT'], ['analyse_risques', 'TEXT'], ['recommandations', 'TEXT'], ['consignation_montant', 'REAL'], ['consignation_complement', 'REAL']],
     acteur: [['vehicules', 'TEXT']],
+    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],
     evenement: [['heure', 'TEXT'], ['lieu', 'TEXT']],
-    piece: [['etiquette', 'TEXT']],
     temps: [['facture', 'INTEGER NOT NULL DEFAULT 0']],
     evaluation: [['prochaine', 'TEXT']],
   };

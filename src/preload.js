@@ -5,7 +5,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const CHANNELS = [
   'session:state', 'session:create', 'session:open', 'session:lock', 'session:password', 'session:backup', 'session:restore',
   'data:list', 'data:get', 'data:save', 'data:remove', 'data:evaluate', 'data:demo', 'plan:get', 'plan:save', 'plan:reset', 'data:search', 'data:reviews', 'data:compare',
-  'backup:state', 'backup:choose', 'backup:disable', 'report:pdf', 'session:verify', 'piece:choose', 'journal:list', 'chorus:lists', 'chorus:prestations', 'guide:open', 'guide:close', 'guide:data', 'guide:copy', 'reponse:generate', 'signature:choose', 'signature:remove', 'memoire:check', 'memoire:pdf', 'chrono:state', 'chrono:start', 'chrono:stop', 'data:touch', 'data:dashboard', 'piece:attach', 'piece:export', 'report:export',
+  'backup:state', 'backup:choose', 'backup:disable', 'report:pdf', 'session:verify', 'piece:choose', 'journal:list', 'text:start', 'text:pending', 'text:get', 'text:retry', 'chorus:lists', 'chorus:prestations', 'guide:open', 'guide:close', 'guide:data', 'guide:copy', 'reponse:generate', 'signature:choose', 'signature:remove', 'memoire:check', 'memoire:pdf', 'chrono:state', 'chrono:start', 'chrono:stop', 'data:touch', 'data:dashboard', 'piece:attach', 'piece:export', 'report:export',
 ];
 
 async function invoke(channel, ...args) {
@@ -18,6 +18,10 @@ contextBridge.exposeInMainWorld('api', {
   async call(channel, ...args) {
     if (!CHANNELS.includes(channel)) throw new Error('Action inconnue.');
     return invoke(channel, ...args);
+  },
+  // Avancement de la lecture des pièces.
+  onText(listener) {
+    ipcRenderer.on('text:changed', (event, piece) => listener(piece));
   },
   // Fichiers glissés-déposés : les chemins sont tirés ici des fichiers réels, l'interface n'en fournit aucun.
   importDropped(missionId, files) {

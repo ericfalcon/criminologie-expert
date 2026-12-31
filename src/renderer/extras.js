@@ -163,19 +163,19 @@ function showSearch() {
   const summary = h('p', { role: 'status' });
   const run = async () => {
     lastQuery = field.value;
-    const found = await call('data:search', lastQuery);
-    summary.textContent = lastQuery.trim().length < 2 ? 'Saisissez au moins deux caractères.' : `${found.length} résultat(s)`;
+    const [found, pending] = await Promise.all([call('data:search', lastQuery), call('text:pending')]);
+    summary.textContent = lastQuery.trim().length < 2 ? 'Saisissez au moins deux caractères.' : `${found.length} résultat(s)${pending ? `. ${pending} pièce(s) en cours de lecture : relancez la recherche dans un moment.` : ''}`;
     results.replaceChildren(...found.map((r, i) => h('div', { class: 'card row' },
       h('div', { class: 'grow', id: `resultat-${i}` },
         h('strong', {}, `${r.reference} · ${r.libelle}`),
         h('div', {}, r.extrait),
         h('div', { class: 'muted' }, r.titre)),
-      h('button', { type: 'button', 'aria-describedby': `resultat-${i}`, onclick: guard(() => showMission(r.mission_id, r.onglet)) }, 'Ouvrir'))));
+      h('button', { type: 'button', 'aria-describedby': `resultat-${i}`, onclick: guard(() => (r.piece_id ? showPieceText(r.mission_id, r.piece_id, r.page) : showMission(r.mission_id, r.onglet))) }, 'Ouvrir'))));
   };
   const el = h('form', { class: 'card', role: 'search' }, h('label', {}, 'Rechercher dans tous les dossiers', field), h('button', { type: 'submit', class: 'primary' }, 'Rechercher'));
   el.addEventListener('submit', guard(run));
   layout('recherche', h('h1', {}, 'Recherche'), el,
-    h('p', { class: 'muted' }, 'Le contenu des fichiers joints n’est pas fouillé, seulement leur nom et vos notes de lecture.'),
+    h('p', { class: 'muted' }, 'La recherche porte sur vos saisies et sur le texte lu dans les fichiers joints. Un mot peut être saisi en partie, par son début.'),
     summary, results);
   field.focus();
   if (lastQuery) run().catch((err) => toast(err.message, true));
@@ -256,4 +256,21 @@ async function showReportModels(typeName = TYPES[0].nom) {
       fields: [['titre', 'Titre', 'text', 'required'], ['contenu', 'Texte', 'large', 'required']],
       line: (r) => [h('strong', {}, r.titre), h('div', { class: 'muted' }, r.contenu.slice(0, 120))],
     }));
+}
+
+async function showPieceText(missionId, pieceId, target) {
+  const { piece, pages } = await call('text:get', pieceId);
+  const name = [piece.cote, piece.titre].filter(Boolean).join(' – ');
+  layout('missions', h('h1', {}, name),
+    h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'))),
+    h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
+    h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
+    pages.length ? pages.map((p) => h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
+      h('h2', {}, `Page ${p.page}${p.ocr ? ' (texte reconnu)' : ''}`),
+      h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.'))) : h('p', {}, 'Aucun texte disponible pour le moment.'));
+  const found = target && document.getElementById(`page-${target}`);
+  if (found) {
+    found.focus();
+    found.scrollIntoView();
+  }
 }
