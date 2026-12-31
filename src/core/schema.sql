@@ -1,3 +1,13 @@
+CREATE TABLE IF NOT EXISTS contact (
+  id INTEGER PRIMARY KEY,
+  nom TEXT NOT NULL,
+  qualite TEXT,
+  email TEXT,
+  telephone TEXT,
+  adresse TEXT,
+  note TEXT
+);
+
 CREATE TABLE IF NOT EXISTS mission (
   id INTEGER PRIMARY KEY,
   reference TEXT NOT NULL,
@@ -15,7 +25,32 @@ CREATE TABLE IF NOT EXISTS mission (
   passage_acte TEXT,
   methodologie TEXT,
   discussion TEXT,
-  conclusions TEXT
+  conclusions TEXT,
+  contact_id INTEGER REFERENCES contact(id) ON DELETE SET NULL,
+  taux_horaire REAL
+);
+
+CREATE TABLE IF NOT EXISTS constat (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  categorie TEXT NOT NULL,
+  description TEXT NOT NULL,
+  priorite TEXT NOT NULL DEFAULT 'Moyenne',
+  recommandation TEXT,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS seance (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  intitule TEXT NOT NULL,
+  public TEXT,
+  participants INTEGER,
+  duree_min INTEGER,
+  objectifs TEXT,
+  contenu TEXT,
+  bilan TEXT
 );
 
 CREATE TABLE IF NOT EXISTS temps (

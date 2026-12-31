@@ -2,15 +2,45 @@
 
 Logiciel de bureau, hors ligne, pour le criminologue expert libéral. Version 0.1 : prototype à présenter à des praticiens.
 
+## Missions couvertes
+
+Le type de mission choisit les onglets du dossier et le plan du rapport Word.
+
+| Type | Pour qui | Usage |
+|---|---|---|
+| Évaluation criminologique | Personne | Passage à l'acte, risques et protections |
+| Enquête de personnalité | Personne | Parcours et environnement (habilitation requise) |
+| Accompagnement et suivi | Personne | Prévention de la récidive |
+| Aide aux victimes | Personne | Retentissement et besoins de protection |
+| Analyse de dossier | Avocat | Incohérences, lacunes, pistes, affaires anciennes |
+| Avis sur une expertise | Avocat | Lecture critique, demande de contre-expertise |
+| Prévention et sûreté | Organisation | Diagnostic et recommandations |
+| Formation et conférence | Organisation | Programme, séances, bilan |
+| Étude et recherche | Organisation | Étude, publication, avis technique |
+
+« Criminologue » n'est pas un titre protégé en France et ne donne pas la qualité d'expert judiciaire.
+
 ## Ce qu'il fait
 
-- **Missions** : commanditaire, questions posées, échéance, temps passé.
+- **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.
+- **Constats** : incohérences, risques et recommandations classés par priorité.
 - **Dossier** : personne évaluée, pièces reçues (fichiers joints), chronologie des faits.
 - **Entretiens** : trames personnalisables et comptes rendus.
 - **Passage à l'acte** : éléments classés en quatre dimensions (biologique, psychologique, sociale, situationnelle, renommables), avec leur rôle et leurs sources.
 - **Évaluation** : grilles configurables, facteurs de risque et de protection, sources citées. Aucun score automatique.
 - **Rapport** : export Word prérempli.
 - **Sécurité** : base chiffrée (SQLCipher), verrouillage après 15 minutes, sauvegarde et restauration.
+
+## Accessibilité
+
+Objectif : RGAA / WCAG 2.2 niveau AA.
+
+- Utilisable au clavier, lien « Aller au contenu », focus visible et replacé après chaque changement d'écran.
+- Champs étiquetés, messages annoncés aux lecteurs d'écran, verrouillage annoncé une minute avant.
+- Zoom avec Ctrl +, Ctrl - et Ctrl 0 ; mise en page qui se replie.
+- Rapport Word structuré par titres, langue déclarée en français.
+
+`scripts/smoke.js` lance un contrôle automatique (axe-core) sur les principaux écrans. Il ne remplace pas un audit RGAA ni un essai avec NVDA, pas encore faits.
 
 ## Lancer
 

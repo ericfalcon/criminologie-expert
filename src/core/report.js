@@ -2,6 +2,7 @@
 
 const { AlignmentType, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
 const repo = require('./repo');
+const { typeDe } = require('./types');
 
 const frDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : iso || '');
 
@@ -16,9 +17,6 @@ function build(db, missionId) {
   if (!m) throw new Error('Mission introuvable.');
   const pieces = repo.list(db, 'piece', missionId);
   const entretiens = repo.list(db, 'entretien', missionId);
-  const evenements = repo.list(db, 'evenement', missionId);
-  const evaluations = repo.list(db, 'evaluation', missionId);
-
   const pieceName = (id) => {
     const p = pieces.find((x) => x.id === id);
     return p && [p.cote, p.titre].filter(Boolean).join(' – ');
@@ -28,89 +26,112 @@ function build(db, missionId) {
     return e && `entretien avec ${e.personne}${e.date ? ` du ${frDate(e.date)}` : ''}`;
   };
 
-  const out = [
-    new Paragraph({ text: "Rapport d'expertise criminologique", heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
-    field('Référence', m.reference),
-    field('Objet', m.titre),
-    field('Commanditaire', m.commanditaire),
-    field('Date de la mission', frDate(m.date_mission)),
-    field('Échéance', frDate(m.echeance)),
+  const type = typeDe(m.type);
+  const contact = m.contact_id && repo.get(db, 'contact', m.contact_id);
+  const out = [];
+  const h2 = (text) => out.push(title(text, HeadingLevel.HEADING_2));
+  const h3 = (text) => out.push(title(text, HeadingLevel.HEADING_3));
+  const list = (rows, toText, empty) => out.push(...(rows.length ? rows.map((r) => bullet(toText(r))) : [line(empty, { italics: true })]));
+  const source = (...names) => {
+    const found = names.filter(Boolean).join(' ; ');
+    return found ? ` (source : ${found})` : '';
+  };
 
-    title('1. Mission et questions posées'),
-    ...prose(m.questions),
-
-    title('2. Personne concernée'),
-    field('Nom', m.personne_nom),
-    field('Date de naissance', frDate(m.personne_naissance)),
-    ...prose(m.personne_infos, ''),
-
-    title('3. Contexte'),
-    ...prose(m.contexte),
-
-    title('4. Méthodologie'),
-    ...prose(m.methodologie),
-    title('Pièces consultées', HeadingLevel.HEADING_2),
-    ...(pieces.length
-      ? pieces.map((p) => bullet([p.cote, p.titre, p.origine, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – ')))
-      : [line('Aucune pièce enregistrée.', { italics: true })]),
-    title('Entretiens réalisés', HeadingLevel.HEADING_2),
-    ...(entretiens.length
-      ? entretiens.map((e) => bullet([frDate(e.date), e.personne, e.lieu, e.duree_min && `${e.duree_min} min`].filter(Boolean).join(' – ')))
-      : [line('Aucun entretien enregistré.', { italics: true })]),
-
-    title('5. Chronologie des faits'),
-    ...(evenements.length
-      ? evenements.map((e) => bullet(`${frDate(e.date)} : ${e.description}${e.piece_id ? ` (source : ${pieceName(e.piece_id)})` : ''}`))
-      : [line('Aucun événement enregistré.', { italics: true })]),
-
-    title('6. Éléments recueillis en entretien'),
-  ];
-
-  for (const e of entretiens) {
-    out.push(title([e.personne, frDate(e.date)].filter(Boolean).join(' – '), HeadingLevel.HEADING_2), ...prose(e.compte_rendu));
-  }
-  if (!entretiens.length) out.push(...prose(''));
-
-  out.push(title('7. Analyse du passage à l’acte'));
-  const facteurs = repo.list(db, 'facteur', missionId);
-  for (const d of repo.list(db, 'dimension')) {
-    out.push(title(`Dimension ${d.nom.toLowerCase()}`, HeadingLevel.HEADING_2));
-    const group = facteurs.filter((f) => f.dimension_id === d.id);
-    if (!group.length) out.push(line('Aucun élément retenu.', { italics: true }));
-    for (const f of group) {
-      const sources = [pieceName(f.piece_id), entretienName(f.entretien_id)].filter(Boolean).join(' ; ');
-      out.push(bullet(`${f.description} (${f.role.toLowerCase()})${f.analyse ? ` : ${f.analyse}` : ''}${sources ? ` (source : ${sources})` : ''}`));
-    }
-  }
-  out.push(title('Articulation des dimensions', HeadingLevel.HEADING_2), ...prose(m.passage_acte));
-
-  out.push(title('8. Évaluation'));
-  if (!evaluations.length) out.push(...prose(''));
-  for (const ev of evaluations) {
-    out.push(title([ev.grille_nom, frDate(ev.date)].filter(Boolean).join(' – '), HeadingLevel.HEADING_2));
-    const cotations = repo.list(db, 'cotation', ev.id);
-    for (const [nature, heading] of [['Risque', 'Facteurs de risque'], ['Protection', 'Facteurs de protection']]) {
-      const group = cotations.filter((c) => c.nature === nature);
-      if (!group.length) continue;
-      out.push(title(heading, HeadingLevel.HEADING_3));
-      for (const c of group) {
-        const sources = [pieceName(c.piece_id), entretienName(c.entretien_id)].filter(Boolean).join(' ; ');
-        out.push(bullet(`${c.libelle} : ${c.niveau}${c.commentaire ? `. ${c.commentaire}` : ''}${sources ? ` (source : ${sources})` : ''}`));
+  const sections = {
+    questions: ['Mission et questions posées', () => out.push(...prose(m.questions))],
+    personne: ['Personne concernée', () => out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, ''))],
+    contexte: ['Contexte', () => out.push(...prose(m.contexte))],
+    methode: ['Méthodologie', () => {
+      out.push(...prose(m.methodologie));
+      if (type.onglets.includes('pieces')) {
+        h2('Pièces consultées');
+        list(pieces, (p) => [p.cote, p.titre, p.origine, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
       }
-    }
-    out.push(title('Synthèse', HeadingLevel.HEADING_3), ...prose(ev.synthese));
-    out.push(title('Plan de suivi', HeadingLevel.HEADING_3), ...prose(ev.plan_suivi));
-  }
+      if (type.onglets.includes('entretiens')) {
+        h2('Entretiens réalisés');
+        list(entretiens, (e) => [frDate(e.date), e.personne, e.lieu, e.duree_min && `${e.duree_min} min`].filter(Boolean).join(' – '), 'Aucun entretien enregistré.');
+      }
+    }],
+    chrono: ['Chronologie des faits', () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.')],
+    entretiens: ['Éléments recueillis en entretien', () => {
+      for (const e of entretiens) {
+        h2([e.personne, frDate(e.date)].filter(Boolean).join(' – '));
+        out.push(...prose(e.compte_rendu));
+      }
+      if (!entretiens.length) out.push(...prose(''));
+    }],
+    constats: ['Constats et recommandations', () => {
+      const constats = repo.list(db, 'constat', missionId);
+      if (!constats.length) out.push(...prose(''));
+      for (const categorie of new Set(constats.map((c) => c.categorie))) {
+        h2(categorie);
+        list(constats.filter((c) => c.categorie === categorie), (c) => `${c.description} (priorité ${c.priorite.toLowerCase()})${c.recommandation ? `. Recommandation : ${c.recommandation}` : ''}${source(pieceName(c.piece_id))}`);
+      }
+    }],
+    acte: ['Analyse du passage à l’acte', () => {
+      const facteurs = repo.list(db, 'facteur', missionId);
+      for (const d of repo.list(db, 'dimension')) {
+        h2(`Dimension ${d.nom.toLowerCase()}`);
+        list(facteurs.filter((x) => x.dimension_id === d.id), (x) => `${x.description} (${x.role.toLowerCase()})${x.analyse ? ` : ${x.analyse}` : ''}${source(pieceName(x.piece_id), entretienName(x.entretien_id))}`, 'Aucun élément retenu.');
+      }
+      h2('Articulation des dimensions');
+      out.push(...prose(m.passage_acte));
+    }],
+    evaluations: ['Évaluation', () => {
+      const evaluations = repo.list(db, 'evaluation', missionId);
+      if (!evaluations.length) out.push(...prose(''));
+      for (const ev of evaluations) {
+        h2([ev.grille_nom, frDate(ev.date)].filter(Boolean).join(' – '));
+        const cotations = repo.list(db, 'cotation', ev.id);
+        for (const [nature, heading] of [['Risque', 'Facteurs de risque'], ['Protection', 'Facteurs de protection']]) {
+          const group = cotations.filter((c) => c.nature === nature);
+          if (!group.length) continue;
+          h3(heading);
+          list(group, (c) => `${c.libelle} : ${c.niveau}${c.commentaire ? `. ${c.commentaire}` : ''}${source(pieceName(c.piece_id), entretienName(c.entretien_id))}`);
+        }
+        h3('Synthèse');
+        out.push(...prose(ev.synthese));
+        h3('Plan de suivi');
+        out.push(...prose(ev.plan_suivi));
+      }
+    }],
+    seances: ['Programme et séances', () => {
+      const seances = repo.list(db, 'seance', missionId);
+      if (!seances.length) out.push(...prose(''));
+      for (const x of seances) {
+        h2([x.intitule, frDate(x.date)].filter(Boolean).join(' – '));
+        out.push(field('Public', x.public), field('Participants', x.participants && String(x.participants)), field('Durée', x.duree_min && `${x.duree_min} min`));
+        for (const [heading, text] of [['Objectifs', x.objectifs], ['Contenu', x.contenu], ['Bilan', x.bilan]]) {
+          h3(heading);
+          out.push(...prose(text));
+        }
+      }
+    }],
+    discussion: ['Discussion', () => out.push(...prose(m.discussion))],
+    conclusions: ['Conclusions et réponses aux questions posées', () => out.push(...prose(m.conclusions))],
+  };
 
   out.push(
-    title('9. Discussion'), ...prose(m.discussion),
-    title('10. Conclusions et réponses aux questions posées'), ...prose(m.conclusions),
+    new Paragraph({ text: type.nom, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+    field('Référence', m.reference),
+    field('Objet', m.titre),
+    field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
+    field('Date de la mission', frDate(m.date_mission)),
+    field('Échéance', frDate(m.echeance)),
+  );
+  type.rapport.forEach((key, i) => {
+    const [heading, write] = sections[key];
+    out.push(title(`${i + 1}. ${heading}`));
+    write();
+  });
+  out.push(
     new Paragraph({ text: 'Fait à ____________, le ____________', spacing: { before: 600 } }),
     line('Signature :'),
   );
 
   return new Document({
-    styles: { default: { document: { run: { font: 'Calibri', size: 22 } } } },
+    title: `${type.nom} – ${m.reference}`,
+    styles: { default: { document: { run: { font: 'Calibri', size: 22, language: { value: 'fr-FR' } } } } },
     sections: [{
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: ['Confidentiel – page ', PageNumber.CURRENT] })] })] }) },
       children: out,

@@ -7,7 +7,10 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
-  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions'], order: 'echeance IS NULL, echeance, id DESC' },
+  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire'], order: 'echeance IS NULL, echeance, id DESC' },
+  contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
+  constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
+  seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes'], order: 'date, id' },
   piece: { parent: 'mission_id', cols: ['cote', 'titre', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, origine, date_reception, note, fichier_nom', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'description', 'piece_id'], order: 'date, id' },
@@ -44,7 +47,7 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'cotation'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;

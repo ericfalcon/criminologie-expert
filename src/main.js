@@ -110,10 +110,21 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280,
     height: 840,
-    minWidth: 960,
-    minHeight: 620,
+    minWidth: 480,
+    minHeight: 400,
     title: 'Criminologie Expert',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta)) return;
+    const level = win.webContents.getZoomLevel();
+    let next = null;
+    if (input.key === '+' || input.key === '=') next = Math.min(level + 0.5, 4);
+    else if (input.key === '-') next = Math.max(level - 0.5, -2);
+    else if (input.key === '0') next = 0;
+    if (next === null) return;
+    event.preventDefault();
+    win.webContents.setZoomLevel(next);
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

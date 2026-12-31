@@ -9,6 +9,7 @@ const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
 const demo = require('../src/core/demo');
+const { TYPES } = require('../src/core/types');
 
 const PASSWORD = "mot de passe d'essai";
 const tmp = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crim-')), 'dossiers.db');
@@ -67,6 +68,18 @@ test('évaluation figée, sources limitées à la mission, suppression en cascad
   assert.throws(() => repo.save(db, 'facteur', { mission_id: m.id, dimension_id: 1, description: 'x', piece_id: foreign.id }), /autre mission/);
   repo.remove(db, 'mission', m.id);
   assert.strictEqual(repo.list(db, 'cotation', evaluation.id).length, 0);
+  db.close();
+});
+
+test('chaque type de mission produit un rapport', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  repo.save(db, 'constat', { mission_id: m.id, categorie: 'Incohérence', description: 'x' });
+  repo.save(db, 'seance', { mission_id: m.id, intitule: 'x', participants: 8 });
+  for (const type of TYPES) {
+    repo.save(db, 'mission', { id: m.id, type: type.nom });
+    assert.ok((await report.toBuffer(db, m.id)).length > 3000, type.nom);
+  }
   db.close();
 });
 

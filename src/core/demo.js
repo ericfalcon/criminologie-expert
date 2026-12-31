@@ -10,7 +10,7 @@ function load(db) {
       repo.save(db, 'item', { grille_id: grille.id, nature, libelle });
     }
     repo.save(db, 'trame', { nom: 'Premier entretien', contenu: 'Présentation du cadre et des limites de la confidentialité\n\nParcours de vie\n\nSituation actuelle\n\nRécit des faits\n\nProjet et perspectives' });
-    const m = repo.save(db, 'mission', { reference: 'DEMO-001', titre: 'Évaluation criminologique (dossier fictif)', type: 'Expertise', commanditaire: 'Me Exemple, avocat (fictif)', date_mission: '2027-01-11', echeance: '2027-03-15', questions: '1. Quels facteurs ont pu contribuer aux faits ?\n2. Quels sont les facteurs de protection mobilisables ?', personne_nom: 'Personne FICTIVE', personne_naissance: '1990-05-04' });
+    const m = repo.save(db, 'mission', { reference: 'DEMO-001', titre: 'Évaluation criminologique (dossier fictif)', type: 'Évaluation criminologique', contact_id: repo.save(db, 'contact', { nom: 'Me Exemple (fictif)', qualite: 'Avocat' }).id, taux_horaire: 90, date_mission: '2027-01-11', echeance: '2027-03-15', questions: '1. Quels facteurs ont pu contribuer aux faits ?\n2. Quels sont les facteurs de protection mobilisables ?', personne_nom: 'Personne FICTIVE', personne_naissance: '1990-05-04' });
     const piece = repo.save(db, 'piece', { mission_id: m.id, cote: 'P1', titre: 'Ordonnance de renvoi (fictive)', origine: 'Commanditaire', date_reception: '2027-01-12' });
     repo.save(db, 'evenement', { mission_id: m.id, date: '2026-09-02', description: 'Faits reprochés (exemple).', piece_id: piece.id });
     repo.save(db, 'entretien', { mission_id: m.id, date: '2027-01-20', personne: 'Personne FICTIVE', lieu: 'Cabinet', duree_min: 90, compte_rendu: 'Compte rendu d’exemple.' });
