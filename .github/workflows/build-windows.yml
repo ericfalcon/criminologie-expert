@@ -18,7 +18,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # Deux téléchargements distincts : on ne prend que la version voulue.
       - uses: actions/upload-artifact@v4
         with:
-          name: criminologie-expert-windows
-          path: dist/*.exe
+          name: criminologie-expert-portable
+          path: dist/CriminologieExpert-Portable-*.exe
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: criminologie-expert-installateur
+          path: dist/CriminologieExpert-Setup-*.exe
+          if-no-files-found: error
