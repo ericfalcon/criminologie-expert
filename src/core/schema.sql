@@ -1,0 +1,123 @@
+CREATE TABLE IF NOT EXISTS mission (
+  id INTEGER PRIMARY KEY,
+  reference TEXT NOT NULL,
+  titre TEXT NOT NULL,
+  type TEXT,
+  commanditaire TEXT,
+  statut TEXT NOT NULL DEFAULT 'En cours',
+  date_mission TEXT,
+  echeance TEXT,
+  questions TEXT,
+  personne_nom TEXT,
+  personne_naissance TEXT,
+  personne_infos TEXT,
+  contexte TEXT,
+  passage_acte TEXT,
+  methodologie TEXT,
+  discussion TEXT,
+  conclusions TEXT
+);
+
+CREATE TABLE IF NOT EXISTS temps (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  activite TEXT NOT NULL,
+  minutes INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS piece (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  cote TEXT,
+  titre TEXT NOT NULL,
+  origine TEXT,
+  date_reception TEXT,
+  note TEXT,
+  fichier_nom TEXT,
+  fichier BLOB
+);
+
+CREATE TABLE IF NOT EXISTS evenement (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  description TEXT NOT NULL,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
+);
+
+-- Les quatre dimensions du passage à l'acte. Seul leur nom est modifiable.
+CREATE TABLE IF NOT EXISTS dimension (
+  id INTEGER PRIMARY KEY,
+  nom TEXT NOT NULL,
+  aide TEXT
+);
+
+INSERT OR IGNORE INTO dimension (id, nom, aide) VALUES
+  (1, 'Biologique', 'Santé, neurologie, consommation de substances.'),
+  (2, 'Psychologique', 'Personnalité, émotions, cognitions, histoire personnelle.'),
+  (3, 'Sociale', 'Famille, entourage, emploi, logement, milieu.'),
+  (4, 'Situationnelle', 'Circonstances immédiates : opportunité, lieu, victime, élément déclencheur.');
+
+CREATE TABLE IF NOT EXISTS facteur (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  dimension_id INTEGER NOT NULL REFERENCES dimension(id),
+  description TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'Prédisposant',
+  analyse TEXT,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  entretien_id INTEGER REFERENCES entretien(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS trame (
+  id INTEGER PRIMARY KEY,
+  nom TEXT NOT NULL,
+  contenu TEXT
+);
+
+CREATE TABLE IF NOT EXISTS entretien (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  personne TEXT NOT NULL,
+  lieu TEXT,
+  duree_min INTEGER,
+  compte_rendu TEXT
+);
+
+CREATE TABLE IF NOT EXISTS grille (
+  id INTEGER PRIMARY KEY,
+  nom TEXT NOT NULL,
+  description TEXT
+);
+
+CREATE TABLE IF NOT EXISTS item (
+  id INTEGER PRIMARY KEY,
+  grille_id INTEGER NOT NULL REFERENCES grille(id) ON DELETE CASCADE,
+  libelle TEXT NOT NULL,
+  nature TEXT NOT NULL DEFAULT 'Risque',
+  aide TEXT
+);
+
+CREATE TABLE IF NOT EXISTS evaluation (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  grille_nom TEXT NOT NULL,
+  synthese TEXT,
+  plan_suivi TEXT
+);
+
+-- Les items sont copiés dans la cotation : modifier une grille ne change pas les évaluations passées.
+CREATE TABLE IF NOT EXISTS cotation (
+  id INTEGER PRIMARY KEY,
+  evaluation_id INTEGER NOT NULL REFERENCES evaluation(id) ON DELETE CASCADE,
+  libelle TEXT NOT NULL,
+  nature TEXT NOT NULL,
+  aide TEXT,
+  niveau TEXT NOT NULL DEFAULT 'Non coté',
+  commentaire TEXT,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  entretien_id INTEGER REFERENCES entretien(id) ON DELETE SET NULL
+);

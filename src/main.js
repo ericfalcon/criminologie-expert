@@ -1,0 +1,129 @@
+'use strict';
+
+const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
+
+const store = require('./core/db');
+const repo = require('./core/repo');
+const report = require('./core/report');
+const demo = require('./core/demo');
+
+if (process.env.PORTABLE_EXECUTABLE_DIR) {
+  app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
+} else if (process.env.CRIMINOLOGIE_DATA_DIR) {
+  app.setPath('userData', process.env.CRIMINOLOGIE_DATA_DIR);
+}
+
+const PAGE = path.join(__dirname, 'renderer', 'index.html');
+let win = null;
+let db = null;
+
+const dbFile = () => path.join(app.getPath('userData'), 'dossiers.db');
+
+function lock() {
+  if (db) db.close();
+  db = null;
+}
+
+function opened() {
+  if (!db) throw new Error('La base est verrouillée.');
+  return db;
+}
+
+// Les erreurs sont renvoyées comme des valeurs pour garder un message lisible dans l'interface.
+function handle(channel, fn) {
+  ipcMain.handle(channel, async (event, ...args) => {
+    try {
+      if (event.senderFrame.url !== pathToFileURL(PAGE).href) throw new Error('Origine refusée.');
+      return { ok: true, value: await fn(...args) };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+}
+
+async function chooseSave(defaultPath, extension, name) {
+  const res = await dialog.showSaveDialog(win, { defaultPath, filters: extension ? [{ name, extensions: [extension] }] : [] });
+  return res.canceled ? null : res.filePath;
+}
+
+async function chooseOpen(filters) {
+  const res = await dialog.showOpenDialog(win, { properties: ['openFile'], filters });
+  return res.canceled ? null : res.filePaths[0];
+}
+
+const safeName = (s) => String(s || 'dossier').replace(/[^\p{L}\p{N}._-]+/gu, '_');
+
+handle('session:state', () => ({ exists: fs.existsSync(dbFile()), open: !!db, minPassword: store.MIN_PASSWORD }));
+handle('session:create', (password) => {
+  fs.mkdirSync(path.dirname(dbFile()), { recursive: true });
+  db = store.create(dbFile(), password);
+});
+handle('session:open', (password) => { lock(); db = store.open(dbFile(), password); });
+handle('session:lock', lock);
+handle('session:password', (current, next) => store.changePassword(opened(), dbFile(), current, next));
+handle('session:backup', async () => {
+  opened();
+  const target = await chooseSave(`sauvegarde-${new Date().toISOString().slice(0, 10)}.db`, 'db', 'Sauvegarde');
+  if (!target) return null;
+  store.backup(dbFile(), target);
+  return target;
+});
+handle('session:restore', async (password) => {
+  const source = await chooseOpen([{ name: 'Sauvegarde', extensions: ['db'] }]);
+  if (!source) return null;
+  lock();
+  fs.mkdirSync(path.dirname(dbFile()), { recursive: true });
+  store.restore(dbFile(), source, password);
+  return source;
+});
+
+handle('data:list', (table, parentId) => repo.list(opened(), table, parentId));
+handle('data:get', (table, id) => repo.get(opened(), table, id));
+handle('data:save', (table, data) => repo.save(opened(), table, data));
+handle('data:remove', (table, id) => repo.remove(opened(), table, id));
+handle('data:evaluate', (missionId, grilleId, date) => repo.createEvaluation(opened(), missionId, grilleId, date));
+handle('data:demo', () => demo.load(opened()));
+
+handle('piece:attach', async (id) => {
+  opened();
+  const source = await chooseOpen([]);
+  return source ? repo.attachFile(opened(), id, source) : null;
+});
+handle('piece:export', async (id) => {
+  const file = repo.readFile(opened(), id);
+  const target = await chooseSave(file.nom);
+  if (target) fs.writeFileSync(target, file.contenu);
+  return target;
+});
+handle('report:export', async (missionId) => {
+  const mission = repo.get(opened(), 'mission', missionId);
+  const target = await chooseSave(`rapport-${safeName(mission.reference)}.docx`, 'docx', 'Document Word');
+  if (target) fs.writeFileSync(target, await report.toBuffer(opened(), missionId));
+  return target;
+});
+
+function createWindow() {
+  Menu.setApplicationMenu(null);
+  win = new BrowserWindow({
+    width: 1280,
+    height: 840,
+    minWidth: 960,
+    minHeight: 620,
+    title: 'Criminologie Expert',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  win.loadFile(PAGE);
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
+  app.whenReady().then(createWindow);
+  app.on('window-all-closed', () => { lock(); app.quit(); });
+}

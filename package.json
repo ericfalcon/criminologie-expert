@@ -1,0 +1,59 @@
+{
+  "name": "criminologie-expert",
+  "version": "0.1.0",
+  "description": "Logiciel de bureau pour le criminologue expert libéral",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/core.test.js",
+    "build": "electron-builder --win --x64 --publish never"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ericfalcon/criminologie-expert.git"
+  },
+  "keywords": [],
+  "author": "ericfalcon.fr",
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/ericfalcon/criminologie-expert/issues"
+  },
+  "homepage": "https://github.com/ericfalcon/criminologie-expert#readme",
+  "dependencies": {
+    "better-sqlite3-multiple-ciphers": "^13.2.0",
+    "docx": "^9.24.0"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "^4.2.1",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "private": true,
+  "type": "commonjs",
+  "build": {
+    "appId": "fr.ericfalcon.criminologie-expert",
+    "productName": "Criminologie Expert",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "CriminologieExpert-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "CriminologieExpert-Portable-${version}.${ext}"
+    }
+  }
+}

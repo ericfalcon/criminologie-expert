@@ -1,0 +1,75 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const Database = require('better-sqlite3-multiple-ciphers');
+
+const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+const MIN_PASSWORD = 10;
+
+const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+function checkNewPassword(password) {
+  if (typeof password !== 'string' || password.length < MIN_PASSWORD) {
+    throw new Error(`Le mot de passe doit compter au moins ${MIN_PASSWORD} caractères.`);
+  }
+}
+
+// Ouvre la base chiffrée et vérifie le mot de passe.
+function unlock(file, password, options) {
+  const db = new Database(file, options);
+  try {
+    db.pragma("cipher='sqlcipher'");
+    db.pragma(`key=${quote(password)}`);
+    db.prepare('SELECT count(*) FROM sqlite_master').get();
+  } catch (err) {
+    db.close();
+    if (err.code === 'SQLITE_NOTADB') throw new Error('Mot de passe incorrect.');
+    throw err;
+  }
+  return db;
+}
+
+function init(db) {
+  db.pragma('foreign_keys = ON');
+  db.exec(SCHEMA);
+  return db;
+}
+
+function create(file, password) {
+  checkNewPassword(password);
+  if (fs.existsSync(file)) throw new Error('Une base existe déjà.');
+  return init(unlock(file, password));
+}
+
+function open(file, password) {
+  if (!fs.existsSync(file)) throw new Error('Aucune base à ouvrir.');
+  return init(unlock(file, password));
+}
+
+function changePassword(db, file, current, next) {
+  unlock(file, current, { readonly: true }).close();
+  checkNewPassword(next);
+  db.pragma(`rekey=${quote(next)}`);
+}
+
+// Copie chiffrée avec le même mot de passe (aucune écriture en cours : tout est synchrone).
+function backup(file, destination) {
+  if (path.resolve(destination) === path.resolve(file)) throw new Error('Choisissez un autre emplacement.');
+  fs.copyFileSync(file, destination);
+}
+
+// Remplace la base par une sauvegarde, après avoir vérifié son mot de passe.
+// L'ancienne base est conservée à côté.
+function restore(file, source, password) {
+  unlock(source, password, { readonly: true }).close();
+  let previous = null;
+  if (fs.existsSync(file)) {
+    previous = `${file}.avant-restauration-${Date.now()}`;
+    fs.copyFileSync(file, previous);
+  }
+  fs.copyFileSync(source, file);
+  return previous;
+}
+
+module.exports = { create, open, changePassword, backup, restore, MIN_PASSWORD };
