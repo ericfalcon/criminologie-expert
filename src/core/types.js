@@ -18,6 +18,18 @@
     seances: 'Programme et séances',
     discussion: 'Discussion',
     conclusions: 'Conclusions et réponses aux questions posées',
+    attestation: 'Déontologie et attestation',
+    anamnese: 'Anamnèse et parcours de vie',
+    retentissement: 'Retentissement traumatique',
+  };
+
+  // Intitulés propres aux rapports destinés à la justice.
+  const JUDICIAIRE = {
+    questions: 'Rappel de la mission',
+    methode: 'Méthodologie et opérations d’expertise',
+    chrono: 'Rappel synthétique des faits',
+    discussion: 'Discussion et réponses aux questions de la mission',
+    conclusions: 'Conclusions',
   };
 
   const TYPES = [
@@ -76,6 +88,22 @@
       rapport: ['questions', 'contexte', 'methode', 'relations', 'constats', 'discussion', 'conclusions'],
     },
   ];
+  TYPES.push(
+    {
+      nom: 'Expertise criminologique judiciaire', famille: 'Justice',
+      description: 'Rapport sur ordonnance ou réquisition, avec mémoire de frais.',
+      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'acte', 'evaluations', 'relations', 'memoire'],
+      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'acte', 'evaluations', 'discussion', 'conclusions'],
+      titres: JUDICIAIRE,
+    },
+    {
+      nom: 'Expertise victimologique', famille: 'Justice',
+      description: 'Retentissement des faits sur une victime, avec mémoire de frais.',
+      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'evaluations', 'memoire'],
+      rapport: ['questions', 'attestation', 'methode', 'chrono', 'anamnese', 'retentissement', 'evaluations', 'discussion', 'conclusions'],
+      titres: JUDICIAIRE,
+    },
+  );
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];
   const api = { SECTIONS, TYPES, typeDe };
   if (typeof module === 'object') module.exports = api;

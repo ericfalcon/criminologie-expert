@@ -9,6 +9,7 @@ const store = require('./core/db');
 const repo = require('./core/repo');
 const report = require('./core/report');
 const demo = require('./core/demo');
+const memoire = require('./core/memoire');
 
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
@@ -127,6 +128,26 @@ handle('piece:choose', async (missionId) => {
   opened();
   const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
   return res.canceled ? null : repo.importFiles(opened(), missionId, res.filePaths);
+});
+handle('reponse:generate', (missionId) => repo.questionsFromMission(opened(), missionId));
+handle('signature:choose', async () => {
+  opened();
+  const source = await chooseOpen([{ name: 'Image PNG', extensions: ['png'] }]);
+  if (!source) return false;
+  repo.setSignature(opened(), source);
+  return true;
+});
+handle('signature:remove', () => { repo.setSignature(opened(), null); });
+handle('memoire:check', (missionId) => memoire.missing(opened(), missionId));
+handle('memoire:pdf', async (missionId) => {
+  const mission = repo.get(opened(), 'mission', missionId);
+  const sheet = memoire.printable(opened(), missionId);
+  const target = await chooseSave(`memoire-${safeName(mission.reference)}.pdf`, 'pdf', 'Document PDF');
+  if (target) {
+    fs.writeFileSync(target, await printPdf(sheet));
+    repo.log(opened(), missionId, 'Mémoire de frais exporté en PDF');
+  }
+  return target;
 });
 handle('journal:list', (missionId) => repo.journal(opened(), missionId));
 handle('chrono:state', () => repo.chrono(opened()));

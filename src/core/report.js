@@ -1,6 +1,6 @@
 'use strict';
 
-const { AlignmentType, Document, Footer, Header, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
+const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Table, TableCell, TableRow, WidthType, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
 const repo = require('./repo');
 const { typeDe } = require('./types');
 
@@ -11,7 +11,7 @@ const title = (text, level = 1) => ({ kind: 'heading', level, text });
 const line = (text, options = {}) => ({ kind: 'text', text, italics: !!options.italics });
 const field = (label, value) => ({ kind: 'field', label, text: value || 'à compléter' });
 const bullet = (text) => ({ kind: 'bullet', text });
-const prose = (text, empty = 'À compléter.') => (text ? String(text).split(/\r?\n/).map((l) => line(l)) : [line(empty, { italics: true })]);
+const DEFAULT_ATTESTATION = 'Je soussigné(e) {{expert.nom}} atteste avoir personnellement accompli la mission qui m’a été confiée, et déclare l’avoir accomplie en mon honneur et en ma conscience.';
 
 function content(db, missionId) {
   const m = repo.get(db, 'mission', missionId);
@@ -32,6 +32,19 @@ function content(db, missionId) {
   const cabinet = repo.get(db, 'cabinet', 1);
   const contact = m.contact_id && repo.get(db, 'contact', m.contact_id);
   const out = [];
+
+  // Variables {{…}} utilisables dans les textes saisis. Une variable inconnue reste visible.
+  const variables = {
+    'dossier.reference': m.reference,
+    'dossier.numero_parquet': m.numero,
+    'dossier.juridiction': m.juridiction,
+    'dossier.magistrat': m.magistrat,
+    'expert.nom': cabinet.nom,
+    'personne.nom': m.personne_nom,
+    'pieces.liste': pieces.map((p) => [p.cote, p.titre].filter(Boolean).join(' – ')).join(' ; '),
+  };
+  const fill = (text) => String(text).replace(/\{\{\s*([a-z_.]+)\s*\}\}/g, (all, key) => (Object.hasOwn(variables, key) && variables[key]) || all);
+  const prose = (text, empty = 'À compléter.') => (text ? fill(text).split(/\r?\n/).map((l) => line(l)) : [line(empty, { italics: true })]);
   const h2 = (text) => out.push(title(text, 2));
   const h3 = (text) => out.push(title(text, 3));
   const list = (rows, toText, empty) => out.push(...(rows.length ? rows.map((r) => bullet(toText(r))) : [line(empty, { italics: true })]));
@@ -64,6 +77,10 @@ function content(db, missionId) {
       if (type.onglets.includes('entretiens')) {
         h2('Entretiens réalisés');
         list(entretiens, (e) => [frDate(e.date), e.personne, e.lieu, e.duree_min && `${e.duree_min} min`].filter(Boolean).join(' – '), 'Aucun entretien enregistré.');
+      }
+      if (type.onglets.includes('evaluations')) {
+        h2('Outils et grilles d’évaluation utilisés');
+        list([...new Set(repo.list(db, 'evaluation', missionId).map((e) => e.grille_nom))], (name) => name, 'Aucune grille utilisée.');
       }
     },
     chrono: () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)}${e.heure ? ` à ${e.heure}` : ''}${e.lieu ? `, ${e.lieu}` : ''} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.'),
@@ -126,11 +143,21 @@ function content(db, missionId) {
       const nom = (id) => noeuds.find((n) => n.id === id)?.nom;
       list(repo.list(db, 'lien', missionId), (l) => `${nom(l.source_id)} – ${l.libelle} – ${nom(l.cible_id)}${source(pieceName(l.piece_id))}`, 'Aucune relation enregistrée.');
     },
-    discussion: () => out.push(...prose(m.discussion)),
+    attestation: () => out.push(...prose(cabinet.attestation || DEFAULT_ATTESTATION)),
+    anamnese: () => out.push(...prose(m.anamnese)),
+    retentissement: () => out.push(...prose(m.retentissement)),
+    discussion: () => {
+      for (const x of repo.list(db, 'reponse', missionId)) {
+        h2(x.question);
+        out.push(...prose(x.reponse));
+      }
+      out.push(...prose(m.discussion, repo.list(db, 'reponse', missionId).length ? '' : 'À compléter.'));
+    },
     conclusions: () => out.push(...prose(m.conclusions)),
   };
 
-  for (const text of [cabinet.nom, cabinet.titre, ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
+  if (m.bandeau) out.push({ kind: 'band', text: m.bandeau });
+  for (const text of [cabinet.nom, cabinet.titre, cabinet.diplomes, cabinet.inscription, cabinet.siret && `SIRET ${cabinet.siret}`, ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
     out.push({ kind: 'letterhead', text });
   }
   out.push(
@@ -139,6 +166,7 @@ function content(db, missionId) {
     field('Objet', m.titre),
     ...[['Numéro de parquet, d’instruction ou RG', m.numero], ['Juridiction', m.juridiction], ['Magistrat mandant', m.magistrat]].filter(([, value]) => value).map(([label, value]) => field(label, value)),
     field('Commanditaire', contact ? [contact.nom, contact.qualite].filter(Boolean).join(', ') : m.commanditaire),
+    ...(m.personne_nom ? [field(m.personne_statut || 'Personne examinée', [m.personne_nom, m.personne_naissance && `né(e) le ${frDate(m.personne_naissance)}`].filter(Boolean).join(', '))] : []),
     field('Date de la mission', frDate(m.date_mission)),
     field('Échéance', frDate(m.echeance)),
   );
@@ -146,7 +174,8 @@ function content(db, missionId) {
     out.push(title(`${i + 1}. ${x.titre}`));
     sections[x.cle]();
   });
-  out.push({ kind: 'signature' });
+  const signature = repo.getSignature(db);
+  out.push({ kind: 'signature', place: cabinet.lieu, date: '', image: signature });
 
   return {
     title: `${type.nom} – ${m.reference}`,
@@ -159,6 +188,16 @@ function content(db, missionId) {
 // ── Word ──
 const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
 
+const frame = () => Object.fromEntries(['top', 'bottom', 'left', 'right'].map((side) => [side, { style: BorderStyle.SINGLE, size: 6, space: 4 }]));
+
+// Dimensions lues dans l'en-tête PNG, réduites à 220 × 110 au plus.
+function imageSize(png) {
+  const width = png.readUInt32BE(16) || 1;
+  const height = png.readUInt32BE(20) || 1;
+  const scale = Math.min(1, 220 / width, 110 / height);
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
 function paragraphs(b) {
   const spaced = { after: 80 };
   switch (b.kind) {
@@ -168,7 +207,17 @@ function paragraphs(b) {
     case 'text': return [new Paragraph({ children: [new TextRun({ text: b.text, italics: b.italics })], spacing: spaced })];
     case 'field': return [new Paragraph({ children: [new TextRun({ text: `${b.label} : `, bold: true }), new TextRun(b.text)], spacing: spaced })];
     case 'bullet': return [new Paragraph({ text: b.text, bullet: { level: 0 } })];
-    case 'signature': return [new Paragraph({ text: 'Fait à ____________, le ____________', spacing: { before: 600 } }), new Paragraph({ text: 'Signature :' })];
+    case 'band': return [new Paragraph({ alignment: AlignmentType.CENTER, border: frame(), children: [new TextRun({ text: b.text, bold: true })], spacing: { after: 200 } })];
+    case 'table': return [new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [b.head, ...b.rows].map((row, i) => new TableRow({ tableHeader: i === 0, children: row.map((t) => new TableCell({ children: [new Paragraph({ children: [new TextRun({ text: String(t), bold: i === 0 })] })] })) })),
+    })];
+    case 'box': return [new Paragraph({ text: b.text, border: frame(), spacing: { before: 400, after: 1600 } })];
+    case 'signature': return [
+      new Paragraph({ text: `Fait à ${b.place || '____________'}, le ____________`, spacing: { before: 600 } }),
+      new Paragraph({ text: 'Signature et cachet :' }),
+      ...(b.image ? [new Paragraph({ children: [new ImageRun({ type: 'png', data: b.image, transformation: imageSize(b.image), altText: { name: 'signature', title: 'Signature', description: 'Signature de l’expert' } })] })] : []),
+    ];
     default: throw new Error(`Bloc inconnu : ${b.kind}`);
   }
 }
@@ -198,7 +247,10 @@ function html(b) {
     case 'text': return `<p>${b.italics ? `<em>${t}</em>` : t}</p>`;
     case 'field': return `<p><strong>${escape(b.label)} :</strong> ${t}</p>`;
     case 'bullet': return `<li>${t}</li>`;
-    case 'signature': return '<p class="sign">Fait à ____________, le ____________</p><p>Signature :</p>';
+    case 'band': return `<p class="band">${t}</p>`;
+    case 'table': return `<table><thead><tr>${b.head.map((c) => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    case 'box': return `<div class="box">${t}</div>`;
+    case 'signature': return `<p class="sign">Fait à ${escape(b.place || '____________')}, le ____________</p><p>Signature et cachet :</p>${b.image ? `<img class="signature" alt="Signature de l’expert" src="data:image/png;base64,${b.image.toString('base64')}">` : ''}`;
     default: throw new Error(`Bloc inconnu : ${b.kind}`);
   }
 }
@@ -206,6 +258,10 @@ function html(b) {
 const STYLE = `body { font: 11pt Calibri, "Segoe UI", sans-serif; color: #111; }
 h1 { text-align: center; font-size: 18pt; } h2 { font-size: 14pt; margin-top: 18pt; } h3 { font-size: 12pt; } h4 { font-size: 11pt; }
 h2, h3, h4 { break-after: avoid; } p { margin: 0 0 4pt; } .right { text-align: right; margin: 0; } .sign { margin-top: 30pt; }
+.band { border: 1.5pt solid #111; text-align: center; font-weight: bold; padding: 4pt; margin-bottom: 10pt; }
+table { width: 100%; border-collapse: collapse; margin: 6pt 0; } th, td { border: 1px solid #555; padding: 3pt 5pt; text-align: left; vertical-align: top; }
+.box { border: 1px solid #111; height: 90pt; padding: 5pt; margin-top: 18pt; break-inside: avoid; }
+.signature { max-width: 220px; max-height: 110px; }
 .filigrane { position: fixed; top: 45%; left: -10%; width: 120%; text-align: center; transform: rotate(-35deg); font-size: 54pt; font-weight: bold; color: #000; opacity: .08; }`;
 
 // Renvoie le contenu de la page et les réglages d'impression (en-tête et pied).
@@ -236,4 +292,4 @@ function toPrint(report, watermark) {
 const toBuffer = (db, missionId) => Packer.toBuffer(toDocx(content(db, missionId)));
 const printable = (db, missionId, watermark) => toPrint(content(db, missionId), watermark);
 
-module.exports = { toBuffer, printable, frDate };
+module.exports = { toBuffer, printable, frDate, toPrint, content };

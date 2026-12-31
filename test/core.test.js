@@ -9,6 +9,8 @@ const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
 const demo = require('../src/core/demo');
+const money = require('../src/core/money');
+const memoire = require('../src/core/memoire');
 const { TYPES } = require('../src/core/types');
 
 const PASSWORD = "mot de passe d'essai";
@@ -208,6 +210,49 @@ test('consulter un dossier ne déclenche pas de sauvegarde ; anciens statuts con
   assert.strictEqual(repo.get(db, 'mission', m.id).statut, 'Rapport rendu');
   assert.throws(() => store.verify(file, 'mauvais mot de passe'), /incorrect/);
   store.verify(file, PASSWORD);
+  db.close();
+});
+
+test('montants en toutes lettres', () => {
+  const cases = { 0: 'zéro', 21: 'vingt et un', 71: 'soixante et onze', 80: 'quatre-vingts', 81: 'quatre-vingt-un', 91: 'quatre-vingt-onze', 100: 'cent', 200: 'deux cents', 201: 'deux cent un', 1000: 'mille', 80000: 'quatre-vingt mille', 200000: 'deux cent mille', 1234567: 'un million deux cent trente-quatre mille cinq cent soixante-sept' };
+  for (const [n, expected] of Object.entries(cases)) assert.strictEqual(money.words(Number(n)), expected, n);
+  assert.strictEqual(money.amountInWords(101), 'un euro et un centime');
+  assert.strictEqual(money.amountInWords(100000000), 'un million d’euros');
+  assert.strictEqual(money.cents(1.005), 101);
+});
+
+test('mémoire de frais : totaux, mentions, manques', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  assert.throws(() => memoire.content(db, m.id), /au moins une ligne/);
+  repo.save(db, 'frais', { mission_id: m.id, categorie: 'Honoraires sur devis accepté', libelle: 'Vacations', quantite: 10, prix_unitaire: 90 });
+  repo.save(db, 'frais', { mission_id: m.id, categorie: 'Indemnité kilométrique', libelle: 'Aller-retour', quantite: 123, prix_unitaire: 0.453 });
+  assert.ok(memoire.missing(db, m.id).includes('SIRET (Modèles de rapport)'));
+  const text = JSON.stringify(memoire.content(db, m.id));
+  assert.ok(text.includes('neuf cent cinquante-cinq euros et soixante-douze centimes'), text);
+  assert.ok(text.includes('n’avoir reçu aucune avance'));
+  repo.save(db, 'cabinet', { id: 1, tva_taux: 20 });
+  assert.strictEqual(memoire.totals(repo.list(db, 'frais', m.id), 20).ttc, 114686);
+  assert.ok(memoire.printable(db, m.id).page.includes('<table>'));
+  db.close();
+});
+
+test('rapport judiciaire : variables, questions, signature, bandeau', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  repo.save(db, 'cabinet', { id: 1, nom: 'Expert Fictif' });
+  repo.save(db, 'mission', { id: m.id, type: 'Expertise criminologique judiciaire', bandeau: 'CONFIDENTIEL — SECRET PROFESSIONNEL', numero: '24/001', anamnese: 'Dossier {{dossier.numero_parquet}} {{inconnue.x}}' });
+  assert.strictEqual(repo.questionsFromMission(db, m.id), 2);
+  assert.strictEqual(repo.questionsFromMission(db, m.id), 0);
+  const png = path.join(os.tmpdir(), `sig-${process.pid}.png`);
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
+  repo.setSignature(db, png);
+  assert.strictEqual(repo.get(db, 'cabinet', 1).a_signature, 1);
+  assert.strictEqual(repo.get(db, 'cabinet', 1).signature, undefined);
+  assert.throws(() => repo.setSignature(db, __filename), /PNG/);
+  const { page } = report.printable(db, m.id, '');
+  for (const expected of ['SECRET PROFESSIONNEL', 'Rappel de la mission', 'Expert Fictif atteste', 'Dossier 24/001 {{inconnue.x}}', 'data:image/png']) assert.ok(page.includes(expected), expected);
+  assert.ok((await report.toBuffer(db, m.id)).length > 3000);
   db.close();
 });
 

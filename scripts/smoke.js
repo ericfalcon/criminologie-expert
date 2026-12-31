@@ -117,7 +117,7 @@ let lastPage;
   await toast('Plan enregistré.');
   await click('Ajouter');
   await page.getByLabel(/^Titre \(/).fill('Réserve d’usage');
-  await page.getByLabel(/^Texte/).fill('Ces conclusions valent à la date du rapport.');
+  await page.locator('textarea[name="contenu"]').fill('Ces conclusions valent à la date du rapport.');
   await page.locator('form:has(textarea[name="contenu"]) button[type="submit"]').click();
   await page.getByText('Ces conclusions valent').waitFor();
   await audit('modèles');
@@ -229,6 +229,29 @@ let lastPage;
   await click('Reprendre');
   assert.strictEqual(await page.getByLabel(/^Référence/).inputValue(), 'BROUILLON');
   await click('Annuler');
+
+  // Expertise judiciaire : réponses aux questions et mémoire de frais.
+  await click('Missions');
+  await click('Ouvrir');
+  await page.getByLabel('Type de mission').selectOption('Expertise criminologique judiciaire');
+  await click('Enregistrer');
+  await click('Rapport');
+  await click('Reprendre les questions de la mission');
+  await toast('2 question(s) reprise(s).');
+  await audit('rapport judiciaire');
+  await click('Mémoire de frais');
+  await click('Ajouter');
+  await page.getByLabel(/^Désignation/).fill('Examen de la personne');
+  await page.getByLabel(/^Quantité/).fill('2');
+  await page.getByLabel(/^Prix unitaire/).fill('150');
+  await page.locator('form:has(input[name="libelle"]) button[type="submit"]').click();
+  await page.getByText('Total à payer : 300,00').waitFor();
+  const memo = path.join(shots, 'memoire.pdf');
+  await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, memo);
+  await click('Exporter le mémoire en PDF');
+  await toast('Mémoire exporté');
+  assert.strictEqual(fs.readFileSync(memo).subarray(0, 4).toString(), '%PDF');
+  await audit('mémoire');
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');

@@ -39,6 +39,13 @@
 - [ ] Lot 3 : contrôles avant export, PDF protégé par mot de passe.
 - [ ] Lot 4 : devis et paiements, puis factures et mémoires de frais (barèmes à reprendre des textes officiels).
 
+## Documents pour la justice
+
+- [x] Rapport d'expertise criminologique et victimologique.
+- [x] Mémoire de frais en PDF.
+- [ ] XML Chorus Pro (format UBL) : demande la spécification et les référentiels à jour, puis un essai sur l'espace de qualification.
+- [ ] Barèmes réglementés préremplis, à partir des textes officiels.
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.

@@ -8,11 +8,18 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
-  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience'], order: 'echeance IS NULL, echeance, id DESC' },
+  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience', 'bandeau', 'personne_statut', 'anamnese', 'retentissement', 'acte_nature', 'acte_date', 'code_service'], order: 'echeance IS NULL, echeance, id DESC' },
   contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
   constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
   seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
-  cabinet: { cols: ['nom', 'titre', 'adresse', 'contact', 'mention'], order: 'id', fixed: true },
+  cabinet: {
+    cols: ['nom', 'titre', 'adresse', 'contact', 'mention', 'diplomes', 'inscription', 'siret', 'iban', 'bic', 'tva_mention', 'tva_taux', 'taux_km', 'lieu', 'attestation'],
+    select: 'id, nom, titre, adresse, contact, mention, diplomes, inscription, siret, iban, bic, tva_mention, tva_taux, taux_km, lieu, attestation, signature IS NOT NULL AS a_signature',
+    order: 'id',
+    fixed: true,
+  },
+  reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
+  frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
@@ -126,7 +133,7 @@ function getPlan(db, type) {
   // Les sections apparues depuis la personnalisation sont ajoutées à la fin.
   const sections = saved.filter((s) => def.rapport.includes(s.cle));
   for (const cle of def.rapport) {
-    if (!sections.some((s) => s.cle === cle)) sections.push({ cle, titre: SECTIONS[cle], actif: true });
+    if (!sections.some((s) => s.cle === cle)) sections.push({ cle, titre: def.titres?.[cle] || SECTIONS[cle], actif: true });
   }
   return { type: def.nom, sections, methodologie: row?.methodologie || '' };
 }
@@ -151,7 +158,8 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 const SEARCHED = [
   ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
   ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note']],
-  ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos']],
+  ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos', 'anamnese', 'retentissement']],
+  ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],
   ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'etiquette', 'origine', 'note', 'fichier_nom']],
@@ -277,4 +285,25 @@ function dashboard(db) {
   };
 }
 
-module.exports = { importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+// Une entrée par ligne de la mission, sans recréer celles qui existent.
+function questionsFromMission(db, missionId) {
+  const m = get(db, 'mission', missionId);
+  const known = new Set(list(db, 'reponse', missionId).map((x) => x.question));
+  const lines = String(m?.questions || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !known.has(l));
+  return db.transaction(() => lines.map((question) => save(db, 'reponse', { mission_id: missionId, question })))().length;
+}
+
+// ── Signature numérisée (image PNG, chiffrée avec la base) ──
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function setSignature(db, filePath) {
+  if (!filePath) return db.prepare('UPDATE cabinet SET signature = NULL WHERE id = 1').run();
+  if (fs.statSync(filePath).size > 2 * 1024 * 1024) throw new Error('Image trop volumineuse (2 Mo au maximum).');
+  const image = fs.readFileSync(filePath);
+  if (image.length < 24 || !image.subarray(0, 8).equals(PNG)) throw new Error('Choisissez une image au format PNG.');
+  return db.prepare('UPDATE cabinet SET signature = ? WHERE id = 1').run(image);
+}
+
+const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
+
+module.exports = { questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

@@ -40,7 +40,8 @@ function init(db) {
   db.exec(SCHEMA);
   // Colonnes ajoutées après la première version.
   const added = {
-    mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT']],
+    mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT'], ['bandeau', 'TEXT'], ['personne_statut', 'TEXT'], ['anamnese', 'TEXT'], ['retentissement', 'TEXT'], ['acte_nature', 'TEXT'], ['acte_date', 'TEXT'], ['code_service', 'TEXT']],
+    cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB']],
     evenement: [['heure', 'TEXT'], ['lieu', 'TEXT']],
     piece: [['etiquette', 'TEXT']],
     temps: [['facture', 'INTEGER NOT NULL DEFAULT 0']],

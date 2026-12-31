@@ -264,6 +264,7 @@ async function missionFields() {
     ['date_audience', 'Date d’audience', 'date'],
     ['echeance', 'Échéance', 'date'],
     ['taux_horaire', 'Taux horaire (€)', 'number'],
+    ['bandeau', 'Bandeau de confidentialité', 'select', ['', 'CONFIDENTIEL — SECRET DE L’INSTRUCTION', 'CONFIDENTIEL — SECRET PROFESSIONNEL'].map((v) => [v, v || 'Aucun'])],
     ['resume', 'Résumé des faits', 'textarea'],
     ['questions', 'Mission confiée et questions posées', 'textarea'],
   ];
@@ -336,7 +337,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
@@ -368,8 +369,11 @@ async function showMission(id, tab = 'mission') {
 
     personne: () => missionForm([
       ['personne_nom', 'Nom et prénom'],
+      ['personne_statut', 'Qualité', 'select', [['', 'Personne examinée'], 'Mis en cause', 'Victime', 'Partie civile']],
       ['personne_naissance', 'Date de naissance', 'date'],
-      ['personne_infos', 'Renseignements utiles', 'large'],
+      ['personne_infos', 'Renseignements utiles', 'textarea'],
+      ['anamnese', 'Anamnèse et parcours de vie (histoire personnelle, familiale, sociale, professionnelle, antécédents)', 'large'],
+      ['retentissement', 'Retentissement traumatique (victime)', 'large'],
     ]),
 
     pieces: () => {
@@ -498,7 +502,22 @@ async function showMission(id, tab = 'mission') {
           : h('p', { class: 'muted' }, 'Aucun export.'));
       };
       refreshHistory().catch((err) => toast(err.message, true));
+      const answers = h('div');
+      const answerList = () => collection({
+        table: 'reponse', parent, title: 'Réponses aux questions de la mission', empty: 'Aucune question reprise.',
+        fields: [['question', 'Question', 'textarea', 'required'], ['reponse', 'Réponse', 'large']],
+        line: (r) => [h('strong', {}, r.question), h('div', { class: 'muted' }, r.reponse ? r.reponse.slice(0, 140) : 'Sans réponse')],
+      });
+      answers.append(answerList());
       return h('div', {},
+      h('p', { class: 'muted' }, 'Variables utilisables dans les textes : {{dossier.reference}}, {{dossier.numero_parquet}}, {{dossier.juridiction}}, {{dossier.magistrat}}, {{expert.nom}}, {{personne.nom}}, {{pieces.liste}}.'),
+      button('Reprendre les questions de la mission', async () => {
+        if (!leave()) return;
+        const added = await call('reponse:generate', id);
+        answers.replaceChildren(answerList());
+        toast(added ? `${added} question(s) reprise(s).` : 'Aucune nouvelle question à reprendre.');
+      }),
+      answers,
       h('p', { class: 'muted' }, `Plan adapté au type « ${typeDe(m.type).nom} ». Le document Word reprend le contenu du dossier, comptes rendus d’entretien complets compris. Relisez-le avant envoi.`),
       missionForm([['contexte', 'Contexte', 'textarea'], ['methodologie', 'Méthodologie', 'textarea'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
       button('Exporter le rapport Word', async () => {
@@ -513,6 +532,8 @@ async function showMission(id, tab = 'mission') {
         }, 'primary')),
       history);
     },
+
+    memoire: () => memoireView(m, parent, missionForm),
 
     temps: () => {
       const total = h('p', {});
@@ -542,6 +563,41 @@ async function showMission(id, tab = 'mission') {
       return b;
     })),
     views[tab]());
+}
+
+// ── Mémoire de frais de justice ────────────────────────
+function memoireView(m, parent, missionForm) {
+  const id = m.id;
+  const total = h('p', { role: 'status' });
+  const CATEGORIES_FRAIS = ['Honoraires au tarif réglementé', 'Honoraires sur devis accepté', 'Indemnité kilométrique', 'Frais sur justificatif'];
+  const update = async () => {
+    const [lines, expert] = await Promise.all([call('data:list', 'frais', id), call('data:get', 'cabinet', 1)]);
+    const ht = lines.reduce((s, l) => s + Math.round(l.quantite * l.prix_unitaire * 100), 0);
+    const ttc = ht + Math.round(ht * (expert.tva_taux || 0) / 100);
+    total.textContent = `Total à payer : ${euros(ttc / 100)}`;
+  };
+  return h('div', {},
+    h('p', { class: 'muted' }, 'Pour les missions ordonnées ou requises par la justice. Aucun tarif n’est fourni : vérifiez les barèmes en vigueur. Le PDF sert à saisir le mémoire sur Chorus Pro, aucun fichier XML n’est produit.'),
+    missionForm([['acte_nature', 'Nature de l’acte', 'select', [['', 'Choisir…'], 'Ordonnance', 'Réquisition']], ['acte_date', 'Date de l’acte', 'date'], ['code_service', 'Code service Chorus Pro de la juridiction']]),
+    collection({
+      table: 'frais', parent, title: 'Lignes du mémoire', empty: 'Aucune ligne.', changed: update,
+      fields: async (row) => {
+        const expert = await call('data:get', 'cabinet', 1);
+        // Le taux kilométrique des paramètres préremplit le prix d'une ligne de déplacement.
+        const prefill = (value, el) => {
+          if (value === 'Indemnité kilométrique' && !el.elements.prix_unitaire.value && expert.taux_km) el.elements.prix_unitaire.value = expert.taux_km;
+        };
+        return [['categorie', 'Nature', 'select', CATEGORIES_FRAIS, prefill], ['libelle', 'Désignation', 'text', 'required'], ['quantite', 'Quantité (actes, heures ou kilomètres)', 'number', 'required'], ['prix_unitaire', 'Prix unitaire en euros', 'number', 'required']];
+      },
+      line: (r) => [h('strong', {}, r.libelle), h('div', { class: 'muted' }, `${r.categorie} · ${r.quantite} × ${r.prix_unitaire} €`)],
+    }),
+    total,
+    button('Exporter le mémoire en PDF', async () => {
+      if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
+      const missing = await call('memoire:check', id);
+      if (missing.length && !window.confirm(`Informations manquantes :\n- ${missing.join('\n- ')}\n\nExporter quand même ?`)) return;
+      if (await call('memoire:pdf', id)) toast('Mémoire exporté en PDF.');
+    }, 'primary'));
 }
 
 // ── Chronomètre ────────────────────────────────────────

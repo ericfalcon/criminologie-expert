@@ -230,3 +230,20 @@ CREATE TABLE IF NOT EXISTS chrono (
   activite TEXT NOT NULL,
   debut TEXT NOT NULL
 );
+
+-- Réponses point par point aux questions de la mission.
+CREATE TABLE IF NOT EXISTS reponse (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  reponse TEXT
+);
+
+CREATE TABLE IF NOT EXISTS frais (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  categorie TEXT NOT NULL,
+  libelle TEXT NOT NULL,
+  quantite REAL NOT NULL CHECK (quantite >= 0),
+  prix_unitaire REAL NOT NULL CHECK (prix_unitaire >= 0)
+);
