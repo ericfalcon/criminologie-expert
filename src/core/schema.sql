@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS evenement (
   mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
   date TEXT NOT NULL,
   description TEXT NOT NULL,
-  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  heure TEXT
 );
 
 -- Les quatre dimensions du passage à l'acte. Seul leur nom est modifiable.
@@ -141,7 +142,8 @@ CREATE TABLE IF NOT EXISTS evaluation (
   date TEXT,
   grille_nom TEXT NOT NULL,
   synthese TEXT,
-  plan_suivi TEXT
+  plan_suivi TEXT,
+  prochaine TEXT
 );
 
 -- Les items sont copiés dans la cotation : modifier une grille ne change pas les évaluations passées.
@@ -155,4 +157,45 @@ CREATE TABLE IF NOT EXISTS cotation (
   commentaire TEXT,
   piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
   entretien_id INTEGER REFERENCES entretien(id) ON DELETE SET NULL
+);
+
+-- En-tête des rapports (une seule ligne).
+CREATE TABLE IF NOT EXISTS cabinet (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  nom TEXT,
+  titre TEXT,
+  adresse TEXT,
+  contact TEXT,
+  mention TEXT
+);
+INSERT OR IGNORE INTO cabinet (id) VALUES (1);
+
+-- Plan de rapport modifié, par type de mission.
+CREATE TABLE IF NOT EXISTS plan (
+  type TEXT PRIMARY KEY,
+  sections TEXT NOT NULL,
+  methodologie TEXT
+);
+
+CREATE TABLE IF NOT EXISTS paragraphe (
+  id INTEGER PRIMARY KEY,
+  titre TEXT NOT NULL,
+  contenu TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS noeud (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  nom TEXT NOT NULL,
+  categorie TEXT NOT NULL DEFAULT 'Personne',
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS lien (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  source_id INTEGER NOT NULL REFERENCES noeud(id) ON DELETE CASCADE,
+  cible_id INTEGER NOT NULL REFERENCES noeud(id) ON DELETE CASCADE,
+  libelle TEXT NOT NULL,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
 );

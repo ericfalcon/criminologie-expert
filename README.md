@@ -27,6 +27,11 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - **Dossier** : personne évaluée, pièces reçues (fichiers joints), chronologie des faits.
 - **Entretiens** : trames personnalisables et comptes rendus.
 - **Passage à l'acte** : éléments classés en quatre dimensions (biologique, psychologique, sociale, situationnelle, renommables), avec leur rôle et leurs sources.
+- **Modèles de rapport** : en-tête du cabinet, sections à inclure, renommer et ordonner par type de mission, paragraphes types.
+- **Recherche** dans tous les dossiers, sans tenir compte des accents. Le contenu des fichiers joints n'est pas fouillé.
+- **Relations** : schéma des personnes, lieux et faits, avec sa version en listes. Le dessin n'est pas repris dans le rapport Word, seulement les liens.
+- **Frise** chronologique à l'échelle, avec les écarts entre les faits.
+- **Suivi** : comparaison de deux évaluations et rappel de réévaluation.
 - **Évaluation** : grilles configurables, facteurs de risque et de protection, sources citées. Aucun score automatique.
 - **Rapport** : export Word prérempli.
 - **Sécurité** : base chiffrée (SQLCipher), verrouillage après 15 minutes, sauvegarde et restauration.

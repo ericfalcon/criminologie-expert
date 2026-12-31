@@ -1,0 +1,250 @@
+'use strict';
+
+// Paragraphes types, recherche, relations, frise, comparaison et modèles de rapport.
+/* global h, call, button, guard, toast, layout, collection, form, leave, edited, frDate, showMission, TABS, TYPES */
+
+// ── Paragraphes types ──────────────────────────────────
+function snippetPicker([name, label]) {
+  const select = h('select', { 'data-outil': true }, h('option', { value: '' }, 'Choisir…'));
+  const box = h('label', { class: 'snippet', hidden: true }, `Insérer un paragraphe type dans « ${label} »`, select);
+  call('data:list', 'paragraphe').then((rows) => {
+    if (!rows.length) return;
+    box.hidden = false;
+    select.append(...rows.map((r) => h('option', { value: r.id }, r.titre)));
+    select.addEventListener('change', () => {
+      const area = select.form.elements[name];
+      const text = rows.find((r) => String(r.id) === select.value)?.contenu;
+      if (!text) return;
+      area.value = area.value ? `${area.value}\n${text}` : text;
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+      select.value = '';
+      toast('Paragraphe inséré à la fin du champ.');
+    });
+  }).catch((err) => toast(err.message, true));
+  return box;
+}
+
+// ── Dessin ─────────────────────────────────────────────
+function svg(tag, attrs = {}, ...children) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  return el;
+}
+
+const short = (s, n = 26) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+// ── Frise chronologique ────────────────────────────────
+const DAY = 86400000;
+const instant = (e) => Date.parse(`${e.date}T${e.heure || '00:00'}:00Z`);
+
+function gapText(before, after) {
+  const days = Math.round((Date.parse(after.date) - Date.parse(before.date)) / DAY);
+  if (days === 0) {
+    if (!before.heure || !after.heure) return 'Le même jour';
+    const min = Math.round((instant(after) - instant(before)) / 60000);
+    return min ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} plus tard` : 'À la même heure';
+  }
+  return days === 1 ? 'Le lendemain' : `${days} jours plus tard`;
+}
+
+function timeline(events) {
+  if (events.length < 2) return [];
+  const first = instant(events[0]);
+  const span = instant(events[events.length - 1]) - first || 1;
+  const x = (e) => 30 + ((instant(e) - first) / span) * 900;
+  return [
+    h('h2', {}, 'Frise'),
+    // Vue d'ensemble à l'échelle ; la liste en dessous en donne le texte.
+    svg('svg', { class: 'axis', viewBox: '0 0 960 70', 'aria-hidden': 'true' },
+      svg('line', { x1: 30, y1: 30, x2: 930, y2: 30 }),
+      events.map((e, i) => [svg('circle', { cx: x(e), cy: 30, r: 11 }), svg('text', { x: x(e), y: 35 }, String(i + 1))]),
+      svg('text', { x: 60, y: 62 }, frDate(events[0].date)),
+      svg('text', { x: 900, y: 62 }, frDate(events[events.length - 1].date))),
+    h('ol', { class: 'frise' }, events.map((e, i) => h('li', {},
+      i > 0 && h('div', { class: 'gap' }, gapText(events[i - 1], e)),
+      h('strong', {}, [frDate(e.date), e.heure].filter(Boolean).join(' à ')), ` · ${e.description}`))),
+  ];
+}
+
+// ── Schéma de relations ────────────────────────────────
+const CATEGORIES_NOEUD = ['Personne', 'Lieu', 'Fait', 'Objet', 'Organisation'];
+
+function drawing(noeuds, liens) {
+  const w = 960;
+  const height = Math.max(420, noeuds.length * 28);
+  // Disposition en cercle : stable d'une ouverture à l'autre.
+  const at = new Map(noeuds.map((n, i) => {
+    const angle = (i / noeuds.length) * 2 * Math.PI - Math.PI / 2;
+    return [n.id, { x: w / 2 + Math.cos(angle) * 340, y: height / 2 + Math.sin(angle) * (height / 2 - 60) }];
+  }));
+  return svg('svg', { class: 'graph', viewBox: `0 0 ${w} ${height}`, role: 'img', 'aria-label': `Schéma de ${noeuds.length} éléments et ${liens.length} liens, détaillés dans les listes ci-dessous.` },
+    liens.map((l) => {
+      const a = at.get(l.source_id);
+      const b = at.get(l.cible_id);
+      return [svg('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y }),
+        svg('text', { class: 'edge', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 4 }, short(l.libelle, 32))];
+    }),
+    noeuds.map((n) => {
+      const { x, y } = at.get(n.id);
+      // La catégorie est écrite : la forme n'est pas le seul repère.
+      const shape = n.categorie === 'Personne' ? svg('circle', { cx: x, cy: y, r: 14 }) : svg('rect', { x: x - 13, y: y - 13, width: 26, height: 26, rx: 3 });
+      return [shape, svg('text', { x, y: y + 32 }, short(n.nom)), svg('text', { class: 'edge', x, y: y + 46 }, n.categorie)];
+    }));
+}
+
+function relationsView(missionId) {
+  const graph = h('div');
+  const links = h('div');
+  const parent = ['mission_id', missionId];
+  let names = new Map();
+  async function redraw() {
+    const [noeuds, liens] = await Promise.all([call('data:list', 'noeud', missionId), call('data:list', 'lien', missionId)]);
+    names = new Map(noeuds.map((n) => [n.id, n.nom]));
+    graph.replaceChildren(...(noeuds.length ? [drawing(noeuds, liens)] : []));
+  }
+  const linkList = () => collection({
+    table: 'lien', parent, title: 'Liens', empty: 'Aucun lien. Ajoutez au moins deux éléments, puis reliez-les.',
+    changed: redraw,
+    fields: async () => {
+      const [noeuds, pieces] = await Promise.all([call('data:list', 'noeud', missionId), call('data:list', 'piece', missionId)]);
+      if (noeuds.length < 2) throw new Error('Ajoutez d’abord deux éléments.');
+      const options = noeuds.map((n) => [n.id, `${n.nom} (${n.categorie.toLowerCase()})`]);
+      return [['source_id', 'De', 'select', options], ['libelle', 'Relation', 'text', 'required'], ['cible_id', 'Vers', 'select', options],
+        ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
+    },
+    line: (l) => h('strong', {}, `${names.get(l.source_id)} – ${l.libelle} – ${names.get(l.cible_id)}`),
+  });
+  const nodeList = collection({
+    table: 'noeud', parent, title: 'Personnes, lieux et faits', empty: 'Aucun élément.',
+    // Supprimer un élément supprime ses liens : la liste des liens est reconstruite.
+    changed: async () => {
+      await redraw();
+      if (!links.querySelector('form')) links.replaceChildren(linkList()); // ne pas écraser une saisie en cours
+    },
+    fields: [['nom', 'Nom', 'text', 'required'], ['categorie', 'Catégorie', 'select', CATEGORIES_NOEUD], ['note', 'Notes', 'textarea']],
+    line: (n) => [h('strong', {}, n.nom), h('div', { class: 'muted' }, n.categorie)],
+  });
+  return h('div', {}, graph, nodeList, links);
+}
+
+// ── Comparaison de deux évaluations ────────────────────
+function comparison(rows) {
+  const label = (e) => `${e.grille_nom} – ${frDate(e.date) || 'sans date'}`;
+  const pick = (value) => {
+    const s = h('select', {}, rows.map((r) => h('option', { value: r.id }, label(r))));
+    s.value = value;
+    return s;
+  };
+  const first = pick(rows[rows.length - 2].id);
+  const second = pick(rows[rows.length - 1].id);
+  const result = h('div', { 'aria-live': 'polite' });
+  return h('div', { class: 'card' },
+    h('h2', {}, 'Comparer deux évaluations'),
+    h('label', {}, 'Première évaluation', first),
+    h('label', {}, 'Seconde évaluation', second),
+    button('Comparer', async () => {
+      const diff = await call('data:compare', Number(first.value), Number(second.value));
+      result.replaceChildren(h('table', {},
+        h('caption', {}, `${diff.filter((d) => d.evolution !== 'Inchangé').length} différence(s) sur ${diff.length} items`),
+        h('thead', {}, h('tr', {}, ['Item', 'Nature', 'Première', 'Seconde', 'Évolution'].map((t) => h('th', { scope: 'col' }, t)))),
+        h('tbody', {}, diff.map((d) => h('tr', {}, h('th', { scope: 'row' }, d.libelle), [d.nature, d.avant ?? '—', d.apres ?? '—', d.evolution].map((t) => h('td', {}, t)))))));
+    }),
+    result);
+}
+
+// ── Recherche ──────────────────────────────────────────
+let lastQuery = '';
+
+function showSearch() {
+  const field = h('input', { type: 'search', name: 'q' });
+  field.value = lastQuery;
+  const results = h('div');
+  const summary = h('p', { role: 'status' });
+  const run = async () => {
+    lastQuery = field.value;
+    const found = await call('data:search', lastQuery);
+    summary.textContent = lastQuery.trim().length < 2 ? 'Saisissez au moins deux caractères.' : `${found.length} résultat(s)`;
+    results.replaceChildren(...found.map((r, i) => h('div', { class: 'card row' },
+      h('div', { class: 'grow', id: `resultat-${i}` },
+        h('strong', {}, `${r.reference} · ${r.libelle}`),
+        h('div', {}, r.extrait),
+        h('div', { class: 'muted' }, r.titre)),
+      h('button', { type: 'button', 'aria-describedby': `resultat-${i}`, onclick: guard(() => showMission(r.mission_id, r.onglet)) }, 'Ouvrir'))));
+  };
+  const el = h('form', { class: 'card', role: 'search' }, h('label', {}, 'Rechercher dans tous les dossiers', field), h('button', { type: 'submit', class: 'primary' }, 'Rechercher'));
+  el.addEventListener('submit', guard(run));
+  layout('recherche', h('h1', {}, 'Recherche'), el,
+    h('p', { class: 'muted' }, 'Le contenu des fichiers joints n’est pas fouillé, seulement leur nom et vos notes de lecture.'),
+    summary, results);
+  field.focus();
+  if (lastQuery) run().catch((err) => toast(err.message, true));
+}
+
+// ── Modèles de rapport ─────────────────────────────────
+async function showReportModels(typeName = TYPES[0].nom) {
+  const [plan, cabinet] = await Promise.all([call('plan:get', typeName), call('data:get', 'cabinet', 1)]);
+  const choice = h('select', {}, TYPES.map((t) => h('option', { value: t.nom }, t.nom)));
+  choice.value = typeName;
+  choice.addEventListener('change', guard(async () => {
+    if (leave()) await showReportModels(choice.value);
+    else choice.value = typeName;
+  }));
+
+  const list = h('ol');
+  const methode = h('textarea', {});
+  methode.value = plan.methodologie;
+  const editor = h('form', { class: 'card', oninput: () => { edited.add(editor); } });
+  const draw = () => list.replaceChildren(...plan.sections.map((s, i) => {
+    const active = h('input', { type: 'checkbox' });
+    active.checked = s.actif;
+    active.addEventListener('change', () => { s.actif = active.checked; });
+    const titre = h('input', { type: 'text' });
+    titre.value = s.titre;
+    titre.addEventListener('input', () => { s.titre = titre.value; });
+    const move = (delta, text) => h('button', {
+      type: 'button', disabled: !plan.sections[i + delta], 'data-move': `${s.cle}${delta}`, 'aria-label': `${text} la section ${s.titre}`,
+      onclick: () => {
+        plan.sections.splice(i, 1);
+        plan.sections.splice(i + delta, 0, s);
+        edited.add(editor);
+        draw();
+        const again = list.querySelector(`[data-move="${s.cle}${delta}"]`);
+        (again && !again.disabled ? again : list.querySelector(`[data-move="${s.cle}${-delta}"]`)).focus();
+      },
+    }, text);
+    return h('li', { class: 'row' },
+      h('label', { class: 'check' }, active, ' Inclure'),
+      h('label', { class: 'grow' }, `Intitulé de la section ${i + 1}`, titre),
+      move(-1, 'Monter'), move(1, 'Descendre'));
+  }));
+  draw();
+  editor.append(list, h('label', {}, 'Méthodologie par défaut (reprise si la mission n’en précise pas)', methode),
+    h('div', { class: 'row' },
+      h('button', { type: 'submit', class: 'primary' }, 'Enregistrer le plan'),
+      button('Revenir au plan d’origine', async () => {
+        if (!window.confirm('Abandonner votre plan personnalisé ?')) return;
+        await call('plan:reset', typeName);
+        edited.delete(editor);
+        await showReportModels(typeName);
+      })));
+  editor.addEventListener('submit', guard(async () => {
+    await call('plan:save', typeName, plan.sections, methode.value);
+    edited.delete(editor);
+    toast('Plan enregistré.');
+  }));
+
+  layout('rapports',
+    h('h1', {}, 'Modèles de rapport'),
+    h('h2', {}, 'En-tête du cabinet'),
+    form([['nom', 'Nom du cabinet ou de l’expert'], ['titre', 'Titre et qualifications'], ['adresse', 'Adresse', 'textarea'], ['contact', 'Courriel et téléphone'], ['mention', 'Mention en pied de page (« Confidentiel » par défaut)']],
+      cabinet, (data) => call('data:save', 'cabinet', { ...data, id: 1 })),
+    h('h2', {}, 'Plan par type de mission'),
+    h('label', { class: 'filter' }, 'Type de mission', choice),
+    editor,
+    collection({
+      table: 'paragraphe', title: 'Paragraphes types', empty: 'Aucun paragraphe. Ils seront proposés sous les grands champs de texte.',
+      fields: [['titre', 'Titre', 'text', 'required'], ['contenu', 'Texte', 'large', 'required']],
+      line: (r) => [h('strong', {}, r.titre), h('div', { class: 'muted' }, r.contenu.slice(0, 120))],
+    }));
+}

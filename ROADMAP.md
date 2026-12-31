@@ -19,12 +19,15 @@
 
 ## Étape 3 — Confort de travail (ordre à fixer après les essais)
 
-- [ ] Modèles de rapport modifiables et en-tête du cabinet.
+- [x] Modèles de rapport modifiables et en-tête du cabinet.
 - [ ] Export PDF.
-- [ ] Bibliothèque de formules et de paragraphes types.
-- [ ] Recherche dans tous les dossiers.
+- [x] Bibliothèque de paragraphes types.
+- [x] Recherche dans tous les dossiers.
+- [ ] Recherche dans le contenu des fichiers joints.
+- [x] Comparaison d’évaluations et rappel de réévaluation.
 - [ ] Agenda des rendez-vous et échéances.
-- [ ] Schéma de relations et frise chronologique, avec une version texte accessible.
+- [x] Schéma de relations et frise chronologique, avec une version texte accessible.
+- [ ] Placer les éléments du schéma à la main et le reprendre dans le rapport.
 - [ ] Lettre de mission, devis et suivi des honoraires (la facturation suit des règles légales à vérifier).
 
 ## Étape 4 — Commercialisation

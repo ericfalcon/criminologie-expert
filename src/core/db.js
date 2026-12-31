@@ -34,9 +34,14 @@ function init(db) {
   db.pragma('foreign_keys = ON');
   db.exec(SCHEMA);
   // Colonnes ajoutées après la première version.
-  const columns = new Set(db.pragma('table_info(mission)').map((c) => c.name));
-  for (const [name, type] of [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL']]) {
-    if (!columns.has(name)) db.exec(`ALTER TABLE mission ADD COLUMN ${name} ${type}`);
+  const added = {
+    mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL']],
+    evenement: [['heure', 'TEXT']],
+    evaluation: [['prochaine', 'TEXT']],
+  };
+  for (const [table, list] of Object.entries(added)) {
+    const columns = new Set(db.pragma(`table_info(${table})`).map((c) => c.name));
+    for (const [name, type] of list) if (!columns.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
   return db;
 }

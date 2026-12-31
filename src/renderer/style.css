@@ -30,6 +30,22 @@ button.danger { color: var(--danger); }
 .filter { max-width: 340px; margin-bottom: 12px; }
 .tabs button.active { text-decoration: underline; }
 @media (max-width: 700px) { .dimensions { grid-template-columns: 1fr; } }
+.snippet { max-width: 420px; }
+.check input { display: inline; width: auto; }
+ol li.row { margin-bottom: 8px; }
+.graph, .axis { width: 100%; height: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.graph line, .axis line { stroke: var(--control); stroke-width: 1.5; }
+.graph text, .axis text { fill: var(--ink); font-size: 13px; text-anchor: middle; }
+.graph text { paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.graph text.edge { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+.graph circle, .axis circle { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.graph rect { fill: #fff; stroke: var(--accent); stroke-width: 2; }
+.frise { list-style: none; margin: 8px 0 0; padding: 0 0 0 18px; border-left: 3px solid var(--accent); }
+.frise li { margin-bottom: 10px; }
+.frise .gap { color: var(--muted); font-style: italic; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; background: var(--card); }
+th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
 .muted { color: var(--muted); font-size: 13px; }
 .lock { max-width: 420px; margin: 10vh auto; }
 .late { color: var(--danger); font-weight: 600; }

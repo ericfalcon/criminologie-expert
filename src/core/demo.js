@@ -17,6 +17,12 @@ function load(db) {
     for (const [dimension_id, role, description] of [[2, 'Prédisposant', 'Difficulté à gérer la frustration (exemple).'], [3, 'Précipitant', 'Perte d’emploi récente (exemple).'], [4, 'Déclenchant', 'Altercation immédiate (exemple).']]) {
       repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, piece_id: piece.id });
     }
+    const personne = repo.save(db, 'noeud', { mission_id: m.id, nom: 'Personne FICTIVE', categorie: 'Personne' });
+    for (const [nom, categorie, libelle] of [['Victime FICTIVE', 'Personne', 'ancienne relation de travail'], ['Entrepôt (fictif)', 'Lieu', 'y travaillait'], ['Altercation', 'Fait', 'mise en cause']]) {
+      const autre = repo.save(db, 'noeud', { mission_id: m.id, nom, categorie });
+      repo.save(db, 'lien', { mission_id: m.id, source_id: personne.id, cible_id: autre.id, libelle, piece_id: piece.id });
+    }
+    repo.save(db, 'evenement', { mission_id: m.id, date: '2026-11-15', heure: '18:30', description: 'Dépôt de plainte (exemple).' });
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Entretien', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');
     return m;

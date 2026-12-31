@@ -3,12 +3,29 @@
 // Les missions du criminologue libéral. Chaque type choisit les onglets du dossier et le plan du rapport.
 // Ce fichier sert à la fois à l'interface et au rapport Word.
 (function (root) {
+  // Intitulés par défaut des sections d'un rapport.
+  const SECTIONS = {
+    questions: 'Mission et questions posées',
+    personne: 'Personne concernée',
+    contexte: 'Contexte',
+    methode: 'Méthodologie',
+    chrono: 'Chronologie des faits',
+    entretiens: 'Éléments recueillis en entretien',
+    relations: 'Relations entre les personnes, les lieux et les faits',
+    constats: 'Constats et recommandations',
+    acte: 'Analyse du passage à l’acte',
+    evaluations: 'Évaluation',
+    seances: 'Programme et séances',
+    discussion: 'Discussion',
+    conclusions: 'Conclusions et réponses aux questions posées',
+  };
+
   const TYPES = [
     {
       nom: 'Évaluation criminologique', famille: 'Personne',
       description: 'Comprendre le passage à l’acte et évaluer risques et protections.',
-      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'acte', 'evaluations'],
-      rapport: ['questions', 'personne', 'contexte', 'methode', 'chrono', 'entretiens', 'acte', 'evaluations', 'discussion', 'conclusions'],
+      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'acte', 'evaluations', 'relations'],
+      rapport: ['questions', 'personne', 'contexte', 'methode', 'chrono', 'entretiens', 'relations', 'acte', 'evaluations', 'discussion', 'conclusions'],
     },
     {
       nom: 'Enquête de personnalité', famille: 'Personne',
@@ -19,8 +36,8 @@
     {
       nom: 'Analyse de dossier', famille: 'Avocat',
       description: 'Incohérences, lacunes et pistes dans une procédure, y compris ancienne.',
-      onglets: ['pieces', 'chrono', 'constats', 'acte'],
-      rapport: ['questions', 'contexte', 'methode', 'chrono', 'constats', 'acte', 'discussion', 'conclusions'],
+      onglets: ['pieces', 'chrono', 'constats', 'acte', 'relations'],
+      rapport: ['questions', 'contexte', 'methode', 'chrono', 'relations', 'constats', 'acte', 'discussion', 'conclusions'],
     },
     {
       nom: 'Avis sur une expertise', famille: 'Avocat',
@@ -37,14 +54,14 @@
     {
       nom: 'Aide aux victimes', famille: 'Personne',
       description: 'Situation de la victime, retentissement, besoins de protection.',
-      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'constats'],
-      rapport: ['questions', 'personne', 'contexte', 'methode', 'chrono', 'entretiens', 'constats', 'discussion', 'conclusions'],
+      onglets: ['personne', 'pieces', 'chrono', 'entretiens', 'constats', 'relations'],
+      rapport: ['questions', 'personne', 'contexte', 'methode', 'chrono', 'entretiens', 'relations', 'constats', 'discussion', 'conclusions'],
     },
     {
       nom: 'Prévention et sûreté', famille: 'Organisation',
       description: 'Diagnostic pour une entreprise, une association ou une collectivité.',
-      onglets: ['pieces', 'chrono', 'entretiens', 'constats'],
-      rapport: ['questions', 'contexte', 'methode', 'chrono', 'entretiens', 'constats', 'discussion', 'conclusions'],
+      onglets: ['pieces', 'chrono', 'entretiens', 'constats', 'relations'],
+      rapport: ['questions', 'contexte', 'methode', 'chrono', 'entretiens', 'relations', 'constats', 'discussion', 'conclusions'],
     },
     {
       nom: 'Formation et conférence', famille: 'Organisation',
@@ -55,12 +72,12 @@
     {
       nom: 'Étude et recherche', famille: 'Organisation',
       description: 'Étude thématique, publication, avis technique.',
-      onglets: ['pieces', 'constats'],
-      rapport: ['questions', 'contexte', 'methode', 'constats', 'discussion', 'conclusions'],
+      onglets: ['pieces', 'constats', 'relations'],
+      rapport: ['questions', 'contexte', 'methode', 'relations', 'constats', 'discussion', 'conclusions'],
     },
   ];
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];
-  const api = { TYPES, typeDe };
+  const api = { SECTIONS, TYPES, typeDe };
   if (typeof module === 'object') module.exports = api;
   else root.Missions = api;
 })(this);

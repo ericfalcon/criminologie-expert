@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { SECTIONS, typeDe } = require('./types');
 
 const MAX_FILE = 50 * 1024 * 1024;
 
@@ -11,16 +12,20 @@ const TABLES = {
   contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
   constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
   seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
+  cabinet: { cols: ['nom', 'titre', 'adresse', 'contact', 'mention'], order: 'id', fixed: true },
+  paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
+  noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
+  lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes'], order: 'date, id' },
   piece: { parent: 'mission_id', cols: ['cote', 'titre', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, origine, date_reception, note, fichier_nom', order: 'cote, id' },
-  evenement: { parent: 'mission_id', cols: ['date', 'description', 'piece_id'], order: 'date, id' },
+  evenement: { parent: 'mission_id', cols: ['date', 'heure', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
   trame: { cols: ['nom', 'contenu'], order: 'nom' },
   entretien: { parent: 'mission_id', cols: ['date', 'personne', 'lieu', 'duree_min', 'compte_rendu'], order: 'date, id' },
   grille: { cols: ['nom', 'description'], order: 'nom' },
   item: { parent: 'grille_id', cols: ['libelle', 'nature', 'aide'], order: 'nature DESC, id' },
-  evaluation: { parent: 'mission_id', cols: ['date', 'synthese', 'plan_suivi'], order: 'date, id' },
+  evaluation: { parent: 'mission_id', cols: ['date', 'synthese', 'plan_suivi', 'prochaine'], order: 'date, id' },
   cotation: { parent: 'evaluation_id', cols: ['niveau', 'commentaire', 'piece_id', 'entretien_id'], order: 'nature DESC, id' },
 };
 
@@ -47,11 +52,12 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'constat', 'cotation'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;
-  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien']]) {
+  if (name === 'lien' && row.source_id === row.cible_id) throw new Error('Choisissez deux éléments différents.');
+  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien'], ['source_id', 'noeud'], ['cible_id', 'noeud']]) {
     if (!row[col]) continue;
     const found = db.prepare(`SELECT 1 FROM ${source} WHERE id = ? AND mission_id = ?`).get(row[col], missionId);
     if (!found) throw new Error('La source choisie appartient à une autre mission.');
@@ -111,4 +117,101 @@ function readFile(db, pieceId) {
   return row;
 }
 
-module.exports = { list, get, save, remove, createEvaluation, attachFile, readFile };
+// ── Plans de rapport ──
+function getPlan(db, type) {
+  const def = typeDe(type);
+  const row = db.prepare('SELECT sections, methodologie FROM plan WHERE type = ?').get(def.nom);
+  const saved = row ? JSON.parse(row.sections) : [];
+  // Les sections apparues depuis la personnalisation sont ajoutées à la fin.
+  const sections = saved.filter((s) => def.rapport.includes(s.cle));
+  for (const cle of def.rapport) {
+    if (!sections.some((s) => s.cle === cle)) sections.push({ cle, titre: SECTIONS[cle], actif: true });
+  }
+  return { type: def.nom, sections, methodologie: row?.methodologie || '' };
+}
+
+function savePlan(db, type, sections, methodologie) {
+  const def = typeDe(type);
+  const clean = sections
+    .filter((s) => def.rapport.includes(s.cle))
+    .map((s) => ({ cle: s.cle, titre: String(s.titre || '').trim() || SECTIONS[s.cle], actif: !!s.actif }));
+  db.prepare('INSERT INTO plan (type, sections, methodologie) VALUES (?, ?, ?) ON CONFLICT(type) DO UPDATE SET sections = excluded.sections, methodologie = excluded.methodologie')
+    .run(def.nom, JSON.stringify(clean), methodologie || null);
+}
+
+function resetPlan(db, type) {
+  db.prepare('DELETE FROM plan WHERE type = ?').run(typeDe(type).nom);
+}
+
+// ── Recherche ──
+// Sans tenir compte des majuscules ni des accents.
+const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+const SEARCHED = [
+  ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'questions']],
+  ['mission', 'personne', 'Personne', ['personne_nom', 'personne_infos']],
+  ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
+  ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],
+  ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'origine', 'note', 'fichier_nom']],
+  ['evenement', 'chrono', 'Chronologie', ['description']],
+  ['entretien', 'entretiens', 'Entretien', ['personne', 'lieu', 'compte_rendu']],
+  ['facteur', 'acte', 'Passage à l’acte', ['description', 'analyse']],
+  ['constat', 'constats', 'Constat', ['categorie', 'description', 'recommandation']],
+  ['evaluation', 'evaluations', 'Évaluation', ['grille_nom', 'synthese', 'plan_suivi']],
+  ['cotation', 'evaluations', 'Cotation', ['libelle', 'commentaire']],
+  ['noeud', 'relations', 'Relations', ['nom', 'note']],
+  ['lien', 'relations', 'Relations', ['libelle']],
+  ['seance', 'seances', 'Séance', ['intitule', 'public', 'objectifs', 'contenu', 'bilan']],
+];
+
+function search(db, query) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length || fold(query).trim().length < 2) return [];
+  const missions = new Map(db.prepare('SELECT id, reference, titre FROM mission').all().map((m) => [m.id, m]));
+  const results = [];
+  for (const [name, onglet, libelle, cols] of SEARCHED) {
+    const missionId = name === 'mission' ? 'id' : name === 'cotation' ? '(SELECT mission_id FROM evaluation WHERE evaluation.id = cotation.evaluation_id)' : 'mission_id';
+    for (const row of db.prepare(`SELECT ${missionId} AS dossier, ${cols.join(', ')} FROM ${name}`).all()) {
+      const text = cols.map((c) => row[c]).filter(Boolean).join(' · ');
+      const folded = fold(text);
+      if (!words.every((w) => folded.includes(w))) continue;
+      const start = Math.max(0, folded.indexOf(words[0]) - 60);
+      const excerpt = `${start ? '…' : ''}${text.slice(start, start + 160)}${text.length > start + 160 ? '…' : ''}`;
+      const m = missions.get(row.dossier);
+      results.push({ mission_id: m.id, reference: m.reference, titre: m.titre, onglet, libelle, extrait: excerpt });
+    }
+  }
+  return results.slice(0, 200);
+}
+
+// ── Réévaluations ──
+// Seule la dernière évaluation de chaque grille compte.
+function dueReviews(db) {
+  return db.prepare(`
+    SELECT e.id, e.mission_id, e.grille_nom, e.prochaine, m.reference, m.titre
+    FROM evaluation e JOIN mission m ON m.id = e.mission_id
+    WHERE e.prochaine IS NOT NULL AND m.statut <> 'Archivée'
+      AND NOT EXISTS (SELECT 1 FROM evaluation later WHERE later.mission_id = e.mission_id AND later.grille_nom = e.grille_nom AND later.id > e.id)
+    ORDER BY e.prochaine`).all();
+}
+
+function compareEvaluations(db, firstId, secondId) {
+  const a = get(db, 'evaluation', firstId);
+  const b = get(db, 'evaluation', secondId);
+  if (!a || !b || a.mission_id !== b.mission_id) throw new Error('Choisissez deux évaluations de la même mission.');
+  const rows = new Map();
+  for (const [side, id] of [['avant', firstId], ['apres', secondId]]) {
+    for (const c of list(db, 'cotation', id)) {
+      const key = `${c.nature}|${c.libelle}`;
+      const row = rows.get(key) || { nature: c.nature, libelle: c.libelle, avant: null, apres: null };
+      row[side] = c.niveau;
+      rows.set(key, row);
+    }
+  }
+  return [...rows.values()].map((r) => ({
+    ...r,
+    evolution: r.avant === null ? 'Item ajouté' : r.apres === null ? 'Item retiré' : r.avant === r.apres ? 'Inchangé' : 'Modifié',
+  }));
+}
+
+module.exports = { getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

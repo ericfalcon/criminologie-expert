@@ -44,7 +44,7 @@ let lastPage;
   await click('Ajouter');
   await page.getByLabel('Personne rencontrée').fill('Témoin FICTIF');
   await page.getByLabel('Partir d’une trame').selectOption({ label: 'Premier entretien' });
-  assert.match(await page.getByLabel('Compte rendu').inputValue(), /Parcours de vie/);
+  assert.match(await page.locator('textarea[name="compte_rendu"]').inputValue(), /Parcours de vie/);
   await click('Enregistrer');
   await page.getByText('Témoin FICTIF').waitFor();
 
@@ -106,6 +106,58 @@ let lastPage;
   await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
   await click('Ouvrir');
   await page.getByText('DEMO-001').first().waitFor();
+
+  // Modèles de rapport, paragraphes types, recherche, relations, frise et comparaison.
+  await click('Modèles de rapport');
+  await page.getByLabel(/^Nom du cabinet/).fill('Cabinet fictif');
+  await click('Enregistrer');
+  await toast('Enregistré.');
+  await page.getByRole('button', { name: /^Descendre la section/ }).first().click();
+  await click('Enregistrer le plan');
+  await toast('Plan enregistré.');
+  await click('Ajouter');
+  await page.getByLabel(/^Titre \(/).fill('Réserve d’usage');
+  await page.getByLabel(/^Texte/).fill('Ces conclusions valent à la date du rapport.');
+  await page.locator('form:has(textarea[name="contenu"]) button[type="submit"]').click();
+  await page.getByText('Ces conclusions valent').waitFor();
+  await audit('modèles');
+
+  await click('Recherche');
+  await page.getByLabel('Rechercher dans tous les dossiers').fill('entrepot');
+  await click('Rechercher');
+  await page.getByText(/résultat\(s\)/).waitFor();
+  await audit('recherche');
+  await click('Ouvrir');
+  await page.locator('svg.graph').waitFor();
+  assert.strictEqual(await page.locator('svg.graph line').count(), 3);
+  assert.strictEqual(await page.locator('svg.graph circle, svg.graph rect').count(), 4);
+  await page.getByText('Personne FICTIVE – y travaillait – Entrepôt (fictif)').waitFor();
+  await page.screenshot({ path: path.join(shots, 'relations.png'), fullPage: true });
+  await audit('relations');
+
+  await click('Chronologie');
+  await page.locator('.frise li').nth(1).waitFor();
+  assert.strictEqual(await page.locator('svg.axis circle').count(), 2);
+  await page.screenshot({ path: path.join(shots, 'frise.png'), fullPage: true });
+  await audit('frise');
+
+  await click('Rapport');
+  await page.locator('textarea[name="conclusions"]').waitFor();
+  await page.getByLabel('Insérer un paragraphe type dans « Conclusions »').selectOption({ label: 'Réserve d’usage' });
+  assert.match(await page.locator('textarea[name="conclusions"]').inputValue(), /date du rapport/);
+  await click('Enregistrer');
+  await toast('Enregistré.');
+
+  await click('Évaluation');
+  await click('Nouvelle évaluation');
+  await page.getByLabel('Cotation').first().selectOption('Absent');
+  await click('Enregistrer');
+  await toast('Enregistré.');
+  await click('Retour');
+  await click('Comparer');
+  await page.getByRole('table').waitFor();
+  await page.screenshot({ path: path.join(shots, 'comparaison.png'), fullPage: true });
+  await audit('comparaison');
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');

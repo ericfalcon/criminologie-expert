@@ -85,8 +85,8 @@ const leave = () => {
 };
 
 function form(fields, row, onSave, extra = []) {
-  const el = h('form', { class: 'card', oninput: () => { edited.add(el); } },
-    fields.map((f) => input(f, row[f[0]])),
+  const el = h('form', { class: 'card', oninput: (e) => { if (!e.target.dataset.outil) edited.add(el); } },
+    fields.map((f) => [input(f, row[f[0]]), (f[2] === 'textarea' || f[2] === 'large') && snippetPicker(f)]),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'), extra));
   for (const [name, , , , onChange] of fields) {
     if (onChange) el.elements[name].addEventListener('change', (e) => onChange(e.target.value, el));
@@ -183,8 +183,10 @@ function layout(active, ...content) {
       h('strong', {}, 'Criminologie Expert'),
       h('nav', { 'aria-label': 'Menu principal' },
       nav('missions', 'Missions', () => showHome()),
+      nav('recherche', 'Recherche', showSearch),
       nav('contacts', 'Commanditaires', showContacts),
       nav('modeles', 'Grilles et trames', showModels),
+      nav('rapports', 'Modèles de rapport', showReportModels),
       nav('reglages', 'Sécurité', showSettings),
       button('Verrouiller', async () => { if (leave()) await lockNow(); }))),
     main);
@@ -221,7 +223,7 @@ async function missionFields() {
 }
 
 async function showHome(filter = '') {
-  const [missions, contacts, fields] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields()]);
+  const [missions, contacts, fields, reviews] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews')]);
   const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
   const closed = (m) => m.statut === 'Rendue' || m.statut === 'Archivée';
   const upcoming = missions.filter((m) => m.echeance && !closed(m)).slice(0, 3);
@@ -241,6 +243,11 @@ async function showHome(filter = '') {
     upcoming.length > 0 && h('div', { class: 'card' },
       h('strong', {}, 'Prochaines échéances'),
       upcoming.map((m) => h('div', { class: m.echeance < today() ? 'late' : '' }, `${frDate(m.echeance)} · ${m.reference} · ${m.titre}`))),
+    reviews.length > 0 && h('div', { class: 'card' },
+      h('strong', {}, 'Réévaluations à prévoir'),
+      reviews.slice(0, 5).map((r) => h('div', { class: 'row' },
+        h('span', { class: r.prochaine <= today() ? 'grow late' : 'grow' }, `${frDate(r.prochaine)}${r.prochaine <= today() ? ' (à faire)' : ''} · ${r.reference} · ${r.grille_nom}`),
+        button('Voir', () => showMission(r.mission_id, 'evaluations'))))),
     missions.length > 0 && h('div', { class: 'filter' }, select),
     shown.length ? shown.map((m) => describeCard(h('div', { class: 'card row' },
       h('div', { class: 'grow' },
@@ -261,7 +268,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
@@ -303,14 +310,19 @@ async function showMission(id, tab = 'mission') {
       ],
     }),
 
-    chrono: () => collection({
+    chrono: () => {
+      const frise = h('div');
+      const list = collection({
+      changed: async () => frise.replaceChildren(...timeline(await call('data:list', 'evenement', id))),
       table: 'evenement', parent, title: 'Chronologie des faits', empty: 'Aucun événement enregistré.',
       fields: async () => {
         const pieces = await call('data:list', 'piece', id);
-        return [['date', 'Date', 'date', 'required'], ['description', 'Événement', 'textarea'], ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
+        return [['date', 'Date', 'date', 'required'], ['heure', 'Heure (si connue)', 'time'], ['description', 'Événement', 'textarea', 'required'], ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
       },
-      line: (r) => [h('strong', {}, frDate(r.date)), h('div', {}, r.description)],
-    }),
+      line: (r) => [h('strong', {}, [frDate(r.date), r.heure].filter(Boolean).join(' à ')), h('div', {}, r.description)],
+      });
+      return h('div', {}, frise, list);
+    },
 
     entretiens: () => collection({
       table: 'entretien', parent, title: 'Entretiens', empty: 'Aucun entretien enregistré.',
@@ -380,6 +392,8 @@ async function showMission(id, tab = 'mission') {
       line: (r) => [h('strong', {}, r.intitule), h('div', { class: 'muted' }, [frDate(r.date), r.public, r.duree_min && `${r.duree_min} min`].filter(Boolean).join(' · '))],
     }),
 
+    relations: () => relationsView(id),
+
     evaluations: () => evaluationsView(id),
 
     rapport: () => h('div', {},
@@ -442,7 +456,8 @@ function evaluationsView(missionId) {
           await call('data:remove', 'evaluation', r.id);
           await refresh();
           focusStart(box);
-        }, 'danger'))))));
+        }, 'danger'))))),
+      rows.length > 1 && comparison(rows));
   }
   async function open(evaluationId) {
     const [ev, cotations, pieces, entretiens] = await Promise.all([
@@ -464,7 +479,7 @@ function evaluationsView(missionId) {
           ['entretien_id', 'Entretien source', 'select', talkOptions],
         ], c, (data) => call('data:save', 'cotation', { ...data, id: c.id })))),
       h('h2', {}, 'Synthèse et suivi'),
-      form([['date', 'Date', 'date'], ['synthese', 'Synthèse clinique', 'large'], ['plan_suivi', 'Plan de suivi', 'large']], ev,
+      form([['date', 'Date', 'date'], ['synthese', 'Synthèse clinique', 'large'], ['plan_suivi', 'Plan de suivi', 'large'], ['prochaine', 'Réévaluer le', 'date']], ev,
         (data) => call('data:save', 'evaluation', { ...data, id: ev.id })));
   }
   refresh().catch((err) => toast(err.message, true));

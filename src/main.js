@@ -85,6 +85,12 @@ handle('data:get', (table, id) => repo.get(opened(), table, id));
 handle('data:save', (table, data) => repo.save(opened(), table, data));
 handle('data:remove', (table, id) => repo.remove(opened(), table, id));
 handle('data:evaluate', (missionId, grilleId, date) => repo.createEvaluation(opened(), missionId, grilleId, date));
+handle('plan:get', (type) => repo.getPlan(opened(), type));
+handle('plan:save', (type, sections, methodologie) => repo.savePlan(opened(), type, sections, methodologie));
+handle('plan:reset', (type) => repo.resetPlan(opened(), type));
+handle('data:search', (query) => repo.search(opened(), query));
+handle('data:reviews', () => repo.dueReviews(opened()));
+handle('data:compare', (a, b) => repo.compareEvaluations(opened(), a, b));
 handle('data:demo', () => demo.load(opened()));
 
 handle('piece:attach', async (id) => {

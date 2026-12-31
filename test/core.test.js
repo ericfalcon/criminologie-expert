@@ -83,6 +83,63 @@ test('chaque type de mission produit un rapport', async () => {
   db.close();
 });
 
+test('plan de rapport personnalisé et en-tête', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const plan = repo.getPlan(db, 'Analyse de dossier');
+  plan.sections.reverse();
+  plan.sections[0].titre = 'Mes conclusions';
+  plan.sections[1].actif = false;
+  repo.savePlan(db, plan.type, plan.sections, 'Méthode habituelle');
+  const saved = repo.getPlan(db, plan.type);
+  assert.deepStrictEqual(saved.sections, plan.sections);
+  assert.strictEqual(saved.methodologie, 'Méthode habituelle');
+  repo.save(db, 'cabinet', { id: 1, nom: 'Cabinet fictif' });
+  assert.throws(() => repo.remove(db, 'cabinet', 1), /impossible/);
+  const m = demo.load(db);
+  repo.save(db, 'mission', { id: m.id, type: plan.type });
+  assert.ok((await report.toBuffer(db, m.id)).length > 3000);
+  repo.resetPlan(db, plan.type);
+  assert.strictEqual(repo.getPlan(db, plan.type).sections[0].cle, 'questions');
+  db.close();
+});
+
+test('recherche, relations, comparaison et réévaluation', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  assert.ok(repo.search(db, 'PERTE emploi').some((r) => r.onglet === 'acte' && r.mission_id === m.id));
+  assert.ok(repo.search(db, 'entrepot').some((r) => r.onglet === 'relations'), 'sans accents');
+  assert.deepStrictEqual(repo.search(db, 'a'), []);
+  assert.deepStrictEqual(repo.search(db, 'introuvable%'), []);
+
+  const [noeud, autre] = repo.list(db, 'noeud', m.id);
+  assert.throws(() => repo.save(db, 'lien', { mission_id: m.id, source_id: noeud.id, cible_id: noeud.id, libelle: 'x' }), /différents/);
+  const other = repo.save(db, 'mission', { reference: 'B', titre: 't' });
+  assert.throws(() => repo.save(db, 'lien', { mission_id: other.id, source_id: noeud.id, cible_id: autre.id, libelle: 'x' }), /autre mission/);
+  const before = repo.list(db, 'lien', m.id).length;
+  repo.remove(db, 'noeud', autre.id);
+  assert.ok(repo.list(db, 'lien', m.id).length < before);
+
+  const [first] = repo.list(db, 'evaluation', m.id);
+  repo.save(db, 'evaluation', { id: first.id, prochaine: '2027-06-01' });
+  assert.strictEqual(repo.dueReviews(db).length, 1);
+  const grille = repo.list(db, 'grille')[0];
+  const second = repo.createEvaluation(db, m.id, grille.id, '2027-07-01');
+  assert.strictEqual(repo.dueReviews(db).length, 0, 'la réévaluation a été faite');
+  repo.save(db, 'cotation', { id: repo.list(db, 'cotation', second.id)[0].id, niveau: 'Présent' });
+  assert.strictEqual(repo.compareEvaluations(db, first.id, second.id).filter((r) => r.evolution === 'Modifié').length, 1);
+  db.close();
+});
+
+test('une base de la version précédente est mise à niveau', () => {
+  const file = tmp();
+  let db = store.create(file, PASSWORD);
+  db.exec('ALTER TABLE evenement DROP COLUMN heure; ALTER TABLE evaluation DROP COLUMN prochaine;');
+  db.close();
+  db = store.open(file, PASSWORD);
+  demo.load(db);
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

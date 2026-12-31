@@ -1,6 +1,6 @@
 'use strict';
 
-const { AlignmentType, Document, Footer, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
+const { AlignmentType, Document, Footer, Header, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
 const repo = require('./repo');
 const { typeDe } = require('./types');
 
@@ -27,6 +27,8 @@ function build(db, missionId) {
   };
 
   const type = typeDe(m.type);
+  const plan = repo.getPlan(db, m.type);
+  const cabinet = repo.get(db, 'cabinet', 1);
   const contact = m.contact_id && repo.get(db, 'contact', m.contact_id);
   const out = [];
   const h2 = (text) => out.push(title(text, HeadingLevel.HEADING_2));
@@ -38,11 +40,11 @@ function build(db, missionId) {
   };
 
   const sections = {
-    questions: ['Mission et questions posées', () => out.push(...prose(m.questions))],
-    personne: ['Personne concernée', () => out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, ''))],
-    contexte: ['Contexte', () => out.push(...prose(m.contexte))],
-    methode: ['Méthodologie', () => {
-      out.push(...prose(m.methodologie));
+    questions: () => out.push(...prose(m.questions)),
+    personne: () => out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, '')),
+    contexte: () => out.push(...prose(m.contexte)),
+    methode: () => {
+      out.push(...prose(m.methodologie || plan.methodologie));
       if (type.onglets.includes('pieces')) {
         h2('Pièces consultées');
         list(pieces, (p) => [p.cote, p.titre, p.origine, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
@@ -51,24 +53,24 @@ function build(db, missionId) {
         h2('Entretiens réalisés');
         list(entretiens, (e) => [frDate(e.date), e.personne, e.lieu, e.duree_min && `${e.duree_min} min`].filter(Boolean).join(' – '), 'Aucun entretien enregistré.');
       }
-    }],
-    chrono: ['Chronologie des faits', () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.')],
-    entretiens: ['Éléments recueillis en entretien', () => {
+    },
+    chrono: () => list(repo.list(db, 'evenement', missionId), (e) => `${frDate(e.date)}${e.heure ? ` à ${e.heure}` : ''} : ${e.description}${source(pieceName(e.piece_id))}`, 'Aucun événement enregistré.'),
+    entretiens: () => {
       for (const e of entretiens) {
         h2([e.personne, frDate(e.date)].filter(Boolean).join(' – '));
         out.push(...prose(e.compte_rendu));
       }
       if (!entretiens.length) out.push(...prose(''));
-    }],
-    constats: ['Constats et recommandations', () => {
+    },
+    constats: () => {
       const constats = repo.list(db, 'constat', missionId);
       if (!constats.length) out.push(...prose(''));
       for (const categorie of new Set(constats.map((c) => c.categorie))) {
         h2(categorie);
         list(constats.filter((c) => c.categorie === categorie), (c) => `${c.description} (priorité ${c.priorite.toLowerCase()})${c.recommandation ? `. Recommandation : ${c.recommandation}` : ''}${source(pieceName(c.piece_id))}`);
       }
-    }],
-    acte: ['Analyse du passage à l’acte', () => {
+    },
+    acte: () => {
       const facteurs = repo.list(db, 'facteur', missionId);
       for (const d of repo.list(db, 'dimension')) {
         h2(`Dimension ${d.nom.toLowerCase()}`);
@@ -76,8 +78,8 @@ function build(db, missionId) {
       }
       h2('Articulation des dimensions');
       out.push(...prose(m.passage_acte));
-    }],
-    evaluations: ['Évaluation', () => {
+    },
+    evaluations: () => {
       const evaluations = repo.list(db, 'evaluation', missionId);
       if (!evaluations.length) out.push(...prose(''));
       for (const ev of evaluations) {
@@ -94,8 +96,8 @@ function build(db, missionId) {
         h3('Plan de suivi');
         out.push(...prose(ev.plan_suivi));
       }
-    }],
-    seances: ['Programme et séances', () => {
+    },
+    seances: () => {
       const seances = repo.list(db, 'seance', missionId);
       if (!seances.length) out.push(...prose(''));
       for (const x of seances) {
@@ -106,11 +108,19 @@ function build(db, missionId) {
           out.push(...prose(text));
         }
       }
-    }],
-    discussion: ['Discussion', () => out.push(...prose(m.discussion))],
-    conclusions: ['Conclusions et réponses aux questions posées', () => out.push(...prose(m.conclusions))],
+    },
+    relations: () => {
+      const noeuds = repo.list(db, 'noeud', missionId);
+      const nom = (id) => noeuds.find((n) => n.id === id)?.nom;
+      list(repo.list(db, 'lien', missionId), (l) => `${nom(l.source_id)} – ${l.libelle} – ${nom(l.cible_id)}${source(pieceName(l.piece_id))}`, 'Aucune relation enregistrée.');
+    },
+    discussion: () => out.push(...prose(m.discussion)),
+    conclusions: () => out.push(...prose(m.conclusions)),
   };
 
+  for (const text of [cabinet.nom, cabinet.titre, ...String(cabinet.adresse || '').split(/\r?\n/), cabinet.contact].filter(Boolean)) {
+    out.push(new Paragraph({ text, alignment: AlignmentType.RIGHT }));
+  }
   out.push(
     new Paragraph({ text: type.nom, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
     field('Référence', m.reference),
@@ -119,10 +129,9 @@ function build(db, missionId) {
     field('Date de la mission', frDate(m.date_mission)),
     field('Échéance', frDate(m.echeance)),
   );
-  type.rapport.forEach((key, i) => {
-    const [heading, write] = sections[key];
-    out.push(title(`${i + 1}. ${heading}`));
-    write();
+  plan.sections.filter((x) => x.actif).forEach((x, i) => {
+    out.push(title(`${i + 1}. ${x.titre}`));
+    sections[x.cle]();
   });
   out.push(
     new Paragraph({ text: 'Fait à ____________, le ____________', spacing: { before: 600 } }),
@@ -133,7 +142,8 @@ function build(db, missionId) {
     title: `${type.nom} – ${m.reference}`,
     styles: { default: { document: { run: { font: 'Calibri', size: 22, language: { value: 'fr-FR' } } } } },
     sections: [{
-      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: ['Confidentiel – page ', PageNumber.CURRENT] })] })] }) },
+      headers: cabinet.nom ? { default: new Header({ children: [new Paragraph({ text: `${cabinet.nom} – ${m.reference}`, alignment: AlignmentType.RIGHT })] }) } : {},
+      footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [`${cabinet.mention || 'Confidentiel'} – page `, PageNumber.CURRENT] })] })] }) },
       children: out,
     }],
   });
