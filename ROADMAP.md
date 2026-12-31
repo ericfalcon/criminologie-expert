@@ -2,7 +2,7 @@
 
 ## Étape 1 — Essai par des praticiens (avant tout nouveau développement)
 
-- [ ] Installer la version Windows et vérifier qu'elle démarre, crée la base et exporte un rapport.
+- [x] Installer la version Windows et vérifier son fonctionnement.
 - [ ] La faire essayer à deux ou trois criminologues, avec des dossiers fictifs.
 - [ ] Valider les quatre dimensions du passage à l'acte et leurs rôles.
 - [ ] Valider les neuf types de mission et le plan de chaque rapport.
