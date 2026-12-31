@@ -70,6 +70,14 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 - [ ] Lot K : lecteur audio et vidéo avec repères temporels, sans fichier temporaire en clair.
 - [ ] Lot L : transcription locale (Whisper), en option car le modèle est volumineux.
 
+## Derniers piliers
+
+- [ ] Lot M : texte des pièces (couche texte des PDF, puis OCR local Tesseract en français) et recherche plein texte (FTS5), en arrière-plan.
+- [ ] Lot N : journal complet du dossier, chaîné pour rendre une modification détectable (il ne peut pas être « non modifiable » sur un poste local).
+- [ ] Lot O : courriers types (prorogation, convocation, demande de pièces, mandat ou convention d'honoraires), textes à faire valider.
+- [ ] Lot P : schéma des relations relié aux fiches acteurs et inséré en image dans le rapport.
+- [ ] Factures : émises non modifiables, annulées par avoir ; Factur-X. Avant tout suivi des encaissements, trancher l'obligation de l'article 286 I 3° bis du CGI (certificat ou attestation de l'éditeur). Factur-X seul ne suffit pas : les factures entre professionnels passent par une plateforme agréée.
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.
