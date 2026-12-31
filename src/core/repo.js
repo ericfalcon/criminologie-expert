@@ -231,7 +231,7 @@ function searchPieces(db, words) {
 
 // Prochaine pièce à lire, et la page où reprendre.
 function nextToRead(db) {
-  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id LIMIT 1').get();
+  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
   if (!row) return null;
   return { ...row, from: db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n };
 }

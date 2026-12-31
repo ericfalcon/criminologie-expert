@@ -75,6 +75,27 @@ function load(db) {
       ['I. Garcin-Marrou (2023)', 'Analyse', 'Les médecins se prononcent aussi sur la vraisemblance du motif avancé par les sœurs, ce qui semble sortir du registre de l’examen médico-légal.'],
     ]) repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, texte, auteur, statut, evenement_id: crime.id, commentaire: 'Reformulation, non citation. Voir le chapitre en ligne.', retenu: 'oui' });
 
+    // Presse de 1933 : courtes citations relevées sur les coupures.
+    // Les images ne sont pas incluses : Criminocorpus réserve leur reproduction.
+    const dossier = 'Criminocorpus, document 3547 (pz-502-01)';
+    const verdict = repo.list(db, 'evenement', m.id)[2];
+    for (const [cote, journal, date, event, lignes] of [
+      ['P4', 'Le Journal', '4 février 1933', crime, [['Information tirée d’une pièce', 'Mme Lancelin leur ayant fait une observation pour le plomb électrique sauté et ayant esquissé un geste de menace, Christine s’est jetée sur elle']]],
+      ['P5', 'La Volonté', '4 février 1933', crime, [['Information tirée d’une pièce', 'prétend Christine, une altercation entre patronnes et servantes. Se croyant menacées, les deux filles se précipitèrent alors sur leurs maîtresses']]],
+      ['P6', 'Le Quotidien', '7 février 1933', crime, [['Déclaration d’une personne', 'Ce crime pose un problème délicat, d’ordre pathologique', 'Dr Schutzenberger, cité par ']]],
+      ['P7', 'Le Petit Journal', '9 février 1933', crime, [
+        ['Information tirée d’une pièce', 'L’aînée, Christine, a maintenu sa thèse précédente, affirmant s’être bien servie du seul couteau qui a été retrouvé'],
+        ['Information tirée d’une pièce', 'précisa qu’il y avait bien deux couteaux', 'Léa Papin, selon '],
+      ]],
+      ['P8', 'L’Humanité', '1er octobre 1933', verdict, [['Information tirée d’une pièce', 'l’autre à 10 ans de travaux forcés et vingt ans d’interdiction de séjour']]],
+      ['P9', 'Le Journal', '30 septembre 1933, page 4', verdict, [['Information tirée d’une pièce', 'à dix ans de travaux forcés et à vingt ans d’interdiction de séjour']]],
+    ]) {
+      const article = piece(cote, `${journal}, ${date}`, dossier);
+      for (const [statut, texte, avant = ''] of lignes) repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur: `${avant}${journal}`, retenu: 'oui' });
+    }
+    // La même peine, avec une durée d'interdiction différente : à vérifier sur les minutes.
+    repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, evenement_id: verdict.id, statut: 'Information tirée d’une pièce', auteur: 'I. Garcin-Marrou (2023)', texte: 'Léa Papin est condamnée à dix ans de travaux forcés et dix ans d’interdiction de séjour.', commentaire: 'Reformulation, non citation. L’Humanité du 1er octobre et Le Journal du 30 septembre 1933 indiquent vingt ans : à vérifier sur les minutes.', retenu: 'oui' });
+
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');
     return m;

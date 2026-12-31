@@ -23,9 +23,26 @@ const tidy = (text) => String(text || '').replace(/[ \t]+/g, ' ').replace(/ ?\n 
 function kind(data, name) {
   if (data.subarray(0, 5).toString() === '%PDF-') return 'pdf';
   if (data.length > 4 && (data.readUInt32BE(0) === 0x89504e47 || data.readUInt16BE(0) === 0xffd8)) return 'image';
+  if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') return 'image';
   if (/\.docx$/i.test(name)) return 'docx';
   if (/\.(txt|csv|md)$/i.test(name)) return 'texte';
   return null;
+}
+
+// Une coupure étroite ou un format inconnu de Tesseract : décodage et agrandissement avant lecture.
+async function prepare(data) {
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const image = await loadImage(data);
+  const webp = data.subarray(0, 4).toString() === 'RIFF';
+  if (!webp && image.width >= 1200) return data;
+  const scale = Math.max(1, Math.min(3, 1800 / image.width, MAX_PIXELS / Math.max(image.width, image.height)));
+  const canvas = createCanvas(Math.round(image.width * scale), Math.round(image.height * scale));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toBuffer('image/png');
 }
 
 async function pdf(data, from, emit, ocr) {
@@ -89,7 +106,7 @@ async function extract(data, name, emit, from = 1) {
   try {
     if (type === 'pdf') await pdf(data, from, emit, ocr);
     else {
-      const text = type === 'image' ? await ocr(data) : type === 'docx' ? await docx(data) : data.toString('utf8');
+      const text = type === 'image' ? await ocr(await prepare(data)) : type === 'docx' ? await docx(data) : data.toString('utf8');
       emit({ page: 1, total: 1, texte: tidy(text), ocr: type === 'image' });
     }
   } finally {

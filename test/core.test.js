@@ -415,6 +415,7 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   // Les extraits de la démonstration sont des reformulations : jamais présentées entre guillemets.
   const demoPage = report.printable(db, m.id, '').page;
   assert.ok(demoPage.includes('docteur Logre') && !demoPage.includes('« La défense'));
+  assert.strictEqual(repo.list(db, 'piece', m.id).filter((p) => p.fichier_nom).length, 0, 'aucun document de tiers dans le logiciel');
   for (const x of repo.list(db, 'extrait', m.id)) repo.remove(db, 'extrait', x.id);
   assert.throws(() => repo.save(db, 'extrait', { ...base, texte: 'x', evenement_id: foreign.id ?? foreign }), /autre mission/);
 
@@ -436,6 +437,20 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   repo.remove(db, 'piece', piece.id);
   assert.strictEqual(repo.list(db, 'extrait', m.id).length, 2);
   db.close();
+});
+
+test('images : une coupure étroite au format WebP est lue', async () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const canvas = createCanvas(420, 90);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, 420, 90);
+  context.fillStyle = '#000';
+  context.font = '22px serif';
+  context.fillText('Les aveux des deux bonnes', 20, 50);
+  const pages = [];
+  assert.strictEqual(await extract.extract(canvas.toBuffer('image/webp'), 'coupure.webp', (p) => pages.push(p)), true);
+  assert.match(pages[0].texte, /aveux/);
 });
 
 test('pièce jointe et rapport Word', async () => {

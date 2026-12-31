@@ -36,7 +36,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 ## Lecture et recherche dans les pièces
 
-- PDF, PDF numérisés, images, Word (.docx) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
+- PDF, PDF numérisés, images (PNG, JPEG, WebP), Word (.docx) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
@@ -47,6 +47,10 @@ Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa 
 ## Version pseudonymisée
 
 Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dossier sont proposés au remplacement (SUJET_A, VICTIME_1…), la liste se corrige, et l'export n'est possible qu'après relecture de l'aperçu. Images et signature sont retirées. Ce n'est pas une anonymisation : le document reste une donnée personnelle.
+
+## Démonstration et droits
+
+La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/)) par références et courtes citations. Les images ne sont pas fournies : Criminocorpus réserve leur reproduction. Pour les lire dans le logiciel, joignez à la démonstration votre copie personnelle.
 
 ## Essayer
 
