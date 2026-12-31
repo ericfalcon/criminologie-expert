@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, dialog, ipcMain, Menu } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -10,6 +10,7 @@ const repo = require('./core/repo');
 const report = require('./core/report');
 const demo = require('./core/demo');
 const memoire = require('./core/memoire');
+const chorus = require('./core/chorus');
 
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
@@ -21,11 +22,31 @@ const PAGE = path.join(__dirname, 'renderer', 'index.html');
 let win = null;
 let db = null;
 
+// Fenêtre flottante de saisie sur le portail Chorus Pro.
+const GUIDE = path.join(__dirname, 'renderer', 'guide.html');
+let guide = null; // { window, mission }
+let copied = '';
+
+// Selon la version d'Electron, la lecture du presse-papiers est immédiate ou différée.
+async function clearClipboard(value) {
+  if (await clipboard.readText() === value) await clipboard.clear();
+}
+
+function closeGuide() {
+  if (guide && !guide.window.isDestroyed()) guide.window.destroy();
+  guide = null;
+  // La dernière valeur copiée ne reste pas dans le presse-papiers.
+  const value = copied;
+  copied = '';
+  if (value) clearClipboard(value).catch(() => {});
+}
+
 const dbFile = () => path.join(app.getPath('userData'), 'dossiers.db');
 
 // Ferme la base, après une sauvegarde automatique si des données ont changé.
 // Renvoie un avertissement si la sauvegarde a échoué.
 function lock() {
+  closeGuide();
   if (!db) return null;
   let warning = null;
   try {
@@ -44,10 +65,10 @@ function opened() {
 }
 
 // Les erreurs sont renvoyées comme des valeurs pour garder un message lisible dans l'interface.
-function handle(channel, fn) {
+function handle(channel, fn, page = PAGE) {
   ipcMain.handle(channel, async (event, ...args) => {
     try {
-      if (event.senderFrame.url !== pathToFileURL(PAGE).href) throw new Error('Origine refusée.');
+      if (event.senderFrame.url !== pathToFileURL(page).href) throw new Error('Origine refusée.');
       return { ok: true, value: await fn(...args) };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -149,6 +170,35 @@ handle('memoire:pdf', async (missionId) => {
   }
   return target;
 });
+handle('chorus:lists', () => chorus.lists());
+handle('chorus:prestations', (missionId) => {
+  const mission = repo.get(opened(), 'mission', missionId);
+  return chorus.prestations(mission.texte_ref, repo.get(opened(), 'cabinet', 1).categorie_chorus, mission.autorite);
+});
+handle('guide:close', closeGuide);
+handle('guide:open', async (missionId) => {
+  chorus.guide(opened(), missionId); // échoue ici si la mission n'existe pas
+  closeGuide();
+  const window = new BrowserWindow({
+    width: 430,
+    height: 760,
+    minWidth: 320,
+    title: 'Saisie guidée Chorus Pro',
+    alwaysOnTop: true,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  guide = { window, mission: missionId };
+  window.on('closed', () => { if (guide?.window === window) guide = null; });
+  await window.loadFile(GUIDE);
+});
+handle('guide:data', () => chorus.guide(opened(), guide.mission), GUIDE);
+// La fenêtre désigne un champ : elle ne choisit pas le texte placé dans le presse-papiers.
+handle('guide:copy', async (section, field) => {
+  copied = chorus.guide(opened(), guide.mission).sections[section].champs[field].value;
+  await clipboard.writeText(copied);
+}, GUIDE);
 handle('journal:list', (missionId) => repo.journal(opened(), missionId));
 handle('chrono:state', () => repo.chrono(opened()));
 handle('chrono:start', (missionId, activite) => repo.startChrono(opened(), missionId, activite));
@@ -233,6 +283,8 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // La fenêtre flottante ne survit pas à la fenêtre principale.
+  win.on('closed', closeGuide);
   win.loadFile(PAGE);
 }
 

@@ -1,0 +1,10 @@
+body { margin: 0; }
+#guide { padding: 0.75rem; }
+#guide h1 { font-size: 1.2rem; }
+#guide h2 { font-size: 1rem; margin: 1rem 0 0.25rem; }
+.champ { display: flex; gap: 0.5rem; align-items: center; justify-content: space-between; border-bottom: 1px solid #8884; padding: 0.3rem 0; }
+.champ div { min-width: 0; overflow-wrap: anywhere; }
+.champ .nom { font-size: 0.85rem; }
+.champ .valeur { font-weight: 600; }
+.champ.copie { border-left: 3px solid; padding-left: 0.4rem; }
+#status { position: sticky; bottom: 0; margin: 0; padding: 0.4rem 0.75rem; background: Canvas; }

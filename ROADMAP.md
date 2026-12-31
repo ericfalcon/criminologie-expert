@@ -43,10 +43,21 @@
 
 - [x] Rapport d'expertise criminologique et victimologique.
 - [x] Mémoire de frais en PDF.
+- [x] Saisie guidée du portail avec boutons « Copier ».
 - [ ] XML Chorus Pro (flux E3, UBL Invoice 2.2, format FSO1120A). Source : annexe EDI V5.1 du dossier de spécifications externes v1.2 (portail.chorus-pro.gouv.fr, article KB0011471).
-  Manque : le fichier des référentiels (Annexe_Mémoire-de-frais-de-justice_ChorusPro.xlsx : juridictions, prestations, textes, autorités requérantes, TVA), puis un essai de dépôt.
+  Référentiels V2.11 intégrés (src/core/chorus-ref.json). Manque : le générateur, sa validation XSD et un essai de dépôt.
   Règles à respecter : au moins une pièce jointe typée (REQ, RIB…), identifiant de 16 caractères alphanumériques au plus, débiteur SIRET 11000201100044, 50 lignes au plus conseillées.
 - [ ] Barèmes réglementés préremplis, à partir des textes officiels.
+
+## Profils métiers (un seul exécutable)
+
+Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, champs, modèles et modules.
+
+- [ ] Lot A : sélecteur de profil (criminologue ou psychologue, enquêteur privé, expert technique) et masquage des modules.
+- [ ] Lot B, enquêteur privé : agréments CNAPS, assurance, mention de l'article L. 612-14 du CSI (texte à vérifier), intérêt légitime et proportionnalité, sujets et véhicules, journal de vacations, rapport d'enquête.
+- [ ] Lot C, enquêteur privé : provisions, devis, factures, décompte des heures et kilomètres ; planches photos horodatées (originaux et EXIF conservés).
+- [ ] Lot D, expert technique : registre des scellés, convocations, dires et réponses, pré-rapport.
+- [ ] Lot E, expert technique : consignations, ordonnance de taxe, demande de déblocage.
 
 ## Étape 4 — Commercialisation
 

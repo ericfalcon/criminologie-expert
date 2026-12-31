@@ -8,18 +8,18 @@ const MAX_FILE = 50 * 1024 * 1024;
 
 // Seules ces tables et colonnes sont accessibles à l'interface.
 const TABLES = {
-  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience', 'bandeau', 'personne_statut', 'anamnese', 'retentissement', 'acte_nature', 'acte_date', 'code_service'], order: 'echeance IS NULL, echeance, id DESC' },
+  mission: { cols: ['reference', 'titre', 'type', 'commanditaire', 'statut', 'date_mission', 'echeance', 'questions', 'personne_nom', 'personne_naissance', 'personne_infos', 'contexte', 'passage_acte', 'methodologie', 'discussion', 'conclusions', 'contact_id', 'taux_horaire', 'numero', 'juridiction', 'magistrat', 'resume', 'date_audience', 'bandeau', 'personne_statut', 'anamnese', 'retentissement', 'acte_nature', 'acte_date', 'code_service', 'chorus_juridiction', 'autorite', 'texte_ref', 'date_prestation'], order: 'echeance IS NULL, echeance, id DESC' },
   contact: { cols: ['nom', 'qualite', 'email', 'telephone', 'adresse', 'note'], order: 'nom' },
   constat: { parent: 'mission_id', cols: ['categorie', 'description', 'priorite', 'recommandation', 'piece_id'], order: "CASE priorite WHEN 'Haute' THEN 0 WHEN 'Moyenne' THEN 1 ELSE 2 END, id" },
   seance: { parent: 'mission_id', cols: ['date', 'intitule', 'public', 'participants', 'duree_min', 'objectifs', 'contenu', 'bilan'], order: 'date, id' },
   cabinet: {
-    cols: ['nom', 'titre', 'adresse', 'contact', 'mention', 'diplomes', 'inscription', 'siret', 'iban', 'bic', 'tva_mention', 'tva_taux', 'taux_km', 'lieu', 'attestation'],
-    select: 'id, nom, titre, adresse, contact, mention, diplomes, inscription, siret, iban, bic, tva_mention, tva_taux, taux_km, lieu, attestation, signature IS NOT NULL AS a_signature',
+    cols: ['nom', 'titre', 'adresse', 'contact', 'mention', 'diplomes', 'inscription', 'siret', 'iban', 'bic', 'tva_mention', 'tva_taux', 'taux_km', 'lieu', 'attestation', 'categorie_chorus', 'tva_type'],
+    select: 'id, nom, titre, adresse, contact, mention, diplomes, inscription, siret, iban, bic, tva_mention, tva_taux, taux_km, lieu, attestation, categorie_chorus, tva_type, signature IS NOT NULL AS a_signature',
     order: 'id',
     fixed: true,
   },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
-  frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire'], order: 'id' },
+  frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },

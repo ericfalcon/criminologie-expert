@@ -225,6 +225,7 @@ async function quickLock() {
     document.title = title;
   }));
   mask = h('main', {}, el);
+  call('guide:close').catch(() => {});
   document.body.append(mask);
   password.focus();
 }
@@ -567,6 +568,14 @@ async function showMission(id, tab = 'mission') {
 
 // ── Mémoire de frais de justice ────────────────────────
 function memoireView(m, parent, missionForm) {
+  const box = h('div', {}, h('p', {}, 'Chargement…'));
+  call('chorus:lists').then((refs) => box.replaceChildren(memoireContent(m, parent, missionForm, refs))).catch((err) => toast(err.message, true));
+  return box;
+}
+
+const choices = (list) => [['', 'Choisir…'], ...list];
+
+function memoireContent(m, parent, missionForm, refs) {
   const id = m.id;
   const total = h('p', { role: 'status' });
   const CATEGORIES_FRAIS = ['Honoraires au tarif réglementé', 'Honoraires sur devis accepté', 'Indemnité kilométrique', 'Frais sur justificatif'];
@@ -578,16 +587,21 @@ function memoireView(m, parent, missionForm) {
   };
   return h('div', {},
     h('p', { class: 'muted' }, 'Pour les missions ordonnées ou requises par la justice. Aucun tarif n’est fourni : vérifiez les barèmes en vigueur. Le PDF sert à saisir le mémoire sur Chorus Pro, aucun fichier XML n’est produit.'),
-    missionForm([['acte_nature', 'Nature de l’acte', 'select', [['', 'Choisir…'], 'Ordonnance', 'Réquisition']], ['acte_date', 'Date de l’acte', 'date'], ['code_service', 'Code service Chorus Pro de la juridiction']]),
+    missionForm([['acte_nature', 'Nature de l’acte', 'select', [['', 'Choisir…'], 'Ordonnance', 'Réquisition']], ['acte_date', 'Date de l’acte', 'date'],
+      ['chorus_juridiction', 'Juridiction destinataire (liste Chorus Pro)', 'select', choices(refs.juridictions)],
+      ['code_service', 'Code service Chorus Pro de la juridiction'],
+      ['texte_ref', 'Texte de référence', 'select', choices(refs.textes)],
+      ['autorite', 'Autorité requérante', 'select', choices(refs.autorites)],
+      ['date_prestation', 'Date de la prestation', 'date']]),
     collection({
       table: 'frais', parent, title: 'Lignes du mémoire', empty: 'Aucune ligne.', changed: update,
       fields: async (row) => {
-        const expert = await call('data:get', 'cabinet', 1);
+        const [expert, prestations] = await Promise.all([call('data:get', 'cabinet', 1), call('chorus:prestations', id)]);
         // Le taux kilométrique des paramètres préremplit le prix d'une ligne de déplacement.
         const prefill = (value, el) => {
           if (value === 'Indemnité kilométrique' && !el.elements.prix_unitaire.value && expert.taux_km) el.elements.prix_unitaire.value = expert.taux_km;
         };
-        return [['categorie', 'Nature', 'select', CATEGORIES_FRAIS, prefill], ['libelle', 'Désignation', 'text', 'required'], ['quantite', 'Quantité (actes, heures ou kilomètres)', 'number', 'required'], ['prix_unitaire', 'Prix unitaire en euros', 'number', 'required']];
+        return [['categorie', 'Nature', 'select', CATEGORIES_FRAIS, prefill], ['libelle', 'Désignation', 'text', 'required'], ['quantite', 'Quantité (actes, heures ou kilomètres)', 'number', 'required'], ['prix_unitaire', 'Prix unitaire en euros', 'number', 'required'], ['prestation', 'Type de prestation Chorus Pro (lignes d’honoraires)', 'select', choices(prestations)]];
       },
       line: (r) => [h('strong', {}, r.libelle), h('div', { class: 'muted' }, `${r.categorie} · ${r.quantite} × ${r.prix_unitaire} €`)],
     }),
@@ -597,7 +611,13 @@ function memoireView(m, parent, missionForm) {
       const missing = await call('memoire:check', id);
       if (missing.length && !window.confirm(`Informations manquantes :\n- ${missing.join('\n- ')}\n\nExporter quand même ?`)) return;
       if (await call('memoire:pdf', id)) toast('Mémoire exporté en PDF.');
-    }, 'primary'));
+    }, 'primary'),
+    h('h2', {}, 'Saisie sur le portail Chorus Pro'),
+    h('p', { class: 'muted' }, 'Une petite fenêtre reste au-dessus du navigateur, avec les champs dans l’ordre du formulaire et un bouton « Copier » pour chacun.'),
+    button('Saisie guidée Portail', async () => {
+      if (unsaved()) throw new Error('Enregistrez vos modifications avant d’ouvrir la saisie guidée.');
+      await call('guide:open', id);
+    }));
 }
 
 // ── Chronomètre ────────────────────────────────────────

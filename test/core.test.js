@@ -11,6 +11,7 @@ const report = require('../src/core/report');
 const demo = require('../src/core/demo');
 const money = require('../src/core/money');
 const memoire = require('../src/core/memoire');
+const chorus = require('../src/core/chorus');
 const { TYPES } = require('../src/core/types');
 
 const PASSWORD = "mot de passe d'essai";
@@ -253,6 +254,27 @@ test('rapport judiciaire : variables, questions, signature, bandeau', async () =
   const { page } = report.printable(db, m.id, '');
   for (const expected of ['SECRET PROFESSIONNEL', 'Rappel de la mission', 'Expert Fictif atteste', 'Dossier 24/001 {{inconnue.x}}', 'data:image/png']) assert.ok(page.includes(expected), expected);
   assert.ok((await report.toBuffer(db, m.id)).length > 3000);
+  db.close();
+});
+
+test('saisie guidée : ordre du formulaire, listes officielles, avertissements', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const lists = chorus.lists();
+  assert.ok(lists.juridictions.length > 300 && lists.autorites.length > 10);
+  const allowed = chorus.prestations('R92', 'PSYCHOLOGUES', 'JUGE_D\'INSTRUCTION');
+  assert.ok(allowed.length > 0 && allowed.length < 151, String(allowed.length));
+  repo.save(db, 'cabinet', { id: 1, nom: 'Expert Fictif', categorie_chorus: 'PSYCHOLOGUES' });
+  repo.save(db, 'mission', { id: m.id, texte_ref: 'R92', autorite: 'JUGE_D\'INSTRUCTION', chorus_juridiction: lists.juridictions[0][0], numero: '24/001', acte_date: '2026-03-01', date_prestation: '2026-02-01' });
+  repo.save(db, 'frais', { mission_id: m.id, categorie: 'Honoraires au tarif réglementé', libelle: 'Examen', quantite: 1, prix_unitaire: 100.5, prestation: allowed[0][0] });
+  repo.save(db, 'frais', { mission_id: m.id, categorie: 'Indemnité kilométrique', libelle: 'Trajet', quantite: 100, prix_unitaire: 0.41 });
+  const g = chorus.guide(db, m.id);
+  assert.deepStrictEqual(g.sections[0].champs.map((c) => c.label), ['Juridiction', 'Structure', 'Service', 'Catégorie de prestataire', 'Références bancaires', 'Devise du mémoire', 'Type de TVA', 'Texte de référence', 'Numéro de facture']);
+  assert.deepStrictEqual(g.sections[1].champs.map((c) => c.label), ['N° d’affaire', 'Date de la réquisition', 'Autorité requérante', 'Type de la prestation', 'Quantité', 'Tarif de la prestation HT', 'Taux TVA', 'Date de la prestation', 'Frais divers']);
+  assert.strictEqual(g.sections[1].champs.at(-1).value, '41,00');
+  assert.strictEqual(g.sections[0].champs.at(-1).value, 'DEMOPAPIN');
+  assert.ok(g.warnings.some((w) => w.includes('précède')));
+  assert.ok(!g.warnings.some((w) => w.includes('n’est pas prévu')));
   db.close();
 });
 

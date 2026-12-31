@@ -24,6 +24,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 - **Expertise criminologique judiciaire** et **victimologique** : page de garde, bandeau de confidentialité, attestation, opérations, anamnèse, analyse, réponses point par point, signature numérisée.
 - **Mémoire de frais de justice** : PDF avec somme en toutes lettres, certification et cadre du magistrat. Aucun tarif n'est fourni et aucun XML Chorus Pro n'est produit : la saisie se fait sur le portail.
+- **Saisie guidée Portail** : une fenêtre flottante reprend les champs du formulaire Chorus Pro dans l'ordre, avec un bouton « Copier ». Les listes (juridictions, autorités, prestations) viennent des référentiels AIFE V2.11. Le presse-papiers est vidé à la fermeture.
 - Les textes d'attestation et les mentions sont à faire valider par un expert inscrit avant tout dépôt.
 
 ## Ce qu'il fait

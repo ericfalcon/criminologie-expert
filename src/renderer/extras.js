@@ -183,7 +183,7 @@ function showSearch() {
 
 // ── Modèles de rapport ─────────────────────────────────
 async function showReportModels(typeName = TYPES[0].nom) {
-  const [plan, cabinet] = await Promise.all([call('plan:get', typeName), call('data:get', 'cabinet', 1)]);
+  const [plan, cabinet, refs] = await Promise.all([call('plan:get', typeName), call('data:get', 'cabinet', 1), call('chorus:lists')]);
   const choice = h('select', {}, TYPES.map((t) => h('option', { value: t.nom }, t.nom)));
   choice.value = typeName;
   choice.addEventListener('change', guard(async () => {
@@ -238,7 +238,9 @@ async function showReportModels(typeName = TYPES[0].nom) {
     h('h1', {}, 'Modèles de rapport'),
     h('h2', {}, 'Identité de l’expert'),
     form([['nom', 'Nom du cabinet ou de l’expert'], ['titre', 'Titre'], ['diplomes', 'Diplômes'], ['inscription', 'Inscription sur une liste d’experts (si applicable)'], ['adresse', 'Adresse', 'textarea'], ['contact', 'Courriel et téléphone'], ['siret', 'SIRET'], ['lieu', 'Lieu de signature'], ['mention', 'Mention en pied de page (« Confidentiel » par défaut)'], ['attestation', 'Texte d’attestation (un texte par défaut est utilisé si vide)', 'textarea'],
-      ['iban', 'IBAN'], ['bic', 'BIC'], ['tva_mention', 'Mention de TVA (ex. TVA non applicable, art. 293 B du CGI)'], ['tva_taux', 'Taux de TVA en % (vide si non assujetti)', 'number'], ['taux_km', 'Indemnité kilométrique en euros selon votre véhicule', 'number']],
+      ['iban', 'IBAN'], ['bic', 'BIC'], ['tva_mention', 'Mention de TVA (ex. TVA non applicable, art. 293 B du CGI)'], ['tva_taux', 'Taux de TVA en % (vide si non assujetti)', 'number'], ['taux_km', 'Indemnité kilométrique en euros selon votre véhicule', 'number'],
+      ['tva_type', 'Type de TVA sur Chorus Pro (si assujetti)', 'select', [['', 'Choisir…'], 'TVA sur les débits', 'TVA sur les encaissements']],
+      ['categorie_chorus', 'Catégorie de prestataire Chorus Pro', 'select', [['', 'Choisir…'], ...refs.categories]]],
       cabinet, (data) => call('data:save', 'cabinet', { ...data, id: 1 })),
     h('div', { class: 'card row' },
       h('span', { class: 'grow' }, cabinet.a_signature ? 'Signature numérisée enregistrée.' : 'Aucune signature numérisée. L’image est chiffrée avec vos dossiers.'),

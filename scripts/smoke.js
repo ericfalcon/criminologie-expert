@@ -252,6 +252,21 @@ let lastPage;
   await toast('Mémoire exporté');
   assert.strictEqual(fs.readFileSync(memo).subarray(0, 4).toString(), '%PDF');
   await audit('mémoire');
+  // Saisie guidée : fenêtre flottante, copie, fermeture au verrouillage.
+  const [floating] = await Promise.all([app.waitForEvent('window'), click('Saisie guidée Portail')]);
+  await floating.getByText('Saisie sur le portail').waitFor();
+  await floating.getByRole('button', { name: /^Copier : Quantité/ }).click();
+  await floating.getByText('Quantité copié.').waitFor();
+  assert.strictEqual(await app.evaluate(({ clipboard }) => clipboard.readText()), '2');
+  assert.strictEqual(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().some((w) => w.isAlwaysOnTop())), true);
+  await floating.screenshot({ path: path.join(shots, 'guide.png') });
+  const closed = floating.waitForEvent('close');
+  await page.keyboard.press('Control+l');
+  await closed;
+  await page.waitForTimeout(300);
+  assert.strictEqual(await app.evaluate(({ clipboard }) => clipboard.readText()), '', 'presse-papiers vidé');
+  await page.locator('main input[type="password"]').fill('mot de passe d’essai');
+  await click('Reprendre');
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
   await click('Commanditaires');
