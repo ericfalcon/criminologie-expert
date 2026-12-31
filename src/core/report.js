@@ -483,4 +483,6 @@ function toPrint(report, watermark) {
 const toBuffer = (db, missionId) => Packer.toBuffer(toDocx(content(db, missionId)));
 const printable = (db, missionId, watermark) => toPrint(content(db, missionId), watermark);
 
-module.exports = { toBuffer, printable, frDate, toPrint, content };
+const docxBuffer = (report) => Packer.toBuffer(toDocx(report));
+
+module.exports = { toBuffer, printable, frDate, toPrint, content, docxBuffer };

@@ -306,3 +306,11 @@ END;
 CREATE TRIGGER IF NOT EXISTS texte_retrait AFTER DELETE ON texte_piece BEGIN
   INSERT INTO texte_fts(texte_fts, rowid, texte) VALUES ('delete', old.id, old.texte);
 END;
+
+-- Remplacements de la version pseudonymisée d'un rapport.
+CREATE TABLE IF NOT EXISTS pseudonyme (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  terme TEXT NOT NULL,
+  remplacement TEXT NOT NULL
+);

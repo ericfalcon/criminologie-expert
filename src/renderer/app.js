@@ -529,6 +529,7 @@ async function showMission(id, tab = 'mission') {
       answers.append(answerList());
       return h('div', {},
       h('p', { class: 'muted' }, 'Variables utilisables dans les textes : {{dossier.reference}}, {{dossier.numero_parquet}}, {{dossier.juridiction}}, {{dossier.magistrat}}, {{expert.nom}}, {{personne.nom}}, {{pieces.liste}}.'),
+      button('Version pseudonymisée', async () => { if (leave()) await showPseudonyms(id); }),
       button('Reprendre les questions de la mission', async () => {
         if (!leave()) return;
         const added = await call('reponse:generate', id);

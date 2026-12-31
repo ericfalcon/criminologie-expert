@@ -11,6 +11,7 @@ const report = require('./core/report');
 const demo = require('./core/demo');
 const memoire = require('./core/memoire');
 const chorus = require('./core/chorus');
+const pseudonym = require('./core/pseudonym');
 
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
@@ -263,6 +264,19 @@ handle('guide:copy', async (section, field) => {
   copied = chorus.guide(opened(), guide.mission).sections[section].champs[field].value;
   await clipboard.writeText(copied);
 }, GUIDE);
+handle('pseudo:suggest', (missionId) => pseudonym.suggest(opened(), missionId));
+handle('pseudo:preview', (missionId) => pseudonym.preview(opened(), missionId));
+handle('pseudo:export', async (missionId, format) => {
+  const doc = pseudonym.report(opened(), missionId);
+  const word = format === 'docx';
+  // Le nom proposé ne reprend ni la référence ni l'objet du dossier.
+  const target = await chooseSave(`rapport-pseudonymise.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  if (target) {
+    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, '')));
+    repo.log(opened(), missionId, `Version pseudonymisée exportée en ${word ? 'Word' : 'PDF'}`);
+  }
+  return target;
+});
 handle('journal:list', (missionId) => repo.journal(opened(), missionId));
 handle('chrono:state', () => repo.chrono(opened()));
 handle('chrono:start', (missionId, activite) => repo.startChrono(opened(), missionId, activite));

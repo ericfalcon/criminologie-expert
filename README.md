@@ -40,6 +40,10 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
+## Version pseudonymisée
+
+Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dossier sont proposés au remplacement (SUJET_A, VICTIME_1…), la liste se corrige, et l'export n'est possible qu'après relecture de l'aperçu. Images et signature sont retirées. Ce n'est pas une anonymisation : le document reste une donnée personnelle.
+
 ## Ce qu'il fait
 
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.

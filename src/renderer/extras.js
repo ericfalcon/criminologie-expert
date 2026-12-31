@@ -274,3 +274,47 @@ async function showPieceText(missionId, pieceId, target) {
     found.scrollIntoView();
   }
 }
+
+// ── Version pseudonymisée ──
+async function showPseudonyms(missionId) {
+  const preview = h('div');
+  const reset = () => preview.replaceChildren();
+  const holder = h('div');
+  const list = () => collection({
+    table: 'pseudonyme', parent: ['mission_id', missionId], title: 'Remplacements', empty: 'Aucun remplacement. Commencez par « Proposer depuis le dossier ».', changed: reset,
+    fields: [['terme', 'Texte à remplacer', 'text', 'required'], ['remplacement', 'Remplacer par', 'text', 'required']],
+    line: (r) => [h('strong', {}, r.terme), ` → ${r.remplacement}`],
+  });
+  const show = async () => {
+    if (unsaved()) throw new Error('Enregistrez vos modifications avant l’aperçu.');
+    const data = await call('pseudo:preview', missionId);
+    const exports = [['pdf', 'Exporter en PDF'], ['docx', 'Exporter en Word']].map(([format, label]) => {
+      const b = button(label, async () => { if (await call('pseudo:export', missionId, format)) toast('Version pseudonymisée exportée.'); });
+      b.disabled = true;
+      return b;
+    });
+    const read = h('input', { type: 'checkbox', 'data-outil': 'relecture' });
+    read.addEventListener('change', () => { for (const b of exports) b.disabled = !read.checked; });
+    preview.replaceChildren(
+      h('h2', { tabindex: '-1' }, 'Aperçu à relire'),
+      h('p', {}, `${data.replaced} passage(s) modifié(s). Les images et le bloc de signature sont retirés.`),
+      data.suspects.length ? h('div', { class: 'card' }, h('h3', {}, 'Mots à vérifier'), h('p', {}, data.suspects.join(', '))) : null,
+      h('div', { class: 'card', tabindex: '0', role: 'region', 'aria-label': 'Texte du rapport pseudonymisé' }, data.lines.map((l) => h('p', { class: 'texte' }, l))),
+      h('label', { class: 'case' }, read, ' J’ai relu le texte : aucune personne n’y est reconnaissable.'),
+      h('div', { class: 'row' }, exports));
+    preview.querySelector('h2').focus();
+  };
+  holder.append(list());
+  layout('missions', h('h1', {}, 'Version pseudonymisée'),
+    h('p', {}, button('Retour au rapport', () => showMission(missionId, 'rapport'))),
+    h('p', { class: 'muted' }, 'Pour un enseignement, une publication ou un envoi à un tiers. Un détail (métier, date, lieu, fait connu) peut suffire à identifier quelqu’un : ce document reste une donnée personnelle et doit être relu en entier.'),
+    button('Proposer depuis le dossier', async () => {
+      if (!leave()) return;
+      const added = await call('pseudo:suggest', missionId);
+      holder.replaceChildren(list());
+      toast(added ? `${added} remplacement(s) ajouté(s).` : 'Rien de nouveau à proposer.');
+    }),
+    holder,
+    button('Voir l’aperçu', show, 'primary'),
+    preview);
+}

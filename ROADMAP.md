@@ -65,7 +65,7 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 - [ ] Lot F : empreinte SHA-256 et date d'import de chaque pièce, annexe d'intégrité au rapport (elle atteste l'absence de modification depuis l'import, pas l'authenticité avant).
 - [ ] Lot G : vérification d'un nom ou d'une société dans tous les dossiers, archivés compris (conflits d'intérêts).
 - [ ] Lot H : mode audience plein écran (conclusions, chronologie, citations clés).
-- [ ] Lot I : export pseudonymisé (codes SUJET_A, VICTIME_1), avec relecture obligatoire avant export.
+- [x] Lot I : export pseudonymisé (codes SUJET_A, VICTIME_1), avec relecture obligatoire avant export. Les PDF reçus de tiers se masquent avec Rature, outil séparé.
 - [ ] Lot J : purge des dossiers clos, en tenant compte des sauvegardes et de la conservation comptable.
 - [ ] Lot K : lecteur audio et vidéo avec repères temporels, sans fichier temporaire en clair.
 - [ ] Lot L : transcription locale (Whisper), en option car le modèle est volumineux.

@@ -280,6 +280,23 @@ let lastPage;
     await audit(screen);
   }
 
+  // Version pseudonymisée : rien ne s'exporte avant relecture.
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Rapport');
+  await click('Version pseudonymisée');
+  await click('Proposer depuis le dossier');
+  await click('Voir l’aperçu');
+  await page.getByText('passage(s) modifié(s)').waitFor();
+  assert.strictEqual(await page.getByRole('button', { name: 'Exporter en PDF' }).isDisabled(), true);
+  await audit('pseudonymisation');
+  const anonyme = path.join(shots, 'pseudonyme.pdf');
+  await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, anonyme);
+  await page.getByRole('checkbox').check();
+  await click('Exporter en PDF');
+  await toast('Version pseudonymisée exportée.');
+  assert.strictEqual(fs.readFileSync(anonyme).subarray(0, 4).toString(), '%PDF');
+
   // Lecture d'une image importée, puis recherche dans son contenu.
   const png = await app.evaluate(async ({ BrowserWindow }) => {
     const sheet = new BrowserWindow({ show: false, width: 900, height: 300 });

@@ -22,6 +22,7 @@ const TABLES = {
   reunion: { parent: 'mission_id', cols: ['date', 'lieu', 'objet', 'presents'], order: 'date, id' },
   dire: { parent: 'mission_id', cols: ['avocat', 'date_reception', 'resume', 'reponse'], order: 'date_reception, id' },
   scelle: { parent: 'mission_id', cols: ['numero', 'description', 'etat', 'date_ouverture', 'date_restitution'], order: 'numero, id' },
+  pseudonyme: { parent: 'mission_id', cols: ['terme', 'remplacement'], order: 'remplacement, terme' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },

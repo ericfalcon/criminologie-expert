@@ -13,6 +13,7 @@ const money = require('../src/core/money');
 const memoire = require('../src/core/memoire');
 const chorus = require('../src/core/chorus');
 const extract = require('../src/core/extract');
+const pseudonym = require('../src/core/pseudonym');
 const { TYPES } = require('../src/core/types');
 
 const PASSWORD = "mot de passe d'essai";
@@ -376,6 +377,31 @@ test('lecture des pièces : OCR d’un PDF numérisé, recherche, remplacement e
   repo.remove(db, 'piece', id);
   assert.strictEqual(db.prepare("SELECT count(*) AS n FROM texte_fts WHERE texte_fts MATCH 'provisoire'").get().n, 0);
   assert.strictEqual(await extract.extract(Buffer.from('données'), 'son.mp3', () => {}), false);
+  db.close();
+});
+
+test('pseudonymisation : noms, accents, coordonnées, choix conservés, images retirées', async () => {
+  const swap = pseudonym.replacer([{ terme: 'Léa Martin', remplacement: 'SUJET_A' }, { terme: 'Martin', remplacement: 'NOM_1' }]);
+  assert.strictEqual(swap('LEA  MARTIN, martin et Martine'), 'SUJET_A, NOM_1 et Martine');
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  assert.throws(() => pseudonym.report(db, m.id), /vide/);
+  repo.save(db, 'mission', { id: m.id, personne_nom: 'Christine Papin', numero: '33/007', discussion: 'Christine Papin et Léa Papin. Joindre a.b@exemple.fr ou 06 12 34 56 78. Puis Papin, dossier 33/007.' });
+  assert.ok(pseudonym.suggest(db, m.id) > 3);
+  assert.strictEqual(pseudonym.suggest(db, m.id), 0);
+  const terms = repo.list(db, 'pseudonyme', m.id);
+  const of = (t) => terms.find((x) => x.terme === t)?.remplacement;
+  assert.match(of('Christine Papin'), /^SUJET_/);
+  assert.match(of('Papin'), /^PERSONNE_/, 'un nom partagé ne désigne personne en particulier');
+  const { lines, replaced } = pseudonym.preview(db, m.id);
+  const text = lines.join('\n');
+  assert.ok(replaced > 3);
+  for (const gone of ['Papin', 'Christine', 'a.b@exemple.fr', '06 12 34', '33/007', 'DEMO-PAPIN']) assert.ok(!text.includes(gone), gone);
+  for (const kept of ['VERSION PSEUDONYMISÉE', '[COURRIEL]', '[TÉLÉPHONE]', '[NUMÉRO DE PROCÉDURE]']) assert.ok(text.includes(kept), kept);
+  const doc = pseudonym.report(db, m.id);
+  const page = report.toPrint(doc, '').page + doc.header + doc.title;
+  assert.ok(!page.includes('Papin'));
+  assert.ok((await report.docxBuffer(doc)).length > 3000);
   db.close();
 });
 
