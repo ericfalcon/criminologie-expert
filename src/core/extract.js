@@ -137,11 +137,12 @@ async function render(input, number) {
     const total = doc.numPages;
     const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), total));
     const base = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: Math.min(1400 / base.width, 2400 / base.height) });
+    // Assez fin pour rester lisible une fois agrandi à l'écran.
+    const viewport = page.getViewport({ scale: Math.min(2600 / base.width, 3600 / base.height) });
     const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
     await page.render({ canvas, viewport }).promise;
     const content = await page.getTextContent();
-    return { number: page.pageNumber, total, image: canvas.toBuffer('image/png').toString('base64'), lignes: textLines(engine.pdfjs, content.items, viewport) };
+    return { number: page.pageNumber, total, image: canvas.toBuffer('image/jpeg', 88).toString('base64'), lignes: textLines(engine.pdfjs, content.items, viewport) };
   } catch (err) {
     throw engine.failure || err;
   } finally {

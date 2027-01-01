@@ -428,6 +428,19 @@ let lastPage;
   await click('Surligner');
   await toast('Surlignage enregistré.');
   assert.strictEqual(await page.locator('.feuille .marque').count(), 2);
+  // Zone tracée en glissant, avec un autre surligneur, sur l'image agrandie.
+  await click('Zoom +');
+  await page.getByText('125 %').waitFor();
+  await page.getByRole('radio', { name: 'Témoignages' }).check();
+  await page.locator('.cadre').scrollIntoViewIfNeeded();
+  const vue = await page.locator('.cadre').boundingBox();
+  await page.mouse.move(vue.x + 60, vue.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(vue.x + 260, vue.y + 160, { steps: 6 });
+  await page.mouse.up();
+  await page.getByText('Une zone est tracée.').waitFor();
+  await click('Surligner');
+  await page.locator('.feuille .marque.vert').waitFor();
   await audit('lecture et annotation');
   await page.screenshot({ path: path.join(shots, 'annotation.png') });
 

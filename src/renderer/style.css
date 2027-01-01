@@ -81,17 +81,23 @@ summary { padding: .3rem 0; cursor: pointer; }
 .diff p.muted { color: #555; }
 
 .visionneuse { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.visionneuse .feuille { position: relative; flex: 3 1 30rem; min-width: 0; align-self: flex-start; border: 1px solid #777; background: #fff; }
+.visionneuse .cadre { flex: 3 1 30rem; min-width: 0; align-self: flex-start; max-height: 85vh; overflow: auto; border: 1px solid #777; }
+.visionneuse .feuille { position: relative; width: 100%; background: #fff; cursor: crosshair; touch-action: none; }
 .visionneuse .feuille img { display: block; width: 100%; user-select: none; }
 .visionneuse .outils { flex: 1 1 18rem; min-width: 0; }
 .feuille .ligne, .feuille .marque, .feuille .trace { position: absolute; margin: 0; padding: 0; min-width: 0; min-height: 0; border-radius: 0; }
 .feuille .ligne { background: transparent; border: 1px solid transparent; cursor: pointer; }
 .feuille .ligne:hover { border-color: #2f4b7c; }
-.feuille .ligne[aria-pressed="true"] { background: rgba(47, 75, 124, .25); border: 2px solid #1d3257; }
-.feuille .marque { background: rgba(255, 214, 0, .35); border-bottom: 2px solid #8a6d00; pointer-events: none; }
-.feuille .trace { border: 2px dashed #1d3257; background: rgba(47, 75, 124, .15); pointer-events: none; }
-.feuille.dessin { cursor: crosshair; touch-action: none; }
-.feuille.dessin .ligne { pointer-events: none; }
+.feuille .ligne[aria-pressed="true"] { background: var(--fluo); mix-blend-mode: multiply; border: 2px dashed #111; }
+.feuille .marque { background: var(--fluo); mix-blend-mode: multiply; pointer-events: none; }
+.feuille .trace { border: 2px dashed #111; background: var(--fluo); mix-blend-mode: multiply; pointer-events: none; }
+.jaune, [data-couleur="jaune"] { --fluo: #fff24d; }
+.vert, [data-couleur="vert"] { --fluo: #8dff6a; }
+.rose, [data-couleur="rose"] { --fluo: #ff8ad0; }
+.orange, [data-couleur="orange"] { --fluo: #ffbb55; }
+.bleu, [data-couleur="bleu"] { --fluo: #8fe9ff; }
+.pastille { background: var(--fluo); color: #111; padding: 1px 8px; border-radius: 3px; }
+.palette { border: 0; padding: 0; margin: 0 0 8px; }
 
 main:has(.dossier) { max-width: 1240px; }
 .dossier { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }

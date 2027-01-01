@@ -1046,7 +1046,7 @@ test('annotations : page dessinée, lignes placées, surlignage lié au fichier'
   const pdfFile = path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf');
   const page = await render(fs.readFileSync(pdfFile), 99);
   assert.deepStrictEqual([page.number, page.total], [2, 2]);
-  assert.strictEqual(Buffer.from(page.image, 'base64').subarray(1, 4).toString(), 'PNG');
+  assert.strictEqual(Buffer.from(page.image, 'base64').readUInt16BE(0), 0xffd8);
   assert.ok(page.lignes.length > 20 && page.lignes.every((l) => l.texte && l.zone.every((n) => n >= 0 && n <= 1)));
 
   const db = store.create(tmp(), PASSWORD);
@@ -1225,6 +1225,20 @@ test('texte lu : une page corrigée à la main est cherchable et survit à une r
   repo.savePage(db, piece.id, { page: 2, total: 3, texte: 'relu 2', ocr: true });
   assert.deepStrictEqual(repo.pieceText(db, piece.id).pages.map((p) => p.texte), ['relu 1', 'Le pétunia est lisible.']);
   assert.throws(() => repo.correctPage(db, piece.id, 9, 'x'), /introuvable/);
+  db.close();
+});
+
+test('surligneurs : sujets renommables, couleur gardée et écrite dans le relevé', () => {
+  const notes = require('../src/core/notes');
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Coupure' });
+  notes.setColors(db, { vert: 'Alibi' });
+  assert.deepStrictEqual([notes.colors(db).vert, notes.colors(db).jaune], ['Alibi', 'Général']);
+  notes.add(db, piece.id, { page: 1, genre: 'Surlignage', zones: [[0, 0, 0.5, 0.1]], couleur: 'vert' });
+  notes.add(db, piece.id, { page: 1, genre: 'Surlignage', zones: [[0, 0, 0.5, 0.1]], couleur: 'inconnue' });
+  assert.deepStrictEqual(notes.list(db, piece.id).map((n) => n.couleur), ['vert', 'jaune']);
+  assert.ok(JSON.stringify(notes.summary(db, piece.id)).includes('Alibi (vert)'));
   db.close();
 });
 
