@@ -168,7 +168,7 @@ document.addEventListener('click', (e) => {
 });
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true, sort }) {
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true, sort, tone, summary }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
@@ -177,14 +177,15 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
     if (changed) await changed();
     box.replaceChildren(
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), canAdd && button(add, () => edit({}), 'primary')),
-      rows.length ? h('div', {}, rows.map((r) => {
+      ...(summary && rows.length ? [summary(rows)] : []),
+      rows.length ? h('div', { class: `liste liste-${table}` }, rows.map((r) => {
         const remove = canRemove && button('Supprimer', async () => {
           if (!window.confirm('Supprimer définitivement cet élément ?')) return;
           await call('data:remove', table, r.id);
           await refresh();
           focusStart(box);
         }, 'danger');
-        return describeCard(h('div', { class: 'card row' },
+        return describeCard(h('div', { class: `card row ${tone ? tone(r) : ''}` },
           h('div', { class: 'grow' }, line(r)),
           extra ? extra(r, refresh) : null,
           view && button('Voir la fiche', () => consult(r)),
@@ -392,6 +393,10 @@ const ROLES = ['Sujet surveillé', 'Mandant', 'Demandeur', 'Défendeur', 'Avocat
 const surname = (name) => String(name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).pop();
 const byRole = (rows) => [...rows].sort((a, b) => (ROLES.indexOf(a.role) - ROLES.indexOf(b.role))
   || surname(a.nom).localeCompare(surname(b.nom), 'fr') || String(a.nom).localeCompare(String(b.nom), 'fr'));
+// La pastille d'une personne : ses initiales, la couleur de sa place dans l'affaire.
+const initials = (name) => String(name || '').replace(/\(.*?\)/g, '').split(/\s+/)
+  .filter((w) => w && !/^(m|mme|me|dr|docteur|maître|commissaire|juge)\.?$/i.test(w)).slice(-2).map((w) => w[0].toUpperCase()).join('');
+const personTone = (r) => (r.concernee === 'oui' || /mis en cause|sujet/i.test(r.role) ? 'role-cause' : /victime/i.test(r.role) ? 'role-victime' : 'role-autre');
 const ETIQUETTES = ['Audition', 'Procès-verbal', 'Expertise psychiatrique ou psychologique', 'Rapport médical', 'Scellé', 'Photographie', 'Enregistrement audio', 'Courrier', 'Autre'];
 async function missionFields() {
   const contacts = await call('data:list', 'contact');
@@ -611,9 +616,10 @@ async function showMission(id, tab = 'mission') {
     changed,
     view: (r) => personSheet(id, r),
     sort: byRole,
+    tone: personTone,
     table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
     fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['concernee', 'Personne concernée par la mission', 'select', ['non', 'oui']], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)'], ['parcours', 'Parcours de vie et éléments d’analyse (personne concernée)', 'large']],
-    line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
+    line: (r) => [h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(r.nom)), h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
   });
 
   // En tête de page : les personnes concernées (il peut y en avoir plusieurs), puis les intervenants.
@@ -682,7 +688,7 @@ async function showMission(id, tab = 'mission') {
               toast(res.warnings.length ? `Dossier exporté avec des alertes : ${res.warnings.join(' ')}` : `Dossier exporté : ${res.folder}`, res.warnings.length > 0);
             }, 'primary')),
           h('h2', {}, 'Avant de clore'),
-          h('ul', { class: 'card checks' }, checks.map((c) => h('li', { class: c.ok ? '' : 'late' }, `${c.ok ? 'Fait' : 'À voir'} : ${c.texte}`))),
+          h('ul', { class: 'card checks controles' }, checks.map((c) => h('li', { class: c.ok ? 'ok' : 'late' }, `${c.ok ? 'Fait' : 'À voir'} : ${c.texte}`))),
           h('h2', {}, current.cloture_le ? 'Dossier clos' : 'Clore le dossier'),
           current.cloture_le
             ? h('div', { class: 'card' },
@@ -940,6 +946,7 @@ async function showMission(id, tab = 'mission') {
         h('p', { class: 'muted' }, 'Un extrait garde sa source et son statut. Pour le relever depuis une pièce : onglet « Pièces », « Voir le texte », sélectionnez le passage puis « Relever un extrait ».'),
         collection({
           table: 'extrait', parent, title: 'Extraits du dossier', empty: 'Aucun extrait.', fields,
+          tone: (x) => (x.statut === 'Fait établi' ? 'etabli' : x.statut === 'Hypothèse de travail' ? 'suppose' : 'rapporte'),
           line: (x) => describe(x),
           extra: (x) => x.piece_id && button('Ouvrir la source', async () => { if (leave()) await showPieceText(id, x.piece_id, x.page); }),
         }))).catch((err) => toast(err.message, true));
@@ -993,7 +1000,7 @@ async function showMission(id, tab = 'mission') {
     conseil: () => missionForm([['analyse_risques', 'Diagnostic et analyse des risques', 'large'], ['recommandations', 'Préconisations opérationnelles, par priorité', 'large']]),
 
     temps: () => {
-      const total = h('p', {});
+      const total = h('p', { class: 'total' });
       const update = async () => {
         const min = (await call('data:list', 'temps', id)).reduce((s, r) => s + r.minutes, 0);
         const amount = m.taux_horaire ? ` · honoraires indicatifs : ${(min / 60 * m.taux_horaire).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}` : '';

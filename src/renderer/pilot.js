@@ -26,6 +26,12 @@ function followUp(m) {
   };
   const checklist = () => collection({
     table: 'controle', parent, title: 'Liste de contrôle', empty: 'Aucun point. Reprenez la liste type, puis adaptez-la.',
+    tone: (r) => (r.fait ? 'fait-oui' : 'fait-non'),
+    // L'avancement d'un coup d'œil.
+    summary: (rows) => {
+      const done = rows.filter((r) => r.fait).length;
+      return h('div', { class: 'avancement' }, h('progress', { max: rows.length, value: done, 'aria-label': 'Points faits' }), h('span', {}, `${done} sur ${rows.length}`));
+    },
     fields: [['libelle', 'Point à vérifier', 'text', 'required'], ['note', 'Notes', 'textarea']],
     line: (r) => [h('strong', {}, r.libelle), h('div', { class: 'muted' }, [r.fait ? `Fait le ${frDate(r.fait_le)}` : 'À faire', r.note].filter(Boolean).join(' · '))],
     extra: (r, refresh) => button(r.fait ? 'Annuler « fait »' : 'Marquer fait', async () => {

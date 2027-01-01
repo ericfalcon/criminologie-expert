@@ -45,6 +45,14 @@ let lastPage;
     const found = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa', 'best-practice'] })
       .then((r) => r.violations.map((v) => `${v.id} : ${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ')}`)));
     violations.push(...found.map((v) => `[${screen}] ${v}`));
+    const echappes = await page.evaluate(() => {
+      const textes = document.createTreeWalker(document.querySelector('#app') || document.body, NodeFilter.SHOW_TEXT);
+      const trouves = [];
+      for (let n = textes.nextNode(); n; n = textes.nextNode()) if (/^(null|undefined|false|NaN|\[object Object\])$/.test(n.textContent.trim())) trouves.push(n.textContent.trim());
+      return trouves;
+    });
+    violations.push(...echappes.map((t) => `[${screen}] texte échappé : ${t}`));
+    if (process.env.TOUS) await page.screenshot({ path: path.join(process.env.TOUS, `${screen.replace(/[^\p{L}\p{N}]+/gu, '-')}.png`), fullPage: true });
   };
   const toast = (text) => page.locator('#toast', { hasText: text }).waitFor();
   // Les textes longs sont des éditeurs : « fill » y écrit comme on le ferait à l'écran.

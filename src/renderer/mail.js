@@ -23,6 +23,7 @@ function exchanges(m) {
         ['repond_a', 'En réponse à l’envoi', 'select', [['', 'Aucun'], ...others.map((e) => [e.id, `${frDate(e.date)} – ${e.objet || '(sans objet)'}`])]]];
     },
     changed: async () => { all = await call('data:list', 'echange', id); },
+    tone: (r) => (r.sens === 'Envoyé' ? 'parti' : 'recu'),
     line: (r) => [
       h('strong', {}, [r.sens, frDate(r.date)].filter(Boolean).join(' · '), ` · ${r.objet || '(sans objet)'}`),
       h('div', { class: 'muted' }, [r.moyen, r.expediteur && `de ${r.expediteur}`, r.destinataires && `à ${r.destinataires}`].filter(Boolean).join(' · ')),

@@ -240,7 +240,7 @@ button[data-icone]::before, #verrouiller::before { content: "" / ""; display: in
 button[data-icone="accueil"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%2011l9-8%209%208M5%2010v10h5v-6h4v6h5V10%27/%3E%3C/svg%3E"); }
 button[data-icone="missions"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%207h6l2%202h10v11H3zM3%207V4h6l2%203%27/%3E%3C/svg%3E"); }
 button[data-icone="recherche"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M11%204a7%207%200%201%200%200%2014%207%207%200%200%200%200-14zM16%2016l5%205%27/%3E%3C/svg%3E"); }
-button[data-icone="parametres"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%207h10M18%207h2M4%2017h2M10%2017h10M16%204v6M8%2014v6%27/%3E%3C/svg%3E"); }
+button[data-icone="parametres"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.7%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M19.4%2010.2L21.9%2010.4L21.9%2013.6L19.4%2013.8L18.5%2015.9L20.1%2017.9L17.9%2020.1L15.9%2018.5L13.8%2019.4L13.6%2021.9L10.4%2021.9L10.2%2019.4L8.1%2018.5L6.1%2020.1L3.9%2017.9L5.5%2015.9L4.6%2013.8L2.1%2013.6L2.1%2010.4L4.6%2010.2L5.5%208.1L3.9%206.1L6.1%203.9L8.1%205.5L10.2%204.6L10.4%202.1L13.6%202.1L13.8%204.6L15.9%205.5L17.9%203.9L20.1%206.1L18.5%208.1zM12%209a3%203%200%201%200%200%206%203%203%200%200%200%200-6z%27/%3E%3C/svg%3E"); }
 #verrouiller { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M6%2011h12v10H6zM8%2011V7a4%204%200%200%201%208%200v4%27/%3E%3C/svg%3E"); }
 button[data-icone="mission"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%207h16v13H4zM9%207V4h6v3M4%2012h16%27/%3E%3C/svg%3E"); }
 button[data-icone="personne"] { --icone: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%204a4%204%200%201%200%200%208%204%204%200%200%200%200-8zM4%2021c1-5%2015-5%2016%200%27/%3E%3C/svg%3E"); }
@@ -325,3 +325,70 @@ ul.checks li { padding: 8px 18px; border-left: 4px solid var(--or); }
 ul.checks li + li { border-top: 1px solid var(--line); }
 .signaux ul.checks li { border-left-color: var(--danger); }
 .face .extrait { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #faf9fd; }
+
+/* ── Listes : des lignes réunies, des actions discrètes ── */
+.liste { margin-bottom: 14px; }
+.liste > .card { margin: 0; border-radius: 0; box-shadow: none; padding: 11px 16px; align-items: center; }
+.liste > .card + .card { border-top: 0; }
+.liste > .card:first-child { border-radius: var(--rond) var(--rond) 0 0; }
+.liste > .card:last-child { border-radius: 0 0 var(--rond) var(--rond); box-shadow: var(--ombre); }
+.liste > .card:only-child { border-radius: var(--rond); }
+.liste > .card:hover { background: #faf9fd; }
+.liste > .card > button, .liste > .card summary { padding: 4px 12px; font-size: 13.5px; }
+
+/* Les personnes : un trombinoscope. */
+.liste-acteur { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 12px; }
+.liste-acteur > .card, .liste-acteur > .card:first-child, .liste-acteur > .card:last-child { border: 1px solid var(--line); border-top: 4px solid var(--ton); border-radius: var(--rond); box-shadow: var(--ombre); align-content: space-between; }
+.liste-acteur > .card .grow { flex: 1 1 100%; display: grid; grid-template-columns: 44px 1fr; column-gap: 12px; align-items: center; }
+.liste-acteur .grow > * { grid-column: 2; }
+.liste-acteur .grow > .avatar { grid-column: 1; grid-row: 1 / span 2; }
+.liste-acteur .grow > div:nth-of-type(2) { grid-column: 1 / -1; margin-top: 8px; font-size: 14px; }
+.avatar { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; font-weight: 700; font-size: 15px; background: var(--ton); color: #fff; }
+.role-cause { --ton: #9b1c31; }
+.role-victime { --ton: #1d5a96; }
+.role-autre { --ton: #56527a; }
+
+/* La chronologie : un fil daté. */
+.liste-evenement { position: relative; padding-left: 26px; }
+.liste-evenement::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: 12px; width: 2px; background: #cfc6e6; }
+.liste-evenement > .card, .liste-evenement > .card:first-child, .liste-evenement > .card:last-child { position: relative; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--rond); box-shadow: var(--ombre); }
+.liste-evenement > .card::before { content: ""; position: absolute; left: -25px; top: 50%; width: 12px; height: 12px; margin-top: -8px; border: 2px solid var(--accent); border-radius: 50%; background: var(--card); }
+.liste-evenement strong { color: var(--accent); }
+
+/* Extraits : la couleur dit le statut, le texte le dit aussi. */
+.liste-extrait > .card { border-left: 5px solid var(--ton); }
+.liste-extrait .etabli, .etabli { --ton: #1f6f2a; }
+.liste-extrait .suppose { --ton: #b07d00; }
+.liste-extrait .rapporte { --ton: #6b4fa8; }
+.liste-extrait .texte { margin: 4px 0; line-height: 1.65; max-width: 75ch; }
+
+/* Liste de contrôle et vérifications avant clôture. */
+.liste-controle > .card .grow { position: relative; padding-left: 34px; }
+.liste-controle > .card .grow::before { content: "" / ""; position: absolute; left: 0; top: 2px; display: grid; place-items: center; width: 20px; height: 20px; border: 2px solid #8c86a8; border-radius: 6px; font-weight: 700; color: #fff; }
+.liste-controle > .fait-oui .grow::before { content: "✓" / ""; background: #1f6f2a; border-color: #1f6f2a; }
+.avancement { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.avancement progress { flex: 1; height: 8px; accent-color: #1f6f2a; }
+ul.checks.controles li { border-left: 0; display: flex; gap: 10px; }
+ul.checks.controles li::before { content: "!" / ""; flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--danger); color: #fff; font-weight: 700; font-size: 13px; }
+ul.checks.controles li.ok::before { content: "✓" / ""; background: #1f6f2a; }
+
+/* Échanges : reçu ou envoyé. */
+.liste-echange > .card { border-left: 5px solid var(--ton); align-items: flex-start; }
+.liste-echange > .recu { --ton: #1d5a96; }
+.liste-echange > .parti { --ton: #b07d00; }
+
+/* Formulaires : les champs courts vont par deux. */
+form.card:not(.lock) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-content: start; }
+form.card:not(.lock) > * { grid-column: 1 / -1; min-width: 0; }
+form.card:not(.lock) > label:has(> input:not([type="checkbox"]):not([type="file"]):not([type="radio"])),
+form.card:not(.lock) > label:has(> select) { grid-column: auto; align-self: end; }
+@media (max-width: 720px) { form.card:not(.lock) { grid-template-columns: 1fr; } form.card:not(.lock) > label { grid-column: 1 / -1 !important; } }
+form.card:not(.lock) > button { justify-self: start; margin-top: 4px; }
+.liste-acteur { grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); }
+.liste-acteur > .card { column-gap: 6px; }
+.liste-acteur > .card > button { padding: 4px 10px; }
+
+/* Totaux mis en avant, en-têtes de tableaux qui restent visibles. */
+.total, p[role="status"].total { display: inline-block; padding: 10px 18px; border-radius: var(--rond); background: var(--voile); color: var(--accent-fort); font-size: 17px; font-weight: 700; }
+.defile { max-height: 75vh; overflow: auto; }
+.defile thead th { position: sticky; top: 0; z-index: 2; background: var(--voile); }
