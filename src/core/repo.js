@@ -25,6 +25,11 @@ const TABLES = {
   scelle: { parent: 'mission_id', cols: ['numero', 'description', 'etat', 'date_ouverture', 'date_restitution'], order: 'numero, id' },
   extrait: { parent: 'mission_id', cols: ['piece_id', 'page', 'texte', 'auteur', 'statut', 'evenement_id', 'commentaire', 'retenu'], order: 'piece_id, page, id' },
   pseudonyme: { parent: 'mission_id', cols: ['terme', 'remplacement'], order: 'remplacement, terme' },
+  etape: { cols: ['nom', 'ordre'], order: 'ordre IS NULL, ordre, id' },
+  tache: { parent: 'mission_id', cols: ['titre', 'personne', 'echeance', 'priorite', 'etat', 'relance', 'note'], order: "etat = 'Faite', echeance IS NULL, echeance, id" },
+  modele_controle: { cols: ['type', 'libelle', 'ordre'], order: 'ordre IS NULL, ordre, id' },
+  controle: { parent: 'mission_id', cols: ['libelle', 'fait', 'note'], order: 'id' },
+  decision: { parent: 'mission_id', cols: ['date', 'decision', 'raison'], order: 'date DESC, id DESC' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
@@ -100,6 +105,11 @@ function save(db, name, data) {
       const all = t.parent ? [data[t.parent], ...args] : args;
       id = Number(db.prepare(`INSERT INTO ${name} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...all).lastInsertRowid);
     }
+    // Dates posées par le logiciel : jour où une tâche ou un point est fait, jour d'une décision.
+    const day = new Date().toLocaleDateString('sv-SE');
+    if (name === 'tache' && data.etat !== undefined) db.prepare('UPDATE tache SET faite_le = CASE WHEN etat = \'Faite\' THEN coalesce(faite_le, ?) END WHERE id = ?').run(day, id);
+    if (name === 'controle' && data.fait !== undefined) db.prepare('UPDATE controle SET fait_le = CASE WHEN fait = 1 THEN coalesce(fait_le, ?) END WHERE id = ?').run(day, id);
+    if (name === 'decision') db.prepare('UPDATE decision SET date = coalesce(date, ?) WHERE id = ?').run(day, id);
     const row = get(db, name, id);
     checkSources(db, name, row);
     return row;
@@ -189,6 +199,8 @@ const SEARCHED = [
   ['mission', 'enquete', 'Enquête', ['justification']],
   ['mission', 'contradictoire', 'Expertise', ['developpement']],
   ['mission', 'conseil', 'Conseil', ['analyse_risques', 'recommandations']],
+  ['tache', 'suivi', 'Tâche', ['titre', 'personne', 'note']],
+  ['decision', 'suivi', 'Décision', ['decision', 'raison']],
   ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],

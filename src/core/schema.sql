@@ -328,3 +328,47 @@ CREATE TABLE IF NOT EXISTS extrait (
   commentaire TEXT,
   retenu TEXT
 );
+
+-- Pilotage. Les étapes et les listes types sont modifiables.
+CREATE TABLE IF NOT EXISTS etape (
+  id INTEGER PRIMARY KEY,
+  nom TEXT NOT NULL,
+  ordre INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS tache (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  titre TEXT NOT NULL,
+  personne TEXT,
+  echeance TEXT,
+  priorite TEXT NOT NULL DEFAULT 'Moyenne',
+  etat TEXT NOT NULL DEFAULT 'À faire',
+  relance TEXT,
+  note TEXT,
+  faite_le TEXT
+);
+
+CREATE TABLE IF NOT EXISTS modele_controle (
+  id INTEGER PRIMARY KEY,
+  type TEXT,
+  libelle TEXT NOT NULL,
+  ordre INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS controle (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  libelle TEXT NOT NULL,
+  fait INTEGER NOT NULL DEFAULT 0,
+  fait_le TEXT,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS decision (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  decision TEXT NOT NULL,
+  raison TEXT
+);

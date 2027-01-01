@@ -211,6 +211,33 @@ let lastPage;
   await click('Ouvrir');
   await page.getByText('DEMO-PAPIN').first().waitFor();
 
+  // Pilotage : étape, tâche en retard, liste de contrôle, décision.
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Suivi');
+  await page.getByLabel('Étape du dossier').selectOption({ label: 'Analyse' });
+  await toast('Étape enregistrée.');
+  await click('Reprendre la liste type');
+  await toast('point(s) ajouté(s).');
+  await click('Marquer fait');
+  await toast('Point fait.');
+  await click('Ajouter');
+  await page.getByLabel(/^Tâche/).fill('Relancer le commanditaire');
+  await page.getByLabel('Échéance').fill('2026-01-01');
+  await click('Enregistrer');
+  await page.getByText('Relancer le commanditaire').waitFor();
+  await audit('suivi');
+  await page.screenshot({ path: path.join(shots, 'suivi.png'), fullPage: true });
+  await click('Pilotage');
+  await page.getByText('En retard ou à relancer (1)').waitFor();
+  await audit('pilotage');
+  await page.screenshot({ path: path.join(shots, 'pilotage.png'), fullPage: true });
+  await click('Marquer faite');
+  await page.getByText('En retard ou à relancer (0)').waitFor();
+  await click('Grilles et trames');
+  await page.getByText('Listes de contrôle types').waitFor();
+  await audit('modèles de pilotage');
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

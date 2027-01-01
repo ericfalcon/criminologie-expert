@@ -210,6 +210,7 @@ function layout(active, ...content) {
       h('strong', {}, 'Criminologie Expert'),
       h('nav', { 'aria-label': 'Menu principal' },
       nav('missions', 'Missions', () => showHome()),
+      nav('pilotage', 'Pilotage', () => showPilot()),
       nav('recherche', 'Recherche', showSearch),
       nav('contacts', 'Commanditaires', showContacts),
       nav('modeles', 'Grilles et trames', showModels),
@@ -310,6 +311,9 @@ async function showHome(filter = '', statut = '') {
   const [missions, contacts, fields, reviews, backup] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews'), call('backup:state')]);
   const board = await call('data:dashboard');
   const safety = await call('safety:state');
+  const pending = (await call('pilot:overview')).tasks;
+  const overdue = pending.filter((t) => t.retard).length;
+  const chase = pending.filter((t) => t.aRelancer).length;
   const old = (date, days) => !date || Date.now() - new Date(date) > days * 86400000;
   const todo = [
     !backup.folder && 'La sauvegarde automatique n’est pas activée.',
@@ -345,6 +349,9 @@ async function showHome(filter = '', statut = '') {
     todo.length > 0 && h('div', { class: 'card row' },
       h('div', { class: 'grow late' }, todo.map((t) => h('div', {}, t))),
       button('Ouvrir la sécurité', showSettings)),
+    (overdue > 0 || chase > 0) && h('div', { class: 'card row' },
+      h('span', { class: 'grow late' }, [overdue && `${overdue} tâche(s) en retard`, chase && `${chase} relance(s) à faire`].filter(Boolean).join(' · ')),
+      button('Ouvrir le pilotage', () => showPilot())),
     safety.expires.length > 0 && h('div', { class: 'card' },
       h('strong', {}, 'Durée de conservation dépassée'),
       safety.expires.map((x) => h('div', {}, button(`${x.reference} · ${x.titre} (jusqu’au ${frDate(x.conservation_jusqu)})`, () => showMission(x.id, 'cloture'), 'link')))),
@@ -387,14 +394,14 @@ function showContacts() {
     }));
 }
 
-const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
   const parent = ['mission_id', id];
-  const tabs = ['mission', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
+  const tabs = ['mission', 'suivi', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
   if (!tabs.includes(tab)) tab = 'mission';
   const fields = await missionFields();
   const missionForm = (list, extra) => form(list, m, async (data) => {
@@ -405,6 +412,8 @@ async function showMission(id, tab = 'mission') {
   }, extra);
 
   const views = {
+    suivi: () => followUp(m),
+
     cloture: () => {
       const box = h('div');
       const draw = async () => {
@@ -865,6 +874,7 @@ function showModels() {
   const items = h('div');
   layout('modeles',
     h('h1', {}, 'Grilles et trames'),
+    pilotModels(),
     h('p', { class: 'muted' }, 'Ne recopiez pas un outil protégé (HCR-20, LS/CMI…) sans en détenir la licence.'),
     collection({
       table: 'grille', title: 'Grilles d’évaluation', empty: 'Aucune grille.',

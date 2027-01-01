@@ -11,7 +11,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const safe = (s) => String(s || '').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim().slice(-80) || 'fichier';
 const label = (s) => s.replace(/_/g, ' ');
 
-const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', texte_piece: 'Texte lu dans les pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', temps: 'Temps passé', journal: 'Journal' };
+const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', texte_piece: 'Texte lu dans les pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', tache: 'Tâches', controle: 'Liste de contrôle', decision: 'Décisions', etape: 'Étape', temps: 'Temps passé', journal: 'Journal' };
 
 // Toutes les tables liées à la mission sont reprises, y compris celles ajoutées plus tard.
 function collect(db, missionId) {
@@ -26,6 +26,7 @@ function collect(db, missionId) {
     tables[name] = db.prepare(`SELECT ${kept} FROM ${name} WHERE mission_id = ?`).all(missionId);
   }
   tables.contact = db.prepare('SELECT * FROM contact WHERE id = ?').all(mission.contact_id);
+  tables.etape = db.prepare('SELECT * FROM etape WHERE id = ?').all(mission.etape_id);
   tables.dimension = db.prepare('SELECT * FROM dimension').all();
   tables.cotation = db.prepare('SELECT c.* FROM cotation c JOIN evaluation e ON e.id = c.evaluation_id WHERE e.mission_id = ?').all(missionId);
   tables.texte_piece = db.prepare('SELECT t.* FROM texte_piece t JOIN piece p ON p.id = t.piece_id WHERE p.mission_id = ? ORDER BY t.piece_id, t.page').all(missionId);
@@ -131,6 +132,10 @@ function checks(db, missionId, now = new Date()) {
   const due = [m.echeance, m.date_audience].filter((d) => d && d >= today).length
     + count('SELECT count(*) AS n FROM evaluation WHERE mission_id = ? AND prochaine >= ?', today);
   add(!due, 'Aucune échéance à venir.', `${due} échéance(s), audience(s) ou réévaluation(s) à venir.`);
+  const tasks = count("SELECT count(*) AS n FROM tache WHERE mission_id = ? AND etat <> 'Faite'");
+  add(!tasks, 'Aucune tâche ouverte.', `${tasks} tâche(s) ouverte(s).`);
+  const unchecked = count('SELECT count(*) AS n FROM controle WHERE mission_id = ? AND fait = 0');
+  add(!unchecked, 'Aucun point de contrôle en attente.', `${unchecked} point(s) de la liste de contrôle à faire.`);
   add(!count('SELECT count(*) AS n FROM chrono WHERE mission_id = ?'), 'Aucun chronomètre en cours.', 'Un chronomètre est en cours sur ce dossier.');
   return out;
 }

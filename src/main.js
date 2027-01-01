@@ -13,6 +13,7 @@ const memoire = require('./core/memoire');
 const chorus = require('./core/chorus');
 const pseudonym = require('./core/pseudonym');
 const archive = require('./core/archive');
+const pilot = require('./core/pilot');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
 
@@ -207,6 +208,9 @@ handle('session:recover', (key, next) => {
   lock();
   store.recover(dbFile(), key, next);
 });
+handle('pilot:overview', () => pilot.overview(opened()));
+handle('pilot:checklist', (missionId) => pilot.copyChecklist(opened(), missionId));
+handle('pilot:stage', (missionId, etapeId) => pilot.setStage(opened(), missionId, etapeId));
 handle('dossier:export', async (missionId) => {
   opened();
   const res = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Où écrire le dossier exporté ?' });

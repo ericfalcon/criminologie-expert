@@ -102,10 +102,12 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 ### Priorité 2 — Piloter
 
-- [ ] Tâches par dossier (personne, échéance, priorité), alertes et relances.
-- [ ] Vue de tous les dossiers par stade : réception, acceptation, instruction, analyse, rédaction, contradictoire, dépôt, archivage ; statuts personnalisables.
-- [ ] Listes de contrôle par type de mission.
-- [ ] Historique des décisions prises sur le dossier et de leurs raisons.
+- [x] Tâches par dossier (personne, échéance, priorité), alertes et relances dans le logiciel.
+- [ ] Notifications de l'ordinateur et export des échéances vers un agenda.
+- [x] Vue de tous les dossiers par étape, avec des étapes personnalisables.
+- [x] Listes de contrôle par type de mission, modifiables.
+- [ ] Listes types à faire valider par des praticiens.
+- [x] Historique des décisions prises sur le dossier et de leurs raisons.
 
 ### Priorité 3 — Tracer les échanges et la preuve
 

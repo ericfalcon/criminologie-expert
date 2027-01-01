@@ -50,6 +50,13 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - **Clôture** : points à vérifier, date de fin de conservation, réouverture avec motif. Rien n'est supprimé automatiquement.
 - **Changer d'ordinateur** : sauvegarde manuelle sur clé USB, installation, puis « Restaurer une sauvegarde » sur le premier écran.
 
+## Piloter
+
+- **Suivi** (onglet d'un dossier) : étape, tâches (personne, échéance, priorité, relance), liste de contrôle, décisions et leurs raisons.
+- **Pilotage** : les tâches en retard ou à relancer de tous les dossiers ouverts, les tâches à venir, les dossiers par étape.
+- Étapes et listes types se règlent dans « Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
+- Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
+
 ## Extraits et matrice des faits
 
 Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa page, son auteur et son statut (information tirée d'une pièce, déclaration, observation, hypothèse, analyse, conclusion). La matrice présente les faits en lignes et les sources en colonnes, sans départager les versions. Les extraits retenus sont repris dans le rapport.

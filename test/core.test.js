@@ -7,6 +7,7 @@ const os = require('os');
 const path = require('path');
 const archive = require('../src/core/archive');
 const integrity = require('../src/core/integrity');
+const pilot = require('../src/core/pilot');
 const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
@@ -549,6 +550,44 @@ test('export complet lisible sans le logiciel, clôture et réouverture', async 
   archive.reopen(db, m.id, 'Demande du magistrat');
   assert.strictEqual(repo.get(db, 'mission', m.id).statut, 'En cours');
   assert.ok(repo.journal(db, m.id).some((j) => j.action === 'Dossier rouvert : Demande du magistrat'));
+  db.close();
+});
+
+test('pilotage : étapes, tâches, relances, liste de contrôle et décisions', () => {
+  const file = tmp();
+  let db = store.create(file, PASSWORD);
+  const m = demo.load(db);
+  const etapes = repo.list(db, 'etape');
+  assert.strictEqual(etapes.length, 8);
+  pilot.setStage(db, m.id, etapes[3].id);
+  assert.throws(() => pilot.setStage(db, m.id, 999), /introuvable/);
+
+  const late = repo.save(db, 'tache', { mission_id: m.id, titre: 'Relire les pièces', echeance: '2026-01-01' });
+  repo.save(db, 'tache', { mission_id: m.id, titre: 'Demander le dossier médical', etat: 'En attente de réponse', relance: '2026-02-01' });
+  let view = pilot.overview(db, '2026-03-01');
+  assert.deepStrictEqual(view.tasks.map((x) => [x.retard, x.aRelancer]), [[true, false], [false, true]]);
+  assert.strictEqual(view.missions.find((x) => x.id === m.id).etape_id, etapes[3].id);
+  assert.match(repo.save(db, 'tache', { id: late.id, etat: 'Faite' }).faite_le, /^\d{4}-/);
+  assert.strictEqual(repo.save(db, 'tache', { id: late.id, etat: 'À faire' }).faite_le, null);
+  assert.ok(repo.search(db, 'dossier médical').some((x) => x.onglet === 'suivi'));
+
+  const added = pilot.copyChecklist(db, m.id);
+  assert.strictEqual(added, 7);
+  assert.strictEqual(pilot.copyChecklist(db, m.id), 0);
+  const point = repo.list(db, 'controle', m.id)[0];
+  assert.match(repo.save(db, 'controle', { id: point.id, fait: 1 }).fait_le, /^\d{4}-/);
+  assert.match(repo.save(db, 'decision', { mission_id: m.id, decision: 'Refus d’une pièce', raison: 'Origine inconnue' }).date, /^\d{4}-/);
+  const checks = archive.checks(db, m.id).map((c) => c.texte);
+  assert.ok(checks.includes('2 tâche(s) ouverte(s).') && checks.includes('6 point(s) de la liste de contrôle à faire.'));
+
+  // Une étape supprimée ne revient pas à la réouverture, et le dossier reste.
+  repo.remove(db, 'etape', etapes[3].id);
+  db.close();
+  db = store.open(file, PASSWORD);
+  assert.strictEqual(repo.list(db, 'etape').length, 7);
+  assert.strictEqual(repo.get(db, 'mission', m.id).etape_id, null);
+  archive.close(db, m.id, { conservation: '2040-01-01' });
+  assert.strictEqual(pilot.overview(db).tasks.length, 0);
   db.close();
 });
 
