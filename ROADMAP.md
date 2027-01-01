@@ -135,6 +135,7 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [x] Accueil unique (à faire, à venir, reprendre) ; liste des missions à part.
 - [x] Temps compté automatiquement pendant le travail dans un dossier.
 - [x] Éditeur de rédaction, lecteur audio et vidéo intégrés, export OpenDocument.
+- [ ] Passer le dépôt en privé, et retirer les reproductions de Criminocorpus avant toute diffusion commerciale.
 - [ ] Passer à un éditeur maintenu : TinyMCE 6 (MIT) a des failles XSS connues, corrigées seulement en 8.x (licence GPL ou commerciale). À trancher avec la licence du logiciel avant tout usage réel.
 - [ ] Vue d'ensemble à l'ouverture d'un dossier : ce qui est fait, ce qui reste, prochaine échéance.
 - [ ] Alléger les longues listes (filtres, tri).

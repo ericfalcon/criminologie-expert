@@ -488,7 +488,7 @@ let lastPage;
   await page.screenshot({ path: path.join(shots, 'lecteur.png'), fullPage: true });
 
   // Documents d'essai : le fichier rejoint la pièce qui porte sa cote.
-  const essaiCote = path.join(dossierSon, 'P4 - coupure.txt');
+  const essaiCote = path.join(dossierSon, 'P1 - coupure.txt');
   fs.writeFileSync(essaiCote, 'Coupure retranscrite pour l’essai.');
   await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, essaiCote);
   await click('Retour aux pièces');

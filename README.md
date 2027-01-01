@@ -178,6 +178,8 @@ Objectif : RGAA / WCAG 2.2 niveau AA.
 
 Le bouton d'accueil charge l'affaire des sœurs Papin (Le Mans, 1933), à partir de sources publiques ([Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/470/), [RetroNews](https://www.retronews.fr/faits-divers/echo-de-presse/2017/03/02/lexpeditif-proces-des-soeurs-papin-22)). L'analyse proposée est illustrative et doit être vérifiée. La mission, le commanditaire, l'entretien et la grille sont inventés.
 
+Les documents sont joints à leurs pièces à la création de l'exemple (sauf P1 à P3, cités par leur lien). Ce sont des reproductions de tiers, pour les essais : voir [leurs sources et conditions](src/assets/demo/documents/SOURCES.md).
+
 ## Lancer
 
 ```bash

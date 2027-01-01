@@ -4,8 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const repo = require('./repo');
 
-// Seul document joint : Gallica autorise la réutilisation non commerciale avec mention de la source.
-// Une version payante du logiciel demanderait une licence de la BnF.
+// Gallica autorise la réutilisation non commerciale avec mention de la source ; une version payante
+// du logiciel demanderait une licence de la BnF. Voir aussi assets/demo/documents/SOURCES.md.
 const PETIT_PARISIEN = path.join(__dirname, '..', 'assets', 'demo', 'le-petit-parisien-1933-09-30.pdf');
 
 // Professions et fonctions telles que les donnent les sources citées dans la démonstration.
@@ -154,7 +154,7 @@ function load(db, { documents = DOCUMENTS } = {}) {
     ]) repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, texte, auteur, statut, evenement_id: crime.id, commentaire: 'Reformulation, non citation. Voir le chapitre en ligne.', retenu: 'oui' });
 
     // Presse de 1933 : courtes citations relevées sur les coupures.
-    // Les images ne sont pas incluses : Criminocorpus réserve leur reproduction.
+    // Reproductions pour les essais (assets/demo/documents) : à retirer avant toute diffusion commerciale.
     const dossier = 'Criminocorpus, document 470 (pz-502-01)';
     const verdict = evenement('1933-09-29');
     piece('D1', 'Dossier de presse complet, 1933 (21 vues)', dossier, LOT1);
