@@ -414,7 +414,7 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   const base = { mission_id: m.id, statut: 'Déclaration d’une personne' };
   // Les extraits de la démonstration sont des reformulations : jamais présentées entre guillemets.
   const demoPage = report.printable(db, m.id, '').page;
-  assert.ok(demoPage.includes('docteur Logre') && !demoPage.includes('« La défense'));
+  assert.ok(demoPage.includes('docteur Logre') && !/« La défense demande une? /.test(demoPage));
   assert.deepStrictEqual(repo.list(db, 'piece', m.id).filter((p) => p.fichier_nom).map((p) => p.cote), ['P12'], 'seul le document de Gallica est joint');
   const liens = repo.list(db, 'piece', m.id).filter((p) => p.lien);
   assert.ok(liens.length >= 9 && liens.every((p) => p.lien.startsWith('https://')));

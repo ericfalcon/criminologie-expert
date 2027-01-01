@@ -51,7 +51,7 @@ Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dos
 
 ## Démonstration et droits
 
-La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/470/)) par références et courtes citations. Les images de Criminocorpus ne sont pas fournies : il réserve leur reproduction. Pour les lire dans le logiciel, sur chaque pièce, « Ouvrir le site source » affiche la page d'origine dans votre navigateur ; téléchargez-y votre copie, puis « Joindre un fichier ». Seules les pages 1 et 2 du *Petit Parisien* du 30 septembre 1933 sont jointes (Source gallica.bnf.fr / Bibliothèque nationale de France), pour une réutilisation non commerciale : une version payante demanderait une licence de la BnF, ou leur retrait.
+La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/470/)) ([magazines](https://criminocorpus.org/fr/bibliotheque/doc/471/), [documents divers](https://criminocorpus.org/fr/bibliotheque/doc/469/)) par références et courtes citations. Les images de Criminocorpus ne sont pas fournies : il réserve leur reproduction. Pour les lire dans le logiciel, sur chaque pièce, « Ouvrir le site source » affiche la page d'origine dans votre navigateur ; téléchargez-y votre copie, puis « Joindre un fichier ». Seules les pages 1 et 2 du *Petit Parisien* du 30 septembre 1933 sont jointes (Source gallica.bnf.fr / Bibliothèque nationale de France), pour une réutilisation non commerciale : une version payante demanderait une licence de la BnF, ou leur retrait.
 
 ## Essayer
 

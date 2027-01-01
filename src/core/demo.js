@@ -42,6 +42,9 @@ function load(db) {
         '- origine de la dispute : plomb électrique sauté ou fer à repasser en panne ;',
         '- préméditation : Le Petit Journal du 9 février demande si un marteau a été acheté pour le crime ;',
         '- nombre de couteaux : un seul selon Christine, deux selon Léa (Le Petit Journal, 9 février) ;',
+        '- visite à la mairie : en 1931 selon la presse de février, une semaine avant le crime selon Police Magazine ;',
+        '- épilepsie : « diagnostic certain » prêté au Dr Logre à l’audience, « je ne sais » dans son entretien à Police Magazine ;',
+        '- fer à repasser et plomb sauté : deux versions, ou deux moments (la veille et le soir) selon Le Crapouillot (1938) ;',
         '- qui attaque : un geste de menace de Mme Lancelin (février) ou, à l’audience, Christine elle-même.',
       ].join('\n'),
       contexte: 'Affaire réelle de 1933, utilisée comme exemple de démonstration. L’analyse est illustrative : ce document n’est pas une expertise.',
@@ -162,6 +165,9 @@ function load(db) {
     // La même peine, avec une durée d'interdiction différente : à vérifier sur les minutes.
     repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, evenement_id: verdict.id, statut: 'Information tirée d’une pièce', auteur: 'I. Garcin-Marrou (2023)', texte: 'Léa Papin est condamnée à dix ans de travaux forcés et dix ans d’interdiction de séjour.', commentaire: 'Reformulation, non citation. L’Humanité du 1er octobre et Le Journal du 30 septembre 1933 indiquent vingt ans : à vérifier sur les minutes.', retenu: 'oui' });
 
+    // Après le procès : Police Magazine, VU et le Crapouillot de 1938.
+    const crapouillot = piece('P16', 'Le Crapouillot, Dr R. Allendy, « Le crime et les perversions instinctives », mai 1938', 'Criminocorpus, document 469 (documents divers)', 'https://criminocorpus.org/fr/bibliotheque/doc/469/');
+
     // Audience et instruction : propos rapportés et reformulations, chacun avec sa source.
     const source = (cote) => repo.list(db, 'piece', m.id).find((p) => p.cote === cote).id;
     const police = piece('P14', 'Police Magazine, « Les arracheuses d’yeux », février 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
@@ -177,6 +183,11 @@ function load(db) {
       [source('P12'), 'Le Petit Parisien', 'Information tirée d’une pièce', verdict, 'Le procureur requiert la mort pour Christine et le bagne à perpétuité pour Léa.', REFORMULE],
       [source('P7'), 'Léa Papin, selon Le Petit Journal', 'Déclaration d’une personne', crime, 'Léa se plaint de la sévérité de sa patronne, qui l’aurait pincée au bras trois ans plus tôt, et dit avoir juré de se venger.', REFORMULE],
       [police.id, 'Police Magazine', 'Information tirée d’une pièce', crime, 'Un plomb sauté a plongé la maison dans l’obscurité avant le retour des victimes.', REFORMULE],
+      [source('P11'), 'Dr Logre, à Police Magazine', 'Déclaration d’une personne', verdict, 'Epilepsie ? Je ne sais.', 'À confronter au « diagnostic certain d’épilepsie » que Le Journal lui prête à l’audience.'],
+      [source('P11'), 'Dr Logre, à Police Magazine', 'Déclaration d’une personne', verdict, 'Je ne dis pas que les sœurs Papin sont irresponsables. Je dis que le rapport n’établit pas leur responsabilité.'],
+      [source('P13'), 'L. Martin-Chauffier, VU', 'Analyse', verdict, 'La défense demandait une nouvelle expertise, authentique : elle a été déboutée.'],
+      [crapouillot.id, 'Léa Papin au juge d’instruction, citée par Le Crapouillot (1938)', 'Déclaration d’une personne', crime, 'La vie chez les Lancelin était dure. On ne sortait jamais. Madame était hautaine et distante.'],
+      [crapouillot.id, 'Le Crapouillot (1938)', 'Information tirée d’une pièce', crime, 'La veille, Mme Lancelin avait retenu cinq francs sur les gages de Léa pour le fer électrique déréglé ; le lendemain, un court-circuit a fait sauter les plombs.', REFORMULE],
     ]) repo.save(db, 'extrait', { mission_id: m.id, piece_id, auteur, statut, texte, commentaire, evenement_id: event.id, page: 1, retenu: 'oui' });
 
     const personne = (nom) => noeud(nom, 'Personne');
