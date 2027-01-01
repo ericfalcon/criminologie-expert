@@ -5,6 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const repo = require('./repo');
 const report = require('./report');
+const vault = require('./vault');
 const { sha256 } = require('./integrity');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,7 +23,7 @@ function collect(db, missionId) {
   for (const name of names) {
     const cols = db.pragma(`table_info(${name})`).map((c) => c.name);
     if (!cols.includes('mission_id')) continue;
-    const kept = cols.filter((c) => c !== 'fichier').join(', ');
+    const kept = cols.filter((c) => !['fichier', 'coffre', 'coffre_cle'].includes(c)).join(', ');
     tables[name] = db.prepare(`SELECT ${kept} FROM ${name} WHERE mission_id = ?`).all(missionId);
   }
   tables.contact = db.prepare('SELECT * FROM contact WHERE id = ?').all(mission.contact_id);
@@ -93,13 +94,22 @@ async function writeExport(db, missionId, tables, work, now) {
     if (written !== sha256(data)) throw new Error(`Écriture défectueuse : ${name}. Vérifiez le support.`);
     hashes.push([written, name]);
   };
-  const read = db.prepare('SELECT fichier FROM piece WHERE id = ?');
+  const read = db.prepare('SELECT fichier, coffre, coffre_cle, taille FROM piece WHERE id = ?');
   for (const p of tables.piece) {
     if (!p.fichier_nom) continue;
     const name = `pieces/${p.id}-${safe(p.fichier_nom)}`;
-    const data = read.get(p.id).fichier;
-    if (p.empreinte && sha256(data) !== p.empreinte) warnings.push(`La pièce « ${p.titre} » ne correspond plus à l’empreinte notée à l’import.`);
-    add(name, data);
+    const row = read.get(p.id);
+    const altered = () => warnings.push(`La pièce « ${p.titre} » ne correspond plus à l’empreinte notée à l’import.`);
+    if (row.coffre) {
+      const file = path.join(work, ...name.split('/'));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const hash = vault.extract(vault.locate(db.name, row.coffre), row.coffre_cle, row.taille, file);
+      if (p.empreinte && hash !== p.empreinte) altered();
+      hashes.push([hash, name]);
+    } else {
+      if (p.empreinte && sha256(row.fichier) !== p.empreinte) altered();
+      add(name, row.fichier);
+    }
     p.fichier_exporte = name;
     const pages = tables.texte_piece.filter((t) => t.piece_id === p.id);
     if (pages.length) add(`textes/${p.id}.txt`, pages.map((t) => `--- Page ${t.page} ---\n${t.texte}`).join('\n\n'));
@@ -142,7 +152,7 @@ function checks(db, missionId, now = new Date()) {
   add(!dires, 'Aucun dire sans réponse.', `${dires} dire(s) sans réponse.`);
   const seals = count("SELECT count(*) AS n FROM scelle WHERE mission_id = ? AND coalesce(date_restitution, '') = ''");
   add(!seals, 'Aucun scellé à restituer.', `${seals} scellé(s) sans date de restitution.`);
-  const empty = count('SELECT count(*) AS n FROM piece WHERE mission_id = ? AND fichier IS NULL');
+  const empty = count('SELECT count(*) AS n FROM piece WHERE mission_id = ? AND fichier IS NULL AND coffre IS NULL');
   add(!empty, 'Toutes les pièces ont un fichier.', `${empty} pièce(s) sans fichier.`);
   const due = [m.echeance, m.date_audience].filter((d) => d && d >= today).length
     + count('SELECT count(*) AS n FROM evaluation WHERE mission_id = ? AND prochaine >= ?', today);

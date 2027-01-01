@@ -282,6 +282,29 @@ let lastPage;
   await audit('analyse');
   await page.screenshot({ path: path.join(shots, 'analyse.png'), fullPage: true });
 
+  const vaultModule = path.resolve(__dirname, '../src/core/vault.js');
+  // Grand fichier (seuil abaissé) : chiffré hors de la base, lu par le processus séparé, exporté.
+  await app.evaluate((_, module) => { process.mainModule.require(module).LIMITS.inline = 1000; }, vaultModule);
+  const dossierGrand = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-grand-'));
+  const grand = path.join(dossierGrand, 'grand-releve.txt');
+  fs.writeFileSync(grand, 'Relevé volumineux fictif. '.repeat(500));
+  const copieGrand = path.join(dossierGrand, 'copie.txt');
+  await app.evaluate(({ dialog }, [source, cible]) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: cible });
+  }, [grand, copieGrand]);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Pièces');
+  await click('Importer des fichiers');
+  await toast('1 fichier(s) importé(s).');
+  const fiche = page.locator('.card.row', { hasText: 'grand-releve' }).first();
+  await fiche.getByText('Texte lu : 1 page(s)').waitFor();
+  await fiche.getByRole('button', { name: 'Exporter', exact: true }).click();
+  for (let i = 0; i < 50 && !fs.existsSync(copieGrand); i++) await page.waitForTimeout(100);
+  assert.strictEqual(fs.readFileSync(copieGrand, 'utf8'), fs.readFileSync(grand, 'utf8'));
+  await app.evaluate((_, module) => { process.mainModule.require(module).LIMITS.inline = 200 * 1024 * 1024; }, vaultModule);
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

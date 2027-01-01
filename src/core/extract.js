@@ -4,7 +4,8 @@
 // Rien n'est écrit sur le disque et rien n'est téléchargé : la langue française est livrée avec le logiciel.
 const path = require('path');
 
-const MAX_PAGES = 3000;
+// Aucune limite de pages ; les essais peuvent en fixer une.
+const MAX_PAGES = Infinity;
 const MAX_PIXELS = 4000;
 // Taille maximale du texte d'un document Word une fois décompressé.
 const MAX_XML = 50 * 1024 * 1024;

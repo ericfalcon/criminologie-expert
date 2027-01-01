@@ -57,6 +57,15 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - Étapes et listes types se règlent dans « Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 
+## Grands fichiers
+
+- Un fichier joint va jusqu'à **10 Go**. Les PDF sont lus en entier, sans découpage ; le texte s'affiche par tranches de 2 000 pages.
+- Jusqu'à 200 Mo, le fichier est dans la base. Au-delà, il est chiffré (AES-256-GCM, une clé par fichier, gardée dans la base) dans `dossiers.db.fichiers`, à côté d'elle.
+- **Copier la base seule ne suffit plus** : utilisez les sauvegardes du logiciel, qui emportent ces fichiers (`fichiers/` pour l'automatique, copié une fois ; `<sauvegarde>.db.fichiers/` pour la manuelle). Déplacez toujours ces dossiers avec la sauvegarde.
+- Le texte n'est pas lu au-delà de 1 Go par fichier (il faudrait le charger en mémoire) : la pièce est conservée et vérifiable, mais non cherchable.
+- Les imports de courriels restent limités à 200 Mo, comme les pièces jointes à un brouillon.
+- Prévoyez la place sur le disque et sur le support de sauvegarde.
+
 ## Analyse
 
 Onglet « Analyse » des dossiers à pièces :

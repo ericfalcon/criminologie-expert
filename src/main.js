@@ -19,6 +19,7 @@ const mail = require('./core/mail');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
+const vault = require('./core/vault');
 
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
@@ -167,7 +168,7 @@ handle('session:backup', async () => {
   opened();
   const target = await chooseSave(`sauvegarde-${new Date().toISOString().slice(0, 10)}.db`, 'db', 'Sauvegarde');
   if (!target) return null;
-  store.backup(dbFile(), target);
+  store.backup(dbFile(), target, opened());
   return target;
 });
 function backupState() {
@@ -291,7 +292,11 @@ handle('session:restore', async (password) => {
 handle('data:list', (table, parentId) => repo.list(opened(), table, parentId));
 handle('data:get', (table, id) => repo.get(opened(), table, id));
 handle('data:save', (table, data) => repo.save(opened(), table, data));
-handle('data:remove', (table, id) => repo.remove(opened(), table, id));
+handle('data:remove', (table, id) => {
+  const result = repo.remove(opened(), table, id);
+  if (table === 'piece' || table === 'mission') vault.sweep(opened());
+  return result;
+});
 handle('data:evaluate', (missionId, grilleId, date) => repo.createEvaluation(opened(), missionId, grilleId, date));
 handle('plan:get', (type) => repo.getPlan(opened(), type));
 handle('plan:save', (type, sections, methodologie) => repo.savePlan(opened(), type, sections, methodologie));
@@ -301,18 +306,29 @@ handle('data:reviews', () => repo.dueReviews(opened()));
 handle('data:compare', (a, b) => repo.compareEvaluations(opened(), a, b));
 handle('data:demo', () => demo.load(opened()));
 
-handle('piece:import', (missionId, paths) => {
-  const result = repo.importFiles(opened(), missionId, paths);
+// Les grands fichiers sont chiffrés avant d'être inscrits ; la base peut être verrouillée entre-temps.
+async function prepareFiles(paths) {
+  const base = opened();
+  const prepared = await repo.prepare(base, paths, (name, percent) => {
+    if (win && !win.isDestroyed()) win.webContents.send('import:progress', { name, percent });
+  });
+  if (db !== base) {
+    for (const s of prepared.stored.values()) vault.pending.delete(s.id);
+    throw new Error('Import interrompu par le verrouillage : recommencez.');
+  }
+  return prepared;
+}
+async function importPaths(missionId, paths) {
+  const prepared = await prepareFiles(paths);
+  const result = repo.importFiles(opened(), missionId, paths, prepared);
   readNext();
   return result;
-});
+}
+handle('piece:import', importPaths);
 handle('piece:choose', async (missionId) => {
   opened();
   const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
-  if (res.canceled) return null;
-  const result = repo.importFiles(opened(), missionId, res.filePaths);
-  readNext();
-  return result;
+  return res.canceled ? null : importPaths(missionId, res.filePaths);
 });
 handle('reponse:generate', (missionId) => repo.questionsFromMission(opened(), missionId));
 handle('signature:choose', async () => {
@@ -398,16 +414,20 @@ handle('piece:attach', async (id) => {
   opened();
   const source = await chooseOpen([]);
   if (!source) return null;
+  const prepared = await prepareFiles([source]);
+  if (prepared.errors.length) throw new Error(prepared.errors[0].message);
   if (reading === id) stopReading();
-  const piece = repo.attachFile(opened(), id, source);
+  const piece = repo.attachFile(opened(), id, source, prepared.stored.get(source));
+  vault.sweep(opened());
   readNext();
   return piece;
 });
 handle('piece:export', async (id) => {
-  const file = repo.readFile(opened(), id);
-  const target = await chooseSave(file.nom);
+  const name = repo.get(opened(), 'piece', id)?.fichier_nom;
+  if (!name) throw new Error('Aucun fichier joint.');
+  const target = await chooseSave(name);
   if (target) {
-    fs.writeFileSync(target, file.contenu);
+    if (!repo.extractLarge(opened(), id, target)) fs.writeFileSync(target, repo.readFile(opened(), id).contenu);
     const piece = repo.get(opened(), 'piece', id);
     repo.log(opened(), piece.mission_id, `Pièce « ${piece.titre} » exportée`);
   }

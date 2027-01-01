@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { SECTIONS, typeDe } = require('./types');
 const { sha256 } = require('./integrity');
+const vault = require('./vault');
 
 const MAX_FILE = 200 * 1024 * 1024;
 
@@ -42,7 +43,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -149,9 +150,11 @@ function createEvaluation(db, missionId, grilleId, date) {
   })();
 }
 
-// Le fichier est stocké dans la base, donc chiffré avec elle.
-function attachFile(db, pieceId, filePath) {
-  if (fs.statSync(filePath).size > MAX_FILE) throw new Error('Fichier trop volumineux (200 Mo au maximum).');
+// Le fichier est stocké dans la base ; au-delà de 200 Mo, dans le dossier chiffré à côté d'elle
+// (`stored`, préparé par `prepare`).
+function attachFile(db, pieceId, filePath, stored) {
+  if (stored) return attachStored(db, pieceId, path.basename(filePath), stored);
+  if (fs.statSync(filePath).size > vault.LIMITS.inline) throw new Error('Ce grand fichier doit d’abord être chiffré.');
   return attachContent(db, pieceId, path.basename(filePath), fs.readFileSync(filePath));
 }
 
@@ -159,12 +162,48 @@ function attachContent(db, pieceId, fileName, content) {
   const hash = sha256(content);
   db.transaction(() => {
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
-    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(fileName, content, hash, new Date().toISOString(), pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, coffre = NULL, coffre_cle = NULL, taille = NULL, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(fileName, content, hash, new Date().toISOString(), pieceId);
     const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
     // L'ancienne empreinte reste au journal quand un fichier est remplacé.
     log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${hash}`);
   })();
   return get(db, 'piece', pieceId);
+}
+
+function attachStored(db, pieceId, fileName, stored) {
+  db.transaction(() => {
+    db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = NULL, coffre = ?, coffre_cle = ?, taille = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?')
+      .run(fileName, stored.id, stored.key, stored.size, stored.hash, new Date().toISOString(), pieceId);
+    const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
+    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${stored.hash}`);
+  })();
+  vault.pending.delete(stored.id);
+  return get(db, 'piece', pieceId);
+}
+
+// Chiffre à l'avance les grands fichiers d'un import, sans bloquer l'interface.
+async function prepare(db, paths, progress = () => {}) {
+  const stored = new Map();
+  const errors = [];
+  const dbPath = db.name;
+  for (const file of paths) {
+    try {
+      const info = fs.statSync(file);
+      if (info.isFile() && info.size > vault.LIMITS.inline) stored.set(file, await vault.put(dbPath, file, (percent) => progress(path.basename(file), percent)));
+    } catch (err) {
+      errors.push({ file, message: err.message });
+    }
+  }
+  return { stored, errors };
+}
+
+// Écrit en clair un grand fichier à l'emplacement choisi ; renvoie faux si la pièce est dans la base.
+function extractLarge(db, pieceId, destination) {
+  const row = db.prepare('SELECT coffre, coffre_cle, taille FROM piece WHERE id = ? AND coffre IS NOT NULL').get(pieceId);
+  if (!row) return false;
+  vault.extract(vault.locate(db.name, row.coffre), row.coffre_cle, row.taille, destination);
+  return true;
 }
 
 function readFile(db, pieceId) {
@@ -276,9 +315,23 @@ function searchPieces(db, words) {
 
 // Prochaine pièce à lire, et la page où reprendre.
 function nextToRead(db) {
-  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data, texte_force AS force FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
-  if (!row) return null;
-  return { ...row, from: db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n };
+  for (;;) {
+    const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data, coffre, coffre_cle, taille, texte_force AS force FROM piece WHERE (fichier IS NOT NULL OR coffre IS NOT NULL) AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
+    if (!row) return null;
+    const { coffre, coffre_cle: key, taille: size, ...job } = row;
+    const from = db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n;
+    if (!coffre) return { ...job, from };
+    // La lecture du texte charge le fichier en mémoire : elle a sa propre limite.
+    let reason = size > vault.LIMITS.read && 'non lu : fichier de plus de 1 Go, conservé et vérifiable mais non cherchable';
+    let file;
+    try {
+      file = reason ? null : vault.locate(db.name, coffre);
+    } catch (err) {
+      reason = `échec : ${err.message}`;
+    }
+    if (!reason) return { ...job, data: null, coffre: { file, key, size }, from };
+    setTextState(db, row.id, reason);
+  }
 }
 
 function savePage(db, pieceId, { page, total, texte, ocr }) {
@@ -288,7 +341,7 @@ function savePage(db, pieceId, { page, total, texte, ocr }) {
   })();
 }
 
-const unread = (db) => db.prepare('SELECT count(*) AS n FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL').get().n;
+const unread = (db) => db.prepare('SELECT count(*) AS n FROM piece WHERE (fichier IS NOT NULL OR coffre IS NOT NULL) AND texte_etat IS NULL').get().n;
 
 const setTextState = (db, pieceId, state) => db.prepare('UPDATE piece SET texte_etat = ? WHERE id = ?').run(state, pieceId);
 
@@ -343,14 +396,15 @@ function compareEvaluations(db, firstId, secondId) {
 }
 
 // ── Importation de fichiers : une pièce par fichier ──
-function importFiles(db, missionId, paths) {
-  const errors = [];
+function importFiles(db, missionId, paths, prepared = { stored: new Map(), errors: [] }) {
+  const errors = prepared.errors.map((e) => `${path.basename(e.file)} : ${e.message}`);
   let added = 0;
   for (const file of paths) {
+    if (prepared.errors.some((e) => e.file === file)) continue;
     try {
       db.transaction(() => {
         const piece = save(db, 'piece', { mission_id: missionId, titre: path.basename(file, path.extname(file)) });
-        attachFile(db, piece.id, file);
+        attachFile(db, piece.id, file, prepared.stored.get(file));
       })();
       added++;
     } catch (err) {
@@ -424,4 +478,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

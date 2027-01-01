@@ -10,6 +10,8 @@ const integrity = require('../src/core/integrity');
 const pilot = require('../src/core/pilot');
 const mail = require('../src/core/mail');
 const analyse = require('../src/core/analyse');
+const vault = require('../src/core/vault');
+const crypto = require('crypto');
 const { burn } = require('@kenjiuno/msgreader/lib/Burner');
 const store = require('../src/core/db');
 const repo = require('../src/core/repo');
@@ -794,6 +796,82 @@ test('audit : coupure pendant le changement de mot de passe', () => {
     store.recover(file, key, 'troisième mot de passe');
     assert.ok(!fs.existsSync(`${file}.secours.nouveau`), moment);
     store.open(file, 'troisième mot de passe').close();
+  }
+});
+
+test('grands fichiers : chiffrés hors de la base, sauvegardés, restaurés, vérifiés et exportés', async () => {
+  const limits = { ...vault.LIMITS };
+  try {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-grand-'));
+    const file = path.join(dir, 'dossiers.db');
+    let db = store.create(file, PASSWORD);
+    const m = demo.load(db);
+    // La démonstration est chargée avant d'abaisser les seuils : sa pièce reste dans la base.
+    Object.assign(vault.LIMITS, { inline: 1024, max: 20 * 1024 * 1024, read: 6 * 1024 * 1024 });
+    // Trois blocs, dont un incomplet.
+    const content = crypto.randomBytes(9 * 1024 * 1024 + 5);
+    const source = path.join(dir, 'video.bin');
+    fs.writeFileSync(source, content);
+    const note = path.join(dir, 'note.txt');
+    fs.writeFileSync(note, 'Mot rare : anticonstitutionnel. '.repeat(100));
+    const prepared = await repo.prepare(db, [source, note]);
+    assert.deepStrictEqual(repo.importFiles(db, m.id, [source, note], prepared), { added: 2, errors: [] });
+    const piece = repo.list(db, 'piece', m.id).find((p) => p.titre === 'video');
+    assert.deepStrictEqual([piece.taille, piece.empreinte], [content.length, integrity.sha256(content)]);
+    const [stored] = vault.referenced(db).filter((id) => fs.statSync(vault.locate(file, id)).size > 1e6);
+    assert.ok(!fs.readFileSync(vault.locate(file, stored)).includes(content.subarray(0, 64)));
+
+    // Lecture du texte : le petit est lu depuis le dossier chiffré, le trop gros est signalé.
+    for (let job = repo.nextToRead(db); job; job = repo.nextToRead(db)) {
+      if (job.coffre) assert.ok(vault.read(job.coffre.file, job.coffre.key, job.coffre.size).includes('anticonstitutionnel'));
+      repo.setTextState(db, job.id, 'lu');
+    }
+    assert.match(repo.get(db, 'piece', piece.id).texte_etat, /plus de 1 Go/);
+
+    const out = path.join(dir, 'sorti.bin');
+    assert.ok(repo.extractLarge(db, piece.id, out));
+    assert.ok(fs.readFileSync(out).equals(content));
+    assert.deepStrictEqual(integrity.check(db).problems, []);
+
+    const saves = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-grand-sauv-'));
+    store.setAutoFolder(db, saves);
+    const auto = store.autoBackup(db, file);
+    assert.strictEqual(fs.readdirSync(path.join(saves, 'fichiers')).length, 2);
+    assert.deepStrictEqual(store.testBackup(auto, PASSWORD).problems, []);
+    const manual = path.join(saves, 'manuelle.db');
+    store.backup(file, manual, db);
+    assert.strictEqual(fs.readdirSync(`${manual}.fichiers`).length, 2);
+
+    const result = await archive.exportMission(db, m.id, saves);
+    const data = fs.readFileSync(path.join(result.folder, 'donnees.json'), 'utf8');
+    assert.ok(!data.includes('coffre'));
+    assert.ok(fs.readFileSync(path.join(result.folder, 'pieces', `${piece.id}-video.bin`)).equals(content));
+
+    assert.throws(() => mail.draft(db, m.id, { destinataires: 'a@exemple.fr', objet: 'x', pieces: [piece.id] }), /200 Mo/);
+
+    // Supprimer la pièce efface son fichier ; la sauvegarde le rend.
+    repo.remove(db, 'piece', piece.id);
+    vault.sweep(db);
+    assert.strictEqual(fs.readdirSync(vault.dirOf(file)).length, 1);
+    db.close();
+    store.restore(file, manual, PASSWORD);
+    db = store.open(file, PASSWORD);
+    assert.deepStrictEqual(integrity.check(db).problems, []);
+    // Un octet modifié est détecté.
+    const altered = vault.locate(file, stored);
+    const bytes = fs.readFileSync(altered);
+    bytes[5_000_000] ^= 1;
+    fs.writeFileSync(altered, bytes);
+    assert.match(integrity.check(db).problems.join(), /absent ou altéré/);
+    assert.throws(() => repo.extractLarge(db, piece.id, path.join(dir, 'x.bin')));
+    assert.ok(!fs.existsSync(path.join(dir, 'x.bin.partiel')));
+
+    const big = path.join(dir, 'trop.bin');
+    fs.writeFileSync(big, Buffer.alloc(21 * 1024 * 1024));
+    assert.match((await repo.prepare(db, [big])).errors[0].message, /10 Go/);
+    db.close();
+  } finally {
+    Object.assign(vault.LIMITS, limits);
   }
 });
 

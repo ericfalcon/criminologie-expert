@@ -109,7 +109,7 @@ function content(db, missionId) {
         continue;
       }
       const data = fileData.get(piece.id)?.fichier;
-      const info = photo(data);
+      const info = data && photo(data);
       if (info) found.push({ piece, data, info, vacations: [v] });
     }
     return found;

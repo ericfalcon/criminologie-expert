@@ -23,6 +23,10 @@ contextBridge.exposeInMainWorld('api', {
   onText(listener) {
     ipcRenderer.on('text:changed', (event, piece) => listener(piece));
   },
+  // Avancement du chiffrement d'un grand fichier.
+  onImport(listener) {
+    ipcRenderer.on('import:progress', (event, state) => listener(state));
+  },
   // Fichiers glissés-déposés : les chemins sont tirés ici des fichiers réels, l'interface n'en fournit aucun.
   importDropped(missionId, files) {
     const paths = Array.from(files, (file) => webUtils.getPathForFile(file)).filter(Boolean);

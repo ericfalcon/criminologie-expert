@@ -176,6 +176,13 @@ Reste à faire :
 - [ ] Analyse des dépendances et parcours complet dans la compilation automatique.
 - [ ] Validations : TVA et barèmes, référentiel Chorus Pro, modèles, RGPD dont article 10, conservation.
 
+## Grands fichiers
+
+- [x] PDF lus en entier, sans découpage, texte affiché par tranches de 2 000 pages.
+- [x] Fichiers jusqu'à 10 Go, chiffrés à côté de la base, inclus dans les sauvegardes, la vérification et l'export.
+- [ ] Essai sous Windows avec de vrais fichiers de plusieurs gigaoctets et une clé USB (format exFAT ou NTFS : FAT32 s'arrête à 4 Go).
+- [ ] Vérification, sauvegarde et export en arrière-plan, avec avancement (l'écran peut se figer sur de très gros fichiers).
+
 ## Compléments des analyses précédentes
 
 Relevés en relisant toutes les analyses reçues, et absents jusqu'ici de cette feuille de route.

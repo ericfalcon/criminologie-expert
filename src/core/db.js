@@ -5,6 +5,7 @@ const path = require('path');
 const Database = require('better-sqlite3-multiple-ciphers');
 const integrity = require('./integrity');
 const recovery = require('./recovery');
+const vault = require('./vault');
 
 const SCHEMA = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
 const MIN_PASSWORD = 10;
@@ -50,7 +51,7 @@ function init(db) {
     extrait: [['verification', 'TEXT']],
     rapprochement: [['retenu', 'TEXT']],
     hypothese: [['retenu', 'TEXT']],
-    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT']],
+    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER']],
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],
@@ -148,15 +149,21 @@ function copyWithKey(source, destination) {
 }
 
 // Copie chiffrée avec le même mot de passe (aucune écriture en cours : tout est synchrone).
-function backup(file, destination) {
+function backup(file, destination, db) {
   if (path.resolve(destination) === path.resolve(file)) throw new Error('Choisissez un autre emplacement.');
+  if (db) vault.copy(file, vault.referenced(db), vault.dirOf(destination));
   copyWithKey(file, destination);
 }
 
 // Remplace la base par une sauvegarde, après avoir vérifié son mot de passe.
 // L'ancienne base est conservée à côté.
 function restore(file, source, password) {
-  unlock(source, password, { readonly: true }).close();
+  const copy = unlock(source, password, { readonly: true });
+  const large = vault.referenced(copy);
+  copy.close();
+  // Rien n'est remplacé si un grand fichier de la sauvegarde manque.
+  for (const id of large) vault.locate(source, id);
+  vault.copy(source, large, vault.dirOf(file));
   let previous = null;
   if (fs.existsSync(file)) {
     previous = `${file}.avant-restauration-${Date.now()}`;
@@ -198,6 +205,8 @@ function autoBackup(db, file, now = new Date()) {
   const stamp = now.toISOString().replace('T', '_').replace(/:/g, '').replace('.', '-').replace('Z', '');
   const target = path.join(folder, `criminologie-auto-${stamp}.db`);
   // Écriture puis renommage : une copie interrompue n'est pas prise pour une sauvegarde.
+  // Les grands fichiers ne changent jamais : chacun n'est copié qu'une fois, pour toutes les copies.
+  vault.copy(file, vault.referenced(db), path.join(folder, 'fichiers'));
   fs.copyFileSync(file, `${target}.partiel`);
   // Relue sur le support et comparée à l'original : une copie abîmée n'est pas gardée.
   if (integrity.sha256(fs.readFileSync(`${target}.partiel`)) !== integrity.sha256(fs.readFileSync(file))) {

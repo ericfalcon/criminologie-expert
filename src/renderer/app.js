@@ -271,6 +271,8 @@ async function lockNow() {
 }
 
 // ── Texte des pièces ───────────────────────────────────
+window.api.onImport(({ name, percent }) => toast(`Chiffrement de « ${name} » : ${percent} %`));
+
 function textState(p) {
   if (p.texte_etat === 'lu') return `Texte lu : ${p.texte_pages || 1} page(s)`;
   if (p.texte_etat) return `Texte : ${p.texte_etat}`;

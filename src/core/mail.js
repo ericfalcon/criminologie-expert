@@ -141,7 +141,8 @@ function draft(db, missionId, { destinataires, copie, objet, texte, pieces = [],
   if (!subject) throw new Error('Indiquez l’objet du message.');
   if (relance && !DATE.test(relance)) throw new Error('Date de relance non valide.');
   const files = pieces.map((id) => {
-    const p = db.prepare('SELECT cote, titre, fichier_nom, fichier FROM piece WHERE id = ? AND mission_id = ?').get(id, missionId);
+    const p = db.prepare('SELECT cote, titre, fichier_nom, fichier, coffre FROM piece WHERE id = ? AND mission_id = ?').get(id, missionId);
+    if (p?.coffre) throw new Error('Une pièce de plus de 200 Mo ne peut pas partir par courriel : utilisez un transfert chiffré.');
     if (!p?.fichier) throw new Error('Une pièce choisie n’a pas de fichier dans ce dossier.');
     return { ...p, empreinte: sha256(p.fichier) };
   });

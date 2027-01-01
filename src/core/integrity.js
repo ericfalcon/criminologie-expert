@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const vault = require('./vault');
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
 
@@ -10,6 +11,18 @@ function check(db) {
     .map((m) => `Base de données : ${m}`);
   const stored = db.pragma('table_info(piece)').some((c) => c.name === 'empreinte');
   let pieces = 0;
+  const large = db.pragma('table_info(piece)').some((c) => c.name === 'coffre')
+    ? db.prepare('SELECT p.cote, p.titre, p.coffre, p.coffre_cle, p.taille, p.empreinte, m.reference FROM piece p JOIN mission m ON m.id = p.mission_id WHERE p.coffre IS NOT NULL').all()
+    : [];
+  for (const p of large) {
+    pieces++;
+    const name = [p.cote, p.titre].filter(Boolean).join(' – ');
+    try {
+      if (vault.hashOf(vault.locate(db.name, p.coffre), p.coffre_cle, p.taille) !== p.empreinte) throw new Error();
+    } catch {
+      problems.push(`${p.reference} : le grand fichier de la pièce « ${name} » est absent ou altéré.`);
+    }
+  }
   // Une pièce à la fois : les fichiers peuvent être volumineux.
   const read = db.prepare(`SELECT p.cote, p.titre, p.fichier, ${stored ? 'p.empreinte' : 'NULL AS empreinte'}, m.reference FROM piece p JOIN mission m ON m.id = p.mission_id WHERE p.id = ?`);
   for (const { id } of db.prepare('SELECT id FROM piece WHERE fichier IS NOT NULL').all()) {
