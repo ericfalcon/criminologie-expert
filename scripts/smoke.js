@@ -459,6 +459,8 @@ let lastPage;
   await page.mouse.move(vue.x + 260, vue.y + 160, { steps: 6 });
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('.outils textarea').value.length > 0, null, { timeout: 120000 });
+  await click('Relever un extrait');
+  await page.waitForFunction(() => document.querySelector('.outils [name=texte]')?.value.length > 0, null, { timeout: 120000 });
   await click('Surligner');
   await page.locator('.feuille .marque.vert').waitFor();
   await audit('lecture et annotation');
@@ -474,6 +476,28 @@ let lastPage;
 
   // Correction d'une page de texte lu.
   await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Voir le texte' }).click();
+  // Annuler referme l'extrait et la correction ; un passage sélectionné se surligne.
+  await click('Relever un extrait, page 1');
+  await page.locator('#page-1 form [name=texte]').waitFor();
+  await page.locator('#page-1 .barre-page').getByRole('button', { name: 'Annuler' }).click();
+  assert.strictEqual(await page.locator('#page-1 form').count(), 0);
+  await page.locator('#page-1 .texte').evaluate((el) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild, 0);
+    range.setEnd(el.firstChild, 12);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await click('Surligner la sélection');
+  await page.locator('#page-1 .texte mark').waitFor();
+  await page.getByText(/^Passages surlignés de la page \(\d+\)/).click();
+  await audit('texte surligné');
+  await page.screenshot({ path: path.join(shots, 'texte.png') });
+  // Les surlignages faits sur l'image de la page figurent aussi dans la liste.
+  const retirer = page.locator('#page-1').getByRole('button', { name: 'Retirer le surlignage' });
+  const avant = await retirer.count();
+  await retirer.last().click();
+  await page.waitForFunction((n) => document.querySelectorAll('#page-1 details .row').length === n - 1, avant);
   await click('Corriger le texte, page 1');
   await page.getByLabel('Texte de la page 1').fill('Coupure corrigée à la main.');
   await click('Enregistrer la correction');
@@ -491,7 +515,7 @@ let lastPage;
   await page.mouse.down();
   await page.mouse.move(reconnu.x + reconnu.width - 40, reconnu.y + 260, { steps: 6 });
   await page.mouse.up();
-  await page.getByText(/Texte de la zone relevé|Aucun texte reconnu/).waitFor({ timeout: 120000 });
+  await page.getByText(/Texte relevé sur l’image|Aucun texte reconnu/).waitFor({ timeout: 120000 });
   await click('Retour aux pièces');
 
   // Classement proposé puis validé.

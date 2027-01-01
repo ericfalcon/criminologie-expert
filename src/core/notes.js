@@ -36,17 +36,19 @@ function list(db, pieceId) {
     .map((n) => ({ ...n, zones: JSON.parse(n.zones || '[]'), ancienne: n.empreinte !== empreinte }));
 }
 
-function add(db, pieceId, { page, genre, zones = [], texte, commentaire, couleur }) {
+// `position` : début d'un surlignage fait dans le texte lu, en nombre de caractères dans la page.
+function add(db, pieceId, { page, genre, zones = [], texte, commentaire, couleur, position }) {
   const p = piece(db, pieceId);
   if (!KINDS.includes(genre)) throw new Error('Annotation inconnue.');
   if (!Number.isInteger(page) || page < (genre === 'Repère' ? 0 : 1)) throw new Error('Page incorrecte.');
   if (!Array.isArray(zones) || zones.length > 500 || !zones.every((z) => Array.isArray(z) && z.length === 4 && z.every(inside))) throw new Error('Zone incorrecte.');
   const quoted = String(texte || '').trim().slice(0, 5000);
   const comment = String(commentaire || '').trim().slice(0, 5000);
-  if (genre === 'Surlignage' && !zones.length) throw new Error('Choisissez au moins une ligne ou tracez une zone.');
+  const inText = Number.isInteger(position) && position >= 0 && !!quoted;
+  if (genre === 'Surlignage' && !zones.length && !inText) throw new Error('Choisissez au moins une ligne ou tracez une zone.');
   if (genre === 'Commentaire' && !comment) throw new Error('Écrivez le commentaire.');
-  return Number(db.prepare('INSERT INTO piece_note (mission_id, piece_id, page, genre, zones, texte, commentaire, empreinte, date, couleur) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .run(p.mission_id, p.id, page, genre, JSON.stringify(zones), quoted, comment, p.empreinte, new Date().toISOString(), genre === 'Surlignage' ? (Object.hasOwn(COLORS, couleur) ? couleur : 'jaune') : null).lastInsertRowid);
+  return Number(db.prepare('INSERT INTO piece_note (mission_id, piece_id, page, genre, zones, texte, commentaire, empreinte, date, couleur, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(p.mission_id, p.id, page, genre, JSON.stringify(zones), quoted, comment, p.empreinte, new Date().toISOString(), genre === 'Surlignage' ? (Object.hasOwn(COLORS, couleur) ? couleur : 'jaune') : null, inText ? position : null).lastInsertRowid);
 }
 
 const remove = (db, id) => { db.prepare('DELETE FROM piece_note WHERE id = ?').run(id); };

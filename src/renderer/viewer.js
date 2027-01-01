@@ -31,30 +31,61 @@ async function showViewer(missionId, piece, number = 1) {
   const picked = (only) => [...chosen.keys()].filter((i) => !only || chosen.get(i) === only).sort((a, b) => a - b);
   const passage = (only) => picked(only).map((i) => page.lignes[i].texte).join(' ');
   const zones = (only) => (area ? [area] : picked(only).map((i) => page.lignes[i].zone));
+  // Les lignes voisines d'une même colonne sont relues d'un seul tenant.
+  const blocks = (indices) => indices.map((i) => page.lignes[i].zone).sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    .reduce((found, [x, y, w, hh]) => {
+      const block = found.find((k) => Math.min(x + w, k[2]) - Math.max(x, k[0]) > Math.min(w, k[2] - k[0]) / 2 && y - k[3] < hh && k[1] - (y + hh) < hh);
+      if (block) block.splice(0, 4, Math.min(block[0], x), Math.min(block[1], y), Math.max(block[2], x + w), Math.max(block[3], y + hh));
+      else found.push([x, y, x + w, y + hh]);
+      return found;
+    }, [])
+    .map(([x, y, r, b]) => [Math.max(0, x - 0.004), Math.max(0, y - 0.002), Math.min(1, r + 0.004) - Math.max(0, x - 0.004), Math.min(1, b + 0.002) - Math.max(0, y - 0.002)]);
+  const recognize = async (list) => {
+    const texts = [];
+    for (const zone of list) texts.push(await call('note:zone-text', piece.id, page.number, zone));
+    // Les mots coupés en fin de ligne sont recollés.
+    return texts.join('\n').replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2').replace(/\s*\n\s*/g, ' ').trim();
+  };
+  // Sur un document numérisé, la couche texte du fichier vient d'une reconnaissance faite ailleurs :
+  // le passage choisi est relu sur l'image. Un PDF d'origine numérique garde son texte, exact.
   let reading = 0;
-  const collect = async () => {
+  let pending = Promise.resolve();
+  let timer = null;
+  const collect = () => {
     const turn = ++reading;
-    if (!area) {
-      quote.value = passage();
+    clearTimeout(timer);
+    // Les lignes du fichier dont le milieu est dans la zone tracée.
+    let within = [];
+    if (area) {
+      const [x, y, w, hh] = area;
+      within = page.lignes.filter(({ zone: [a, b, c, d] }) => a + c / 2 >= x && a + c / 2 <= x + w && b + d / 2 >= y && b + d / 2 <= y + hh);
+    }
+    const layer = area ? within.map((l) => l.texte).join(' ') : passage();
+    const list = area ? [area] : blocks(picked());
+    quote.value = page.scan || !layer ? '' : layer;
+    if (!list.length || (!page.scan && layer)) {
+      pending = Promise.resolve();
       return;
     }
-    // Les lignes du fichier dont le milieu est dans la zone ; à défaut, reconnaissance de la zone.
-    const [x, y, w, hh] = area;
-    const within = page.lignes.filter(({ zone: [a, b, c, d] }) => a + c / 2 >= x && a + c / 2 <= x + w && b + d / 2 >= y && b + d / 2 <= y + hh);
-    if (within.length) {
-      quote.value = within.map((l) => l.texte).join(' ');
-      return;
-    }
-    quote.value = '';
-    status.textContent = 'Lecture de la zone…';
-    try {
-      const found = await call('note:zone-text', piece.id, page.number, area);
-      if (turn !== reading) return;
-      quote.value = found;
-      status.textContent = found ? 'Texte de la zone relevé : relisez-le sur l’image.' : 'Aucun texte reconnu dans la zone.';
-    } catch (err) {
-      if (turn === reading) status.textContent = err.message;
-    }
+    status.textContent = 'Lecture du passage…';
+    // Un court délai : plusieurs lignes cliquées à la suite ne font qu'une lecture.
+    pending = new Promise((done) => {
+      timer = setTimeout(async () => {
+        try {
+          const found = await recognize(list);
+          if (turn === reading) {
+            if (!quote.value) quote.value = found || layer;
+            status.textContent = found ? 'Texte relevé sur l’image : relisez-le avant de vous en servir.' : 'Aucun texte reconnu.';
+          }
+        } catch (err) {
+          if (turn === reading) {
+            quote.value ||= layer;
+            status.textContent = err.message;
+          }
+        }
+        done();
+      }, area ? 0 : 900);
+    });
   };
 
   // Un seul arrêt de tabulation pour la page : les flèches passent d'une ligne à l'autre.
@@ -173,10 +204,11 @@ async function showViewer(missionId, piece, number = 1) {
   
   const save = (genre) => async () => {
     // Des lignes de couleurs différentes font une annotation par couleur.
+    await pending;
     const colours = genre === 'Surlignage' && !area ? [...new Set(chosen.values())] : [];
     if (colours.length > 1) {
       for (const [n, own] of colours.entries()) {
-        await call('note:add', piece.id, { page: page.number, genre, zones: zones(own), texte: passage(own), commentaire: n ? '' : comment.value, couleur: own });
+        await call('note:add', piece.id, { page: page.number, genre, zones: zones(own), texte: page.scan ? await recognize(blocks(picked(own))) : passage(own), commentaire: n ? '' : comment.value, couleur: own });
       }
     } else await call('note:add', piece.id, { page: page.number, genre, zones: zones(), texte: quote.value, commentaire: comment.value, couleur: colours[0] || color });
     await showViewer(missionId, piece, page.number);
@@ -194,15 +226,13 @@ async function showViewer(missionId, piece, number = 1) {
 
   const exporter = (text, format) => button(text, async () => { if (await call('note:export', piece.id, format)) toast('Relevé exporté. Il n’est pas chiffré.'); });
 
-  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, name),
-    h('p', {}, button('Retour aux pièces', back)),
-    pager,
+  ecranDossier(missionId, 'Lecture des pièces', h('p', {}, button('Retour aux pièces', back, 'retour')), h('h1', {}, name),
     h('p', { class: 'muted' }, page.lignes.length ? 'Choisissez un surligneur, puis cliquez des lignes ou glissez la souris pour tracer une zone, et « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
       : 'Page numérisée : glissez la souris sur l’image pour tracer une zone, son texte est relevé. Tracez une seule colonne à la fois.'),
-    zoomBar,
+    h('div', { class: 'barre-doc', role: 'group', 'aria-label': 'Se déplacer dans le document' }, pager, zoomBar),
     h('div', { class: 'visionneuse' }, frame,
       h('div', { class: 'outils' },
-        h('div', { class: 'card' }, status,
+        h('div', { class: 'card actions-doc' }, h('h2', {}, 'Agir sur le document'), status,
           h('label', {}, 'Texte relevé', quote), palette, renamer,
           h('label', {}, 'Commentaire', comment),
           h('div', { class: 'row' },
@@ -210,11 +240,12 @@ async function showViewer(missionId, piece, number = 1) {
             button('Commenter', save('Commentaire')),
             button('Ajouter un signet', save('Signet')),
             button('Relever un extrait', async () => {
+              await pending;
               const { fields } = await extractFields(missionId);
               const editor = form(fields, { piece_id: piece.id, page: page.number, texte: quote.value }, async (data) => {
                 await call('data:save', 'extrait', { ...data, mission_id: missionId });
                 slot.replaceChildren();
-              });
+              }, [button('Annuler', async () => { if (leave()) slot.replaceChildren(); })]);
               slot.replaceChildren(editor);
               editor.querySelector('[name=texte]').focus();
             })),

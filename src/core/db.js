@@ -58,7 +58,7 @@ function init(db) {
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT'], ['suivi_auto', 'INTEGER'], ['suivi_delai', 'INTEGER'], ['surligneurs', 'TEXT'], ['trames_proposees', 'INTEGER']],
     trame: [['type_entretien', 'TEXT']],
     entretien: [['type_entretien', 'TEXT']],
-    piece_note: [['couleur', 'TEXT']],
+    piece_note: [['couleur', 'TEXT'], ['position', 'INTEGER']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],
     evenement: [['heure', 'TEXT'], ['lieu', 'TEXT']],

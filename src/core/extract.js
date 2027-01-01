@@ -172,7 +172,11 @@ async function render(input, number) {
     const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
     await page.render({ canvas, viewport }).promise;
     const content = await page.getTextContent();
-    return { number: page.pageNumber, total, image: canvas.toBuffer('image/jpeg', 88).toString('base64'), lignes: textLines(engine.pdfjs, content.items, viewport) };
+    // Une image aux dimensions de la page : c'est un document numérisé, dont la couche texte vient
+    // d'une reconnaissance faite ailleurs, souvent fautive.
+    const ops = await page.getOperatorList();
+    const scan = ops.fnArray.some((fn, i) => fn === engine.pdfjs.OPS.paintImageXObject && ops.argsArray[i][1] >= base.width * 1.4 && ops.argsArray[i][2] >= base.height * 1.4);
+    return { number: page.pageNumber, total, scan, image: canvas.toBuffer('image/jpeg', 88).toString('base64'), lignes: textLines(engine.pdfjs, content.items, viewport) };
   } catch (err) {
     throw engine.failure || err;
   } finally {
@@ -180,8 +184,31 @@ async function render(input, number) {
   }
 }
 
-// Texte reconnu dans la seule zone tracée d'une page. Lire un bloc à la fois évite de mêler les
-// colonnes d'un journal, et permet de l'agrandir davantage que la page entière.
+// Réglages essayés sur un passage : [points par pouce, mise en page]. Aucun n'est le meilleur
+// partout, et les lignes ratées diffèrent d'un réglage à l'autre : pour chaque ligne d'une colonne,
+// on garde la lecture dont le moteur est le plus sûr. Une zone large peut couvrir plusieurs
+// colonnes : seules les lectures qui cherchent les colonnes sont alors faites, sans mélange.
+const ZONE_TRIES = [[250, '3'], [200, '6'], [300, '6'], [400, '3']];
+const COLUMN = 0.35;
+// Sûreté d'une ligne : les mots douteux la font baisser, les mots sûrs la font monter.
+const certainty = (words) => words.reduce((sum, w) => sum + (/\p{L}{2}/u.test(w.text) ? (w.confidence - 60) * Math.min(w.text.length, 8) : w.confidence < 40 ? -40 : 0), 0);
+const linesOf = (data) => (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
+
+// `found` : les lignes de toutes les lectures, repérées dans la page par leur milieu et leur hauteur.
+function bestLines(found) {
+  // La hauteur ordinaire d'une ligne : une lecture qui a réuni deux lignes ne doit pas la fausser.
+  const usual = found.map((l) => l.height).sort((a, b) => a - b)[Math.floor(found.length / 2)];
+  const rows = [];
+  // Les lectures les plus sûres se placent d'abord ; les autres ne remplissent que les vides.
+  for (const line of found.sort((a, b) => b.score - a.score)) {
+    if (line.height < usual * 2.2 && !rows.some((r) => Math.abs(r.middle - line.middle) < usual * 0.55)) rows.push(line);
+  }
+  rows.sort((a, b) => a.middle - b.middle);
+  // Une ligne sans rien de sûr est du bruit : trait, tache, moitié de ligne coupée par le bord.
+  return rows.filter((r) => r.score > 0).map((r) => r.texte).join('\n');
+}
+
+// Texte reconnu dans la seule zone tracée d'une page.
 async function readZone(input, number, [x, y, w, h]) {
   const { createCanvas } = require('@napi-rs/canvas');
   const engine = await pdfEngine(input);
@@ -191,21 +218,36 @@ async function readZone(input, number, [x, y, w, h]) {
     const doc = await task.promise;
     const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), doc.numPages));
     const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(400 / 72, OCR_PIXELS / Math.max(w * base.width, h * base.height));
-    const full = page.getViewport({ scale });
     const margin = 12;
-    const viewport = page.getViewport({ scale, offsetX: margin - x * full.width, offsetY: margin - y * full.height });
-    const canvas = createCanvas(Math.ceil(w * full.width) + 2 * margin, Math.ceil(h * full.height) + 2 * margin);
-    await page.render({ canvas, viewport }).promise;
-    // Ce qui dépasse de la zone est masqué.
-    const context = canvas.getContext('2d');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, canvas.width, margin);
-    context.fillRect(0, canvas.height - margin, canvas.width, margin);
-    context.fillRect(0, 0, margin, canvas.height);
-    context.fillRect(canvas.width - margin, 0, margin, canvas.height);
     worker = await recognizer();
-    return tidy((await worker.recognize(canvas.toBuffer('image/png'))).data.text);
+    const found = [];
+    let best = null;
+    // Une grande zone est longue à lire : un seul essai.
+    for (const [dpi, layout] of w * h > 0.15 ? [[300, '3']] : ZONE_TRIES) {
+      if (layout === '6' && w > COLUMN) continue;
+      const scale = Math.min(dpi / 72, OCR_PIXELS / Math.max(w * base.width, h * base.height));
+      const full = page.getViewport({ scale });
+      const viewport = page.getViewport({ scale, offsetX: margin - x * full.width, offsetY: margin - y * full.height });
+      const canvas = createCanvas(Math.ceil(w * full.width) + 2 * margin, Math.ceil(h * full.height) + 2 * margin);
+      await page.render({ canvas, viewport }).promise;
+      // Ce qui dépasse de la zone est masqué.
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, margin);
+      context.fillRect(0, canvas.height - margin, canvas.width, margin);
+      context.fillRect(0, 0, margin, canvas.height);
+      context.fillRect(canvas.width - margin, 0, margin, canvas.height);
+      await worker.setParameters({ tessedit_pageseg_mode: layout });
+      const { data } = await worker.recognize(canvas.toBuffer('image/png'), {}, { text: true, blocks: true });
+      const read = linesOf(data);
+      for (const line of read) {
+        const height = (line.bbox.y1 - line.bbox.y0) / full.height;
+        found.push({ middle: (line.bbox.y0 + line.bbox.y1) / 2 / full.height, height, score: certainty(line.words), texte: line.text.trim() });
+      }
+      const score = certainty(read.flatMap((line) => line.words));
+      if (!best || score > best.score) best = { score, texte: data.text };
+    }
+    return tidy(w > COLUMN ? best.texte : bestLines(found));
   } catch (err) {
     throw engine.failure || err;
   } finally {

@@ -391,58 +391,142 @@ async function showReportModels(typeName = TYPES[0].nom) {
     }));
 }
 
+// Une page de texte lu : correction, extrait et surlignage, avec une barre qui suit le défilement.
+function textPage(missionId, pieceId, p, notes, subjects) {
+  const full = p.texte || '';
+  const text = h('p', { class: 'texte' });
+  const highlights = h('div');
+  const slot = h('div');
+  const body = h('div', {}, text);
+  let marks = notes.filter((n) => n.genre === 'Surlignage' && n.page === p.page && n.texte && !n.ancienne);
+
+  // Les passages surlignés : à leur place d'origine, ou là où on les retrouve après une correction.
+  const paint = () => {
+    const found = marks.map((n) => ({ n, at: full.startsWith(n.texte, n.position ?? -1) && n.position !== null ? n.position : full.indexOf(n.texte) }))
+      .filter((m) => m.at >= 0).sort((a, b) => a.at - b.at);
+    const parts = [];
+    let done = 0;
+    for (const { n, at } of found) {
+      const end = at + n.texte.length;
+      if (end <= done) continue;
+      parts.push(full.slice(done, Math.max(done, at)), h('mark', { class: n.couleur || 'jaune', title: subjects[n.couleur || 'jaune'] }, full.slice(Math.max(done, at), end)));
+      done = end;
+    }
+    parts.push(full.slice(done));
+    text.replaceChildren(...(full ? parts : ['Aucun texte sur cette page.']));
+    highlights.replaceChildren(marks.length ? h('details', {}, h('summary', {}, `Passages surlignés de la page (${marks.length})`),
+      marks.map((n) => h('div', { class: 'row' },
+        h('span', { class: 'grow' }, h('span', { class: `pastille ${n.couleur || 'jaune'}` }, subjects[n.couleur || 'jaune']), ` « ${n.texte} »`),
+        button('Retirer le surlignage', async () => {
+          await call('note:remove', n.id);
+          await refresh();
+        })))) : '');
+  };
+  const refresh = async () => {
+    marks = (await call('note:list', pieceId)).filter((n) => n.genre === 'Surlignage' && n.page === p.page && n.texte && !n.ancienne);
+    paint();
+  };
+
+  // Le passage sélectionné dans cette page, et son début compté dans le texte.
+  const selection = () => {
+    const chosen = window.getSelection();
+    if (!chosen.rangeCount || !text.contains(chosen.anchorNode) || !text.contains(chosen.focusNode)) return { texte: '', position: 0 };
+    const range = chosen.getRangeAt(0);
+    const before = document.createRange();
+    before.selectNodeContents(text);
+    before.setEnd(range.startContainer, range.startOffset);
+    const raw = range.toString();
+    return { texte: raw.trim(), position: before.toString().length + raw.length - raw.trimStart().length };
+  };
+
+  const close = () => {
+    slot.replaceChildren();
+    body.replaceChildren(text);
+    tools(false);
+  };
+  const cancel = async () => { if (leave()) close(); };
+
+  const correct = async () => {
+    if (!leave()) return;
+    close();
+    const area = h('textarea', { name: 'texte', class: 'correction', rows: Math.min(30, full.split('\n').length + 2) });
+    area.value = full;
+    const editor = h('form', { id: `correction-${p.page}`, oninput: () => edited.add(editor) }, h('label', {}, `Texte de la page ${p.page}`, area));
+    editor.addEventListener('submit', guard(async () => {
+      await call('text:correct', pieceId, p.page, area.value);
+      edited.delete(editor);
+      await showPieceText(missionId, pieceId, p.page);
+      toast('Texte corrigé. La recherche en tient compte.');
+    }));
+    body.replaceChildren(editor);
+    tools(h('button', { type: 'submit', class: 'primary', form: editor.id }, 'Enregistrer la correction'));
+    area.focus();
+  };
+
+  const quote = async () => {
+    const { texte } = selection();
+    if (!leave()) return;
+    close();
+    const { fields } = await extractFields(missionId);
+    const editor = form(fields, { piece_id: pieceId, page: p.page, texte }, async (data) => {
+      await call('data:save', 'extrait', { ...data, mission_id: missionId });
+      close();
+    }, [button('Annuler', cancel)]);
+    slot.replaceChildren(editor);
+    tools(true);
+    editor.querySelector(texte ? '[name=auteur]' : '[name=texte]').focus();
+  };
+
+  let color = localStorage.getItem('surligneur') || 'jaune';
+  if (!subjects[color]) color = 'jaune';
+  const pick = h('select', { 'data-outil': 'oui' }, Object.entries(subjects).map(([key, label]) => h('option', { value: key }, label)));
+  pick.value = color;
+  pick.addEventListener('change', () => localStorage.setItem('surligneur', pick.value));
+  const highlight = async () => {
+    const { texte, position } = selection();
+    if (!texte) {
+      toast('Sélectionnez d’abord un passage de cette page à la souris.', true);
+      return;
+    }
+    await call('note:add', pieceId, { page: p.page, genre: 'Surlignage', texte, position, couleur: pick.value });
+    window.getSelection().removeAllRanges();
+    await refresh();
+  };
+
+  const bar = h('div', { class: 'barre-page', role: 'group', 'aria-label': `Actions sur la page ${p.page}` });
+  // `open` : faux en lecture ; sinon un formulaire est ouvert, avec au besoin son bouton d'enregistrement.
+  function tools(open) {
+    const actions = [
+      button(`Corriger le texte, page ${p.page}`, correct),
+      button(`Relever un extrait, page ${p.page}`, quote),
+      open && open !== true ? open : null,
+      open ? button('Annuler', cancel) : null,
+      !open && full ? button('Surligner la sélection', highlight) : null,
+      !open && full ? h('label', {}, 'Surligneur', pick) : null,
+    ];
+    // Un clic sur un bouton ne doit pas effacer la sélection.
+    for (const b of actions) if (b?.tagName === 'BUTTON') b.addEventListener('mousedown', (e) => e.preventDefault());
+    bar.replaceChildren(h('strong', {}, `Agir sur la page ${p.page}`), ...actions.filter(Boolean));
+  }
+  tools(false);
+  paint();
+  return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
+    h('h2', {}, `Page ${p.page}${p.corrige ? ' (texte corrigé par vous)' : p.ocr ? ' (texte reconnu)' : ''}`),
+    bar, slot, body, highlights);
+}
+
 async function showPieceText(missionId, pieceId, target, start = null) {
-  const { piece, pages: shown, from, total } = await call('text:get', pieceId, target ?? null, start);
+  const [{ piece, pages: shown, from, total }, notes, subjects] = await Promise.all([call('text:get', pieceId, target ?? null, start), call('note:list', pieceId), call('note:colors')]);
   const name = [piece.cote, piece.titre].filter(Boolean).join(' – ');
   const pager = () => total > shown.length && h('p', { class: 'row' },
     h('span', {}, `Pages ${shown[0]?.page} à ${shown[shown.length - 1]?.page} sur ${total}`),
     from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, Math.max(0, from - 500))),
     from + shown.length < total && button('Pages suivantes', () => leave() && showPieceText(missionId, pieceId, null, from + shown.length)));
-  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, name),
-    h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'))),
+  ecranDossier(missionId, 'Lecture des pièces', h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'), 'retour')), h('h1', {}, name),
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
     pager(),
-    shown.length ? shown.map((p) => {
-      const slot = h('div');
-      const text = h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.');
-      const body = h('div', {}, text);
-      const correct = () => {
-        if (!leave()) return;
-        const area = h('textarea', { name: 'texte', class: 'correction', rows: Math.min(30, p.texte.split('\n').length + 2) });
-        area.value = p.texte;
-        const editor = h('form', { oninput: () => edited.add(editor) },
-          h('label', {}, `Texte de la page ${p.page}`, area),
-          h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer la correction'),
-            button('Annuler', async () => { if (leave()) body.replaceChildren(text); })));
-        editor.addEventListener('submit', guard(async () => {
-          await call('text:correct', pieceId, p.page, area.value);
-          edited.delete(editor);
-          await showPieceText(missionId, pieceId, p.page);
-          toast('Texte corrigé. La recherche en tient compte.');
-        }));
-        body.replaceChildren(editor);
-        area.focus();
-      };
-      return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
-        h('h2', {}, `Page ${p.page}${p.corrige ? ' (texte corrigé par vous)' : p.ocr ? ' (texte reconnu)' : ''}`),
-        body,
-        button(`Corriger le texte, page ${p.page}`, async () => correct()),
-        button(`Relever un extrait, page ${p.page}`, async () => {
-          if (!leave()) return;
-          // Le passage sélectionné dans cette page préremplit l'extrait.
-          const selection = window.getSelection();
-          const chosen = selection.rangeCount && text.contains(selection.anchorNode) && text.contains(selection.focusNode) ? selection.toString().trim() : '';
-          const { fields } = await extractFields(missionId);
-          const editor = form(fields, { piece_id: pieceId, page: p.page, texte: chosen }, async (data) => {
-            await call('data:save', 'extrait', { ...data, mission_id: missionId });
-            slot.replaceChildren();
-          });
-          slot.replaceChildren(editor);
-          editor.querySelector(chosen ? '[name=auteur]' : '[name=texte]').focus();
-        }),
-        slot);
-    }) : h('p', {}, 'Aucun texte disponible pour le moment.'),
+    shown.length ? shown.map((p) => textPage(missionId, pieceId, p, notes, subjects)    ) : h('p', {}, 'Aucun texte disponible pour le moment.'),
     pager());
   const found = target && document.getElementById(`page-${target}`);
   if (found) {
