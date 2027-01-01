@@ -6,13 +6,14 @@ const path = require('path');
 const repo = require('./repo');
 const report = require('./report');
 const vault = require('./vault');
+const versions = require('./versions');
 const { sha256, fileHash } = require('./integrity');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const safe = (s) => String(s || '').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim().slice(-80) || 'fichier';
 const label = (s) => s.replace(/_/g, ' ');
 
-const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', rapprochement: 'Contradictions et corroborations', hypothese: 'Hypothèses', element: 'Éléments pour et contre', lacune: 'Ce qui manque pour conclure', echange: 'Échanges', attendue: 'Pièces attendues', convocation: 'Convocations et présences', diffusion: 'Transmissions de pièces', tache: 'Tâches', controle: 'Liste de contrôle', decision: 'Décisions', etape: 'Étape', temps: 'Temps passé', journal: 'Journal' };
+const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', rapprochement: 'Contradictions et corroborations', hypothese: 'Hypothèses', element: 'Éléments pour et contre', lacune: 'Ce qui manque pour conclure', echange: 'Échanges', attendue: 'Pièces attendues', convocation: 'Convocations et présences', diffusion: 'Transmissions de pièces', piece_version: 'Anciennes versions des pièces', rapport_version: 'Rapports figés', tache: 'Tâches', controle: 'Liste de contrôle', decision: 'Décisions', etape: 'Étape', temps: 'Temps passé', journal: 'Journal' };
 
 // Toutes les tables liées à la mission sont reprises, y compris celles ajoutées plus tard.
 function collect(db, missionId) {
@@ -23,9 +24,10 @@ function collect(db, missionId) {
   for (const name of names) {
     const cols = db.pragma(`table_info(${name})`).map((c) => c.name);
     if (!cols.includes('mission_id')) continue;
-    const kept = cols.filter((c) => !['fichier', 'coffre', 'coffre_cle'].includes(c)).join(', ');
+    const kept = cols.filter((c) => !['fichier', 'coffre', 'coffre_cle', 'contenu'].includes(c)).join(', ');
     tables[name] = db.prepare(`SELECT ${kept} FROM ${name} WHERE mission_id = ?`).all(missionId);
   }
+  tables.piece_version = db.prepare('SELECT v.id, v.piece_id, v.numero, v.fichier_nom, v.empreinte, v.empreinte_le, v.remplacee_le FROM piece_version v JOIN piece p ON p.id = v.piece_id WHERE p.mission_id = ? ORDER BY v.piece_id, v.numero').all(missionId);
   tables.contact = db.prepare('SELECT * FROM contact WHERE id = ?').all(mission.contact_id);
   tables.etape = db.prepare('SELECT * FROM etape WHERE id = ?').all(mission.etape_id);
   tables.dimension = db.prepare('SELECT * FROM dimension').all();
@@ -124,6 +126,23 @@ async function writeExport(db, missionId, tables, work, now) {
       fs.closeSync(output);
       hashes.push([fileHash(file), `textes/${p.id}.txt`]);
     }
+  }
+  for (const v of tables.piece_version) {
+    const name = `pieces/versions/${v.piece_id}-v${v.numero}-${safe(v.fichier_nom)}`;
+    const row = versions.one(db, v.id);
+    if (row.coffre) {
+      const file = path.join(work, ...name.split('/'));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const hash = vault.extract(vault.locate(db.name, row.coffre), row.coffre_cle, row.taille, file);
+      if (v.empreinte && hash !== v.empreinte) warnings.push(`La version ${v.numero} de « ${row.titre} » ne correspond plus à son empreinte.`);
+      hashes.push([hash, name]);
+    } else add(name, row.fichier);
+    v.fichier_exporte = name;
+  }
+  for (const r of tables.rapport_version || []) {
+    const name = `rapports/${r.id}-${safe(r.nom)}.docx`;
+    add(name, await report.docxBuffer(versions.decode(versions.frozen(db, r.id).contenu)));
+    r.fichier_exporte = name;
   }
   add('rapport.docx', await report.toBuffer(db, missionId));
   add('donnees.json', `${JSON.stringify({ format: 'criminologie-expert/dossier', version: 1, exporte_le: now.toISOString(), tables }, null, 2)}\n`);

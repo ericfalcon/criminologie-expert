@@ -323,6 +323,45 @@ let lastPage;
   await toast('Document exporté.');
   assert.strictEqual(fs.readFileSync(bordereau).subarray(0, 5).toString(), '%PDF-');
 
+  // Rapport figé puis comparé.
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Rapport');
+  await page.getByLabel('Nom de la version').fill('Prérapport');
+  await click('Figer le rapport actuel');
+  await toast('Version figée.');
+  await audit('rapport avec version figée');
+  await page.locator('textarea[name="conclusions"]').fill('Conclusion ajoutée après le prérapport.');
+  await page.getByRole('button', { name: /^Enregistrer/ }).last().click();
+  await click('Comparer à l’état actuel');
+  await page.locator('ins', { hasText: 'après le prérapport' }).waitFor();
+  await audit('comparaison de versions');
+  await page.screenshot({ path: path.join(shots, 'versions.png'), fullPage: true });
+
+  // Remplacement du fichier d'une pièce : l'ancien reste consultable et comparable.
+  const dossierVersions = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-version-'));
+  const choisir = async (nom, texte) => {
+    const f = path.join(dossierVersions, nom);
+    fs.writeFileSync(f, texte);
+    await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, f);
+  };
+  await click('Missions');
+  await click('Ouvrir');
+  await page.getByRole('button', { name: 'Pièces', exact: true }).click();
+  await choisir('declaration-remplacee.txt', 'Arrivée à 20 h.');
+  await click('Importer des fichiers');
+  const ficheVersion = page.locator('.card.row', { hasText: 'declaration-remplacee' });
+  await ficheVersion.getByText('Texte lu', { exact: false }).waitFor();
+  await choisir('declaration-corrigee.txt', 'Arrivée à 22 h.');
+  await ficheVersion.getByRole('button', { name: 'Remplacer le fichier' }).click();
+  await ficheVersion.getByRole('button', { name: 'Versions précédentes (1)' }).waitFor();
+  await ficheVersion.getByText('Texte lu', { exact: false }).waitFor();
+  await ficheVersion.getByRole('button', { name: 'Versions précédentes (1)' }).click();
+  await audit('versions d’une pièce');
+  await click('Comparer au fichier actuel');
+  await page.locator('del', { hasText: '20 h' }).waitFor();
+  await page.locator('ins', { hasText: '22 h' }).waitFor();
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

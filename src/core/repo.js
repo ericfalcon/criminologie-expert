@@ -48,7 +48,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, uid, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, uid, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues, (SELECT count(*) FROM piece_version v WHERE v.piece_id = piece.id) AS versions', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -167,9 +167,23 @@ function attachFile(db, pieceId, filePath, stored) {
   return attachContent(db, pieceId, path.basename(filePath), fs.readFileSync(filePath));
 }
 
+// Avant un remplacement, le fichier actuel devient une version, avec le texte qui en avait été lu.
+function keepVersion(db, pieceId, newHash) {
+  const old = db.prepare('SELECT fichier_nom, empreinte FROM piece WHERE id = ? AND (fichier IS NOT NULL OR coffre IS NOT NULL)').get(pieceId);
+  if (!old || old.empreinte === newHash) return;
+  const { texte, complet } = require('./versions').pieceContent(db, pieceId);
+  const numero = db.prepare('SELECT coalesce(max(numero), 0) + 1 AS n FROM piece_version WHERE piece_id = ?').get(pieceId).n;
+  db.prepare(`INSERT INTO piece_version (piece_id, numero, fichier_nom, fichier, coffre, coffre_cle, taille, empreinte, empreinte_le, remplacee_le, texte, texte_complet)
+    SELECT id, ?, fichier_nom, fichier, coffre, coffre_cle, taille, empreinte, empreinte_le, ?, ?, ? FROM piece WHERE id = ?`)
+    .run(numero, new Date().toISOString(), texte, complet ? 1 : 0, pieceId);
+  const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
+  log(db, piece.mission_id, `Fichier de la pièce « ${piece.titre} » remplacé : l’ancien (« ${old.fichier_nom} ») est gardé en version ${numero}`, new Date(), pieceId);
+}
+
 function attachContent(db, pieceId, fileName, content) {
   const hash = sha256(content);
   db.transaction(() => {
+    keepVersion(db, pieceId, hash);
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
     db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, coffre = NULL, coffre_cle = NULL, taille = NULL, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(fileName, content, hash, new Date().toISOString(), pieceId);
     const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
@@ -181,6 +195,7 @@ function attachContent(db, pieceId, fileName, content) {
 
 function attachStored(db, pieceId, fileName, stored) {
   db.transaction(() => {
+    keepVersion(db, pieceId, stored.hash);
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
     db.prepare('UPDATE piece SET fichier_nom = ?, fichier = NULL, coffre = ?, coffre_cle = ?, taille = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?')
       .run(fileName, stored.id, stored.key, stored.size, stored.hash, new Date().toISOString(), pieceId);

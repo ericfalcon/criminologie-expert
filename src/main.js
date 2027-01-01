@@ -17,6 +17,7 @@ const archive = require('./core/archive');
 const pilot = require('./core/pilot');
 const mail = require('./core/mail');
 const trace = require('./core/trace');
+const versions = require('./core/versions');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -291,6 +292,29 @@ handle('trace:export', async (missionId, kind, format) => {
     const doc = build(opened(), missionId);
     fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc)));
     repo.log(opened(), missionId, `${name} exporté`);
+  }
+  return target;
+});
+handle('version:list', (pieceId) => versions.list(opened(), pieceId));
+handle('version:compare', (versionId, otherId) => versions.comparePiece(opened(), versionId, otherId));
+handle('version:forget', (versionId) => versions.forget(opened(), versionId));
+handle('version:export', async (versionId) => {
+  const target = await chooseSave(versions.one(opened(), versionId).fichier_nom);
+  if (target) versions.extract(opened(), versionId, target);
+  return target;
+});
+handle('frozen:list', (missionId) => versions.reports(opened(), missionId));
+handle('frozen:create', (missionId, nom) => versions.freeze(opened(), missionId, nom));
+handle('frozen:compare', (id, otherId) => versions.compareReports(opened(), id, otherId));
+handle('frozen:forget', (id) => versions.forgetReport(opened(), id));
+handle('frozen:export', async (id, format) => {
+  const version = versions.frozen(opened(), id);
+  const word = format === 'docx';
+  const target = await chooseSave(`rapport-${safeName(version.nom)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  if (target) {
+    const doc = versions.document(opened(), id);
+    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, 'Confidentiel')));
+    repo.log(opened(), version.mission_id, `Rapport figé « ${version.nom} » exporté`);
   }
   return target;
 });

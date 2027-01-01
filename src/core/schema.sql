@@ -468,3 +468,30 @@ CREATE TABLE IF NOT EXISTS diffusion (
   libelle TEXT NOT NULL,
   empreinte TEXT
 );
+
+-- Fichiers remplacés : l'ancien est gardé avec son empreinte et le texte qui en avait été lu.
+CREATE TABLE IF NOT EXISTS piece_version (
+  id INTEGER PRIMARY KEY,
+  piece_id INTEGER NOT NULL REFERENCES piece(id) ON DELETE CASCADE,
+  numero INTEGER NOT NULL,
+  fichier_nom TEXT,
+  fichier BLOB,
+  coffre TEXT,
+  coffre_cle TEXT,
+  taille INTEGER,
+  empreinte TEXT,
+  empreinte_le TEXT,
+  remplacee_le TEXT NOT NULL,
+  texte TEXT,
+  texte_complet INTEGER NOT NULL DEFAULT 0
+);
+
+-- Rapport figé à une date : le contenu tel qu'il aurait été exporté ce jour-là.
+CREATE TABLE IF NOT EXISTS rapport_version (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  nom TEXT NOT NULL,
+  date TEXT NOT NULL,
+  contenu TEXT NOT NULL,
+  empreinte TEXT NOT NULL
+);

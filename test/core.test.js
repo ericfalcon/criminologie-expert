@@ -11,6 +11,7 @@ const pilot = require('../src/core/pilot');
 const mail = require('../src/core/mail');
 const analyse = require('../src/core/analyse');
 const trace = require('../src/core/trace');
+const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
 const crypto = require('crypto');
 const { burn } = require('@kenjiuno/msgreader/lib/Burner');
@@ -964,6 +965,70 @@ test('transmissions : qui a reçu quoi, doublons, attendues, bordereau et traça
   db.close();
   db = store.open(file, PASSWORD);
   assert.match(repo.get(db, 'piece', pieces[0].id).uid, /^PC-/);
+  db.close();
+});
+
+test('versions : fichier remplacé gardé, comparaison, rapport figé', async () => {
+  const d = versions.diff('a\nb\nc', 'a\nB\nc\nd');
+  assert.deepStrictEqual(d.lignes.map((l) => l.type + l.texte), ['=a', '-b', '+B', '=c', '+d']);
+
+  const file = tmp();
+  const db = store.create(file, PASSWORD);
+  const m = demo.load(db);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-version-'));
+  const write = (name, content) => { const f = path.join(dir, name); fs.writeFileSync(f, content); return f; };
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Déclaration' });
+  const read = (texte) => { repo.savePage(db, piece.id, { page: 1, total: 1, texte, ocr: false }); repo.setTextState(db, piece.id, 'lu'); };
+  repo.attachFile(db, piece.id, write('v1.txt', 'Arrivée à 20 h.'));
+  read('Arrivée à 20 h.');
+  assert.strictEqual(versions.list(db, piece.id).length, 0);
+  repo.attachFile(db, piece.id, write('v1bis.txt', 'Arrivée à 20 h.'));
+  assert.strictEqual(versions.list(db, piece.id).length, 0, 'un fichier identique ne crée pas de version');
+  read('Arrivée à 20 h.');
+  repo.attachFile(db, piece.id, write('v2.txt', 'Arrivée à 22 h.'));
+  read('Arrivée à 22 h.');
+  const [old] = versions.list(db, piece.id);
+  assert.strictEqual(repo.list(db, 'piece', m.id).find((p) => p.id === piece.id).versions, 1);
+  const cmp = versions.comparePiece(db, old.id);
+  assert.deepStrictEqual([cmp.ajoutees, cmp.retirees, cmp.lisible, cmp.complet, cmp.memeFichier], [1, 1, true, true, false]);
+  versions.extract(db, old.id, path.join(dir, 'retour.txt'));
+  assert.strictEqual(fs.readFileSync(path.join(dir, 'retour.txt'), 'utf8'), 'Arrivée à 20 h.');
+
+  // Grand fichier remplacé : l'ancien reste dans le dossier chiffré et suit la sauvegarde.
+  const limit = vault.LIMITS.inline;
+  vault.LIMITS.inline = 10;
+  try {
+    const big = await vault.put(db.name, write('gros1.bin', 'A'.repeat(100)));
+    repo.attachFile(db, piece.id, path.join(dir, 'gros1.bin'), big);
+    const bigger = await vault.put(db.name, write('gros2.bin', 'B'.repeat(100)));
+    repo.attachFile(db, piece.id, path.join(dir, 'gros2.bin'), bigger);
+    vault.sweep(db);
+    assert.ok(vault.referenced(db).includes(big.id) && fs.existsSync(vault.locate(db.name, big.id)));
+    assert.deepStrictEqual(integrity.check(db).problems, []);
+    versions.forget(db, versions.list(db, piece.id)[0].id);
+    assert.ok(!fs.existsSync(path.join(vault.dirOf(db.name), big.id)), 'la version supprimée est effacée');
+  } finally {
+    vault.LIMITS.inline = limit;
+  }
+
+  assert.throws(() => versions.freeze(db, m.id, ' '), /nom/);
+  const first = versions.freeze(db, m.id, 'Prérapport');
+  repo.save(db, 'mission', { ...repo.get(db, 'mission', m.id), conclusions: 'Conclusion ajoutée après le prérapport.' });
+  const change = versions.compareReports(db, first);
+  assert.ok(change.lignes.some((l) => l.type === '+' && l.texte.includes('après le prérapport')));
+  const second = versions.freeze(db, m.id, 'Définitif');
+  assert.ok(versions.compareReports(db, first, second).ajoutees >= 1);
+  assert.ok((await report.docxBuffer(versions.document(db, first))).length > 5000);
+  assert.ok(!versions.plain(versions.document(db, first)).includes('après le prérapport'));
+
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-archive-v-'));
+  const out = await archive.exportMission(db, m.id, target);
+  const names = fs.readdirSync(out.folder, { recursive: true }).map(String).map((n) => n.replace(/\\/g, '/'));
+  assert.ok(names.some((n) => n.startsWith('pieces/versions/')), 'anciennes versions exportées');
+  assert.strictEqual(names.filter((n) => /^rapports\/.*\.docx$/.test(n)).length, 2);
+
+  db.prepare("UPDATE rapport_version SET contenu = replace(contenu, 'Confidentiel', 'Public') WHERE id = ?").run(first);
+  assert.match(integrity.check(db).problems.join(), /Prérapport/);
   db.close();
 });
 

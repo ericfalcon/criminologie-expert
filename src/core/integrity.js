@@ -46,6 +46,21 @@ function check(db) {
       problems.push(`${p.reference} : le fichier de la pièce « ${[p.cote, p.titre].filter(Boolean).join(' – ')} » ne correspond plus à son empreinte.`);
     }
   }
+  if (db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'piece_version'").get()) {
+    const version = db.prepare('SELECT v.*, p.titre, m.reference FROM piece_version v JOIN piece p ON p.id = v.piece_id JOIN mission m ON m.id = p.mission_id WHERE v.id = ?');
+    for (const { id } of db.prepare('SELECT id FROM piece_version').all()) {
+      const v = version.get(id);
+      try {
+        const hash = v.coffre ? vault.hashOf(vault.locate(db.name, v.coffre), v.coffre_cle, v.taille) : sha256(v.fichier);
+        if (hash !== v.empreinte) throw new Error();
+      } catch {
+        problems.push(`${v.reference} : la version ${v.numero} de la pièce « ${v.titre} » est absente ou altérée.`);
+      }
+    }
+    for (const r of db.prepare('SELECT r.nom, r.contenu, r.empreinte, m.reference FROM rapport_version r JOIN mission m ON m.id = r.mission_id').iterate()) {
+      if (sha256(r.contenu) !== r.empreinte) problems.push(`${r.reference} : le rapport figé « ${r.nom} » ne correspond plus à son empreinte.`);
+    }
+  }
   return { missions: db.prepare('SELECT count(*) AS n FROM mission').get().n, pieces, problems };
 }
 

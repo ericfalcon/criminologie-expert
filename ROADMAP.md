@@ -120,7 +120,8 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [x] Registre des pièces attendues ; bordereau automatique (Word, PDF) ; détection des fichiers identiques.
 - [x] Identifiant unique par pièce ; historique de ses opérations ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).
 - [ ] Original conservé à part des copies de travail ; auteur de chaque opération (logiciel à utilisateur unique aujourd'hui).
-- [ ] Versions des pièces et des rapports ; comparaison de deux versions (dont prérapport et rapport définitif).
+- [x] Versions des pièces (fichiers remplacés) et des rapports figés ; comparaison du texte ligne à ligne, dont prérapport et rapport définitif.
+- [ ] Comparaison d'images ou de mise en page (seul le texte est comparé).
 - [ ] Annotation des PDF : surlignage, commentaires, signets.
 - [ ] Classement proposé par nature, auteur, date et partie, à valider.
 

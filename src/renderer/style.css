@@ -74,3 +74,8 @@ fieldset label.check { display: flex; gap: .5rem; align-items: baseline; }
 label.check input { width: auto; }
 summary { padding: .3rem 0; cursor: pointer; }
 .face { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }
+
+.diff ins, .diff del, .diff p { display: block; margin: .15rem 0; padding: .15rem .5rem; white-space: pre-wrap; overflow-wrap: anywhere; color: #111; }
+.diff ins { background: #dff3e3; border-left: .3rem solid #1b6b34; text-decoration: none; }
+.diff del { background: #fbe3e3; border-left: .3rem solid #a11d1d; }
+.diff p.muted { color: #555; }

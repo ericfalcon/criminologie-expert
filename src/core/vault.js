@@ -190,7 +190,7 @@ function extract(file, key, size, destination) {
 
 // Grands fichiers désignés par une base (absents des bases d'avant cette version).
 const referenced = (db) => (db.pragma('table_info(piece)').some((c) => c.name === 'coffre')
-  ? db.prepare('SELECT coffre FROM piece WHERE coffre IS NOT NULL').all().map((r) => r.coffre)
+  ? db.prepare(`SELECT coffre FROM piece WHERE coffre IS NOT NULL${db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'piece_version'").get() ? ' UNION SELECT coffre FROM piece_version WHERE coffre IS NOT NULL' : ''}`).all().map((r) => r.coffre)
   : []);
 
 // Copie vers `dir` les fichiers qui n'y sont pas encore.

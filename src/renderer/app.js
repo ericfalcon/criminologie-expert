@@ -503,6 +503,7 @@ async function showMission(id, tab = 'mission') {
         r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
         r.fichier_nom && button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); }),
+        r.versions > 0 && button(`Versions précédentes (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
         r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
         /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),
         r.fichier_nom && button('Exporter', async () => {
@@ -641,6 +642,7 @@ async function showMission(id, tab = 'mission') {
         toast(added ? `${added} question(s) reprise(s).` : 'Aucune nouvelle question à reprendre.');
       }),
       answers,
+      frozenReports(id),
       h('p', { class: 'muted' }, `Plan adapté au type « ${typeDe(m.type).nom} ». Le document Word reprend le contenu du dossier, comptes rendus d’entretien complets compris. Relisez-le avant envoi.`),
       missionForm([['contexte', 'Contexte', 'textarea'], ['methodologie', 'Méthodologie', 'textarea'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
       button('Exporter le rapport Word', async () => {

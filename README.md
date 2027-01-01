@@ -97,6 +97,13 @@ Onglet « Transmissions » du dossier :
 - **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent au pilotage.
 - Chaque pièce a un identifiant fixe (PC-…), et un fichier importé deux fois dans un dossier est signalé.
 
+## Versions
+
+- **Pièces** : remplacer le fichier d'une pièce garde l'ancien (chiffré, avec son empreinte). On peut le comparer au fichier actuel, l'exporter ou le supprimer.
+- **Rapport** : « Figer » garde le rapport tel qu'il est à cette date (prérapport, définitif…), exportable en Word ou PDF et comparable à l'état actuel ou à la version précédente.
+- La comparaison porte sur le **texte, ligne à ligne** : ni les images ni la mise en page. Pour une pièce, elle dépend de la lecture du texte, limitée aux 2 premiers millions de caractères ; l'écran le dit quand elle est incomplète.
+- Les anciennes versions prennent de la place, dans la base et dans les sauvegardes.
+
 ## Extraits et matrice des faits
 
 Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa page, son auteur et son statut (information tirée d'une pièce, déclaration, observation, hypothèse, analyse, conclusion). La matrice présente les faits en lignes et les sources en colonnes, sans départager les versions. Les extraits retenus sont repris dans le rapport.
