@@ -389,3 +389,42 @@ CREATE TABLE IF NOT EXISTS echange (
   jointes TEXT,
   source_piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
 );
+
+-- Analyse. Rien ici ne départage les sources : le praticien qualifie.
+CREATE TABLE IF NOT EXISTS rapprochement (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  objet TEXT NOT NULL,
+  relation TEXT NOT NULL DEFAULT 'Contredit',
+  extrait_a INTEGER NOT NULL REFERENCES extrait(id) ON DELETE CASCADE,
+  extrait_b INTEGER NOT NULL REFERENCES extrait(id) ON DELETE CASCADE,
+  etat TEXT NOT NULL DEFAULT 'À éclaircir',
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS hypothese (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  enonce TEXT NOT NULL,
+  degre TEXT NOT NULL DEFAULT 'Non vérifiée',
+  motif TEXT,
+  historique TEXT
+);
+
+CREATE TABLE IF NOT EXISTS element (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  hypothese_id INTEGER NOT NULL REFERENCES hypothese(id) ON DELETE CASCADE,
+  sens TEXT NOT NULL,
+  texte TEXT NOT NULL,
+  extrait_id INTEGER REFERENCES extrait(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS lacune (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  question TEXT NOT NULL,
+  manque TEXT,
+  demarche TEXT,
+  etat TEXT NOT NULL DEFAULT 'Ouverte'
+);

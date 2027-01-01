@@ -361,6 +361,7 @@ async function extractFields(missionId) {
     ['texte', 'Passage relevé, mot pour mot', 'textarea', 'required'],
     ['auteur', `Qui le dit ou l’écrit${people.length ? ` (par exemple ${people.slice(0, 3).join(', ')})` : ''}`],
     ['statut', 'Statut de l’information', 'select', window.Missions.STATUTS_EXTRAIT],
+    ['verification', 'Si « Fait établi » : comment a-t-il été vérifié ?', 'textarea'],
     ['evenement_id', 'Événement concerné', 'select', [['', 'Aucun'], ...d.events.map((e) => [e.id, d.eventName(e)])]],
     ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...d.pieces.map((p) => [p.id, d.pieceName(p.id)])]],
     ['page', 'Page', 'number'],

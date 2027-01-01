@@ -124,12 +124,13 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 ### Priorité 4 — Analyser
 
-- [ ] Matrice des contradictions (dates, déclarations, pièces), sans départager les sources ; éléments qui corroborent et qui contredisent.
-- [ ] Registre des hypothèses : éléments favorables et défavorables, degré de vérification, évolution.
-- [ ] Questions sans réponse et éléments manquants pour conclure.
-- [ ] Statut « fait établi » à ajouter aux statuts des extraits, réservé à un élément vérifié.
-- [ ] Synthèse par personne, organisation, lieu, événement ou question.
-- [ ] Retour direct d'un extrait à la page de sa pièce.
+- [x] Matrice des contradictions (dates, déclarations, pièces), sans départager les sources ; éléments qui corroborent et qui contredisent.
+- [x] Registre des hypothèses : éléments favorables et défavorables, degré de vérification, évolution.
+- [x] Questions sans réponse et éléments manquants pour conclure.
+- [x] Statut « fait établi » à ajouter aux statuts des extraits, réservé à un élément vérifié.
+- [x] Synthèse par personne, organisation, lieu, événement ou question.
+- [x] Retour direct d'un extrait à la page de sa pièce.
+- [ ] Reprendre hypothèses et contradictions dans le rapport, au choix.
 
 ### Par métier
 
@@ -164,7 +165,8 @@ Relevés en relisant toutes les analyses reçues, et absents jusqu'ici de cette 
 
 ### Analyse, audience et terrain
 
-- [ ] Signaler les références manquantes (affirmation sans source) et les dates qui se contredisent.
+- [x] Signaler les extraits et événements sans pièce, et les dates d'un extrait différentes de celle de son événement.
+- [ ] Repérer aussi les affirmations sans source dans le texte du rapport.
 - [ ] Fiches thématiques pour l'audience (complète le lot H).
 - [ ] Journal de vacations : vérifier la présence du lieu, des horaires et de la météo, et rattacher les photos et vidéos à la minute.
 

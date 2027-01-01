@@ -269,6 +269,19 @@ let lastPage;
   await audit('échanges');
   await page.screenshot({ path: path.join(shots, 'echanges.png'), fullPage: true });
 
+  // Analyse : signalements, hypothèse, synthèse.
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Analyse');
+  await page.getByText('Nombre de couteaux').first().waitFor();
+  await page.getByText('Registre des hypothèses').waitFor();
+  await page.getByText('Éléments pour et contre').waitFor();
+  await page.getByLabel('Personne, organisation, lieu ou mot').fill('Logre');
+  await click('Rassembler');
+  await page.getByText(/élément\(s\) trouvé\(s\)/).waitFor();
+  await audit('analyse');
+  await page.screenshot({ path: path.join(shots, 'analyse.png'), fullPage: true });
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

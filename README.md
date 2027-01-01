@@ -57,6 +57,19 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - Étapes et listes types se règlent dans « Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 
+## Analyse
+
+Onglet « Analyse » des dossiers à pièces :
+
+- **Contradictions et corroborations** : deux extraits mis face à face, avec leurs sources et l'état (à éclaircir, éclairci, maintenu).
+- **Hypothèses** : éléments favorables et défavorables, degré de vérification, historique des changements.
+- **Signalements** : extraits ou événements sans pièce, date citée différente de celle de l'événement rattaché (à vérifier, ce peut être légitime), hypothèse sans élément contraire.
+- **Avant de conclure** : contradictions, questions posées et hypothèses encore ouvertes.
+- **Synthèse** d'une personne, d'un lieu, d'un mot ou d'un événement dans tout le dossier.
+- Le statut « Fait établi » exige d'indiquer comment le fait a été vérifié.
+
+Ces outils ne départagent pas les sources. Hypothèses et contradictions ne sont pas encore reprises dans le rapport.
+
 ## Échanges et courriels
 
 - **Registre** (onglet « Échanges ») : courriels, courriers, recommandés, appels, réunions, avec l'accusé de réception noté à la main.

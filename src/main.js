@@ -16,6 +16,7 @@ const pseudonym = require('./core/pseudonym');
 const archive = require('./core/archive');
 const pilot = require('./core/pilot');
 const mail = require('./core/mail');
+const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
 
@@ -253,6 +254,8 @@ handle('mail:draft', async (missionId, data) => {
   return { file, opened: !error };
 });
 handle('mail:sent', (id) => mail.markSent(opened(), id));
+handle('analyse:signals', (missionId) => ({ signals: analyse.signals(opened(), missionId), open: analyse.open(opened(), missionId) }));
+handle('analyse:synthesis', (missionId, query) => analyse.synthesis(opened(), missionId, query));
 handle('pilot:overview', () => pilot.overview(opened()));
 handle('pilot:checklist', (missionId) => pilot.copyChecklist(opened(), missionId));
 handle('pilot:stage', (missionId, etapeId) => pilot.setStage(opened(), missionId, etapeId));

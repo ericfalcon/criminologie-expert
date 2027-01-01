@@ -208,6 +208,24 @@ function load(db) {
       [3, 'Précipitant', 'Reproches répétés de la patronne, rapportés par Léa.', 'Récit d’une des mises en cause.', 'P7'],
     ]) repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, analyse, piece_id: source(cote) });
 
+    // Analyse : des divergences relevées dans les sources, laissées ouvertes.
+    const releves = repo.list(db, 'extrait', m.id);
+    const releve = (debut) => releves.find((x) => x.texte.startsWith(debut)).id;
+    for (const [objet, relation, a, b, note] of [
+      ['Durée de l’interdiction de séjour de Léa', 'Contredit', 'Léa Papin est condamnée', 'l’autre à 10 ans', 'Les minutes du verdict trancheraient.'],
+      ['Nombre de couteaux', 'Contredit', 'L’aînée, Christine', 'précisa qu’il y avait', 'Deux récits d’audience rapportés par le même journal.'],
+      ['Diagnostic d’épilepsie du Dr Logre', 'Nuance', 'Il y a là un diagnostic', 'Epilepsie ? Je ne sais.', 'Propos rapportés par deux journaux, à deux moments différents.'],
+    ]) repo.save(db, 'rapprochement', { mission_id: m.id, objet, relation, extrait_a: releve(a), extrait_b: releve(b), note });
+
+    const hypothese = repo.save(db, 'hypothese', { mission_id: m.id, enonce: 'Le passage à l’acte est précipité par l’incident du fer à repasser et la panne de courant.', degre: 'Partiellement étayée' });
+    for (const [sens, texte, extrait] of [
+      ['Favorable', 'Retenue sur les gages la veille, puis plombs sautés.', 'La veille, Mme Lancelin'],
+      ['Favorable', 'Obscurité dans la maison avant le retour des victimes.', 'Un plomb sauté'],
+      ['Défavorable', 'Un grief plus ancien est rapporté : l’incident ne peut être tenu pour la seule cause.', 'Léa se plaint'],
+    ]) repo.save(db, 'element', { mission_id: m.id, hypothese_id: hypothese.id, sens, texte, extrait_id: releve(extrait) });
+
+    repo.save(db, 'lacune', { mission_id: m.id, question: 'Que conclut exactement le rapport médico-légal ?', manque: 'Le rapport n’est connu ici que par des sources secondaires.', demarche: 'Chercher l’original dans les archives de la Sarthe.' });
+
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');
     return m;

@@ -23,7 +23,11 @@ const TABLES = {
   reunion: { parent: 'mission_id', cols: ['date', 'lieu', 'objet', 'presents'], order: 'date, id' },
   dire: { parent: 'mission_id', cols: ['avocat', 'date_reception', 'resume', 'reponse'], order: 'date_reception, id' },
   scelle: { parent: 'mission_id', cols: ['numero', 'description', 'etat', 'date_ouverture', 'date_restitution'], order: 'numero, id' },
-  extrait: { parent: 'mission_id', cols: ['piece_id', 'page', 'texte', 'auteur', 'statut', 'evenement_id', 'commentaire', 'retenu'], order: 'piece_id, page, id' },
+  extrait: { parent: 'mission_id', cols: ['piece_id', 'page', 'texte', 'auteur', 'statut', 'evenement_id', 'commentaire', 'retenu', 'verification'], order: 'piece_id, page, id' },
+  rapprochement: { parent: 'mission_id', cols: ['objet', 'relation', 'extrait_a', 'extrait_b', 'etat', 'note'], order: "etat <> 'À éclaircir', id" },
+  hypothese: { parent: 'mission_id', cols: ['enonce', 'degre', 'motif'], select: 'id, mission_id, enonce, degre, motif, historique', order: 'id' },
+  element: { parent: 'mission_id', cols: ['hypothese_id', 'sens', 'texte', 'extrait_id'], order: 'hypothese_id, sens DESC, id' },
+  lacune: { parent: 'mission_id', cols: ['question', 'manque', 'demarche', 'etat'], order: "etat <> 'Ouverte', id" },
   pseudonyme: { parent: 'mission_id', cols: ['terme', 'remplacement'], order: 'remplacement, terme' },
   etape: { cols: ['nom', 'ordre'], order: 'ordre IS NULL, ordre, id' },
   tache: { parent: 'mission_id', cols: ['titre', 'personne', 'echeance', 'priorite', 'etat', 'relance', 'note'], order: "etat = 'Faite', echeance IS NULL, echeance, id" },
@@ -73,12 +77,13 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation', 'extrait'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation', 'extrait', 'rapprochement', 'element'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;
   if (name === 'lien' && row.source_id === row.cible_id) throw new Error('Choisissez deux éléments différents.');
-  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien'], ['source_id', 'noeud'], ['cible_id', 'noeud'], ['evenement_id', 'evenement']]) {
+  if (name === 'rapprochement' && row.extrait_a === row.extrait_b) throw new Error('Choisissez deux extraits différents.');
+  for (const [col, source] of [['piece_id', 'piece'], ['entretien_id', 'entretien'], ['source_id', 'noeud'], ['cible_id', 'noeud'], ['evenement_id', 'evenement'], ['extrait_a', 'extrait'], ['extrait_b', 'extrait'], ['extrait_id', 'extrait'], ['hypothese_id', 'hypothese']]) {
     if (!row[col]) continue;
     const found = db.prepare(`SELECT 1 FROM ${source} WHERE id = ? AND mission_id = ?`).get(row[col], missionId);
     if (!found) throw new Error('La source choisie appartient à une autre mission.');
@@ -95,6 +100,7 @@ function save(db, name, data) {
       const m = db.prepare('SELECT statut, cloture_le FROM mission WHERE id = ?').get(id);
       if (m?.cloture_le && data.statut !== m.statut) throw new Error('Ce dossier est clos : utilisez « Rouvrir le dossier » dans l’onglet « Clôture et export ».');
     }
+    const degre = name === 'hypothese' && id ? db.prepare('SELECT degre FROM hypothese WHERE id = ?').get(id)?.degre : undefined;
     if (id) {
       if (present.length) {
         const res = db.prepare(`UPDATE ${name} SET ${present.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...args, id);
@@ -112,6 +118,14 @@ function save(db, name, data) {
     if (name === 'controle' && data.fait !== undefined) db.prepare('UPDATE controle SET fait_le = CASE WHEN fait = 1 THEN coalesce(fait_le, ?) END WHERE id = ?').run(day, id);
     if (name === 'decision') db.prepare('UPDATE decision SET date = coalesce(date, ?) WHERE id = ?').run(day, id);
     const row = get(db, name, id);
+    // Un fait n'est « établi » qu'en disant comment il a été vérifié.
+    if (name === 'extrait' && row.statut === 'Fait établi' && !String(row.verification || '').trim()) throw new Error('Pour « Fait établi », indiquez comment le fait a été vérifié.');
+    // Chaque changement de degré reste dans l'historique de l'hypothèse.
+    if (name === 'hypothese' && row.degre !== degre) {
+      const line = `${day.split('-').reverse().join('/')} : ${row.degre}${degre && row.motif ? ` — ${row.motif}` : ''}`;
+      db.prepare("UPDATE hypothese SET historique = coalesce(historique || char(10), '') || ?, motif = NULL WHERE id = ?").run(line, id);
+      return get(db, name, id);
+    }
     checkSources(db, name, row);
     return row;
   })();
@@ -206,6 +220,10 @@ const SEARCHED = [
   ['mission', 'conseil', 'Conseil', ['analyse_risques', 'recommandations']],
   ['tache', 'suivi', 'Tâche', ['titre', 'personne', 'note']],
   ['decision', 'suivi', 'Décision', ['decision', 'raison']],
+  ['rapprochement', 'analyse', 'Rapprochement', ['objet', 'note']],
+  ['hypothese', 'analyse', 'Hypothèse', ['enonce', 'historique']],
+  ['element', 'analyse', 'Élément d’hypothèse', ['texte']],
+  ['lacune', 'analyse', 'Question ouverte', ['question', 'manque', 'demarche']],
   ['echange', 'echanges', 'Échange', ['objet', 'expediteur', 'destinataires', 'resume', 'accuse']],
   ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],

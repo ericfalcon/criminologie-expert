@@ -73,3 +73,4 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
 fieldset label.check { display: flex; gap: .5rem; align-items: baseline; }
 label.check input { width: auto; }
 summary { padding: .3rem 0; cursor: pointer; }
+.face { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem; }

@@ -150,14 +150,14 @@
   for (const t of TYPES) {
     if (!t.onglets.includes('pieces')) continue;
     const chrono = t.onglets.includes('chrono');
-    t.onglets.splice(t.onglets.indexOf(chrono ? 'chrono' : 'pieces') + 1, 0, ...(chrono ? ['extraits', 'matrice'] : ['extraits']));
+    t.onglets.splice(t.onglets.indexOf(chrono ? 'chrono' : 'pieces') + 1, 0, ...(chrono ? ['extraits', 'matrice', 'analyse'] : ['extraits', 'analyse']));
     const before = ['synthese', 'technique', 'risques', 'constats', 'discussion', 'conclusions'].map((k) => t.rapport.indexOf(k)).find((i) => i >= 0);
     const after = t.rapport.indexOf('chrono');
     t.rapport.splice(after >= 0 ? after + 1 : before ?? t.rapport.length, 0, 'matrice');
   }
 
   // Ce qu'est une information : à ne jamais confondre.
-  const STATUTS_EXTRAIT = ['Information tirée d’une pièce', 'Déclaration d’une personne', 'Observation du professionnel', 'Hypothèse de travail', 'Analyse', 'Conclusion'];
+  const STATUTS_EXTRAIT = ['Information tirée d’une pièce', 'Déclaration d’une personne', 'Observation du professionnel', 'Hypothèse de travail', 'Analyse', 'Conclusion', 'Fait établi'];
 
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];
   const api = { SECTIONS, TYPES, STATUTS_EXTRAIT, typeDe };

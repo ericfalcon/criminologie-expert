@@ -9,6 +9,7 @@ const archive = require('../src/core/archive');
 const integrity = require('../src/core/integrity');
 const pilot = require('../src/core/pilot');
 const mail = require('../src/core/mail');
+const analyse = require('../src/core/analyse');
 const { burn } = require('@kenjiuno/msgreader/lib/Burner');
 const store = require('../src/core/db');
 const repo = require('../src/core/repo');
@@ -665,6 +666,47 @@ test('courriels : aperçu, import avec empreintes, brouillon et envoi déclaré'
   fs.writeFileSync(path.join(dir, 'faux.msg'), 'rien');
   await assert.rejects(mail.read(path.join(dir, 'faux.msg')));
   await assert.rejects(mail.read(path.join(dir, 'note.txt')), /\.eml ou \.msg/);
+  db.close();
+});
+
+test('analyse : fait établi, rapprochements, hypothèses, signalements et synthèse', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const [x, y] = repo.list(db, 'extrait', m.id);
+  assert.throws(() => repo.save(db, 'extrait', { id: x.id, statut: 'Fait établi' }), /comment le fait/);
+  assert.strictEqual(repo.get(db, 'extrait', x.id).statut, x.statut);
+  repo.save(db, 'extrait', { id: x.id, statut: 'Fait établi', verification: 'Vérifié sur la pièce originale' });
+
+  assert.throws(() => repo.save(db, 'rapprochement', { mission_id: m.id, objet: 'x', extrait_a: x.id, extrait_b: x.id }), /différents/);
+  const other = repo.save(db, 'mission', { reference: 'A-2', titre: 'Autre', type: 'Expertise criminologique judiciaire' });
+  assert.throws(() => repo.save(db, 'rapprochement', { mission_id: other.id, objet: 'x', extrait_a: x.id, extrait_b: y.id }), /autre mission/);
+
+  const h = repo.save(db, 'hypothese', { mission_id: m.id, enonce: 'Hypothèse fictive' });
+  assert.match(h.historique, /Non vérifiée$/);
+  assert.ok(analyse.signals(db, m.id).some((s) => s.nature === 'Hypothèse non étayée'));
+  repo.save(db, 'element', { mission_id: m.id, hypothese_id: h.id, sens: 'Favorable', texte: 'Un indice' });
+  assert.ok(analyse.signals(db, m.id).some((s) => s.nature === 'Contre-examen'));
+  const changed = repo.save(db, 'hypothese', { id: h.id, degre: 'Affaiblie', motif: 'Nouvelle pièce' });
+  assert.match(changed.historique, /Non vérifiée\n.*Affaiblie — Nouvelle pièce$/);
+  assert.strictEqual(repo.save(db, 'hypothese', { id: h.id, degre: 'Affaiblie' }).historique, changed.historique);
+
+  assert.deepStrictEqual(analyse.dates('Le 1er juin 1933, puis le 3/2/1933.').sort(), ['1933-02-03', '1933-06-01']);
+  const event = repo.list(db, 'evenement', m.id)[0];
+  repo.save(db, 'extrait', { mission_id: m.id, texte: 'Les faits du 5 mars 1950.', statut: 'Analyse', evenement_id: event.id });
+  const flags = analyse.signals(db, m.id).map((s) => s.nature);
+  assert.ok(flags.includes('Date à vérifier') && flags.includes('Référence manquante'));
+  assert.ok(analyse.open(db, m.id).some((o) => o.nature === 'Contradiction à éclaircir'));
+
+  const logre = analyse.synthesis(db, m.id, { sujet: 'logre' });
+  assert.ok(logre.some((r) => r.libelle === 'Extrait' && r.piece_id) && logre.some((r) => r.libelle === 'Relations'));
+  assert.ok(analyse.synthesis(db, m.id, { evenement: event.id }).every((r) => ['Extrait', 'Événement'].includes(r.libelle)));
+  assert.throws(() => analyse.synthesis(db, m.id, { sujet: 'a' }), /deux caractères/);
+  assert.ok(repo.search(db, 'couteaux').some((r) => r.onglet === 'analyse'));
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-analyse-'));
+  const res = await archive.exportMission(db, m.id, out);
+  const data = JSON.parse(fs.readFileSync(path.join(res.folder, 'donnees.json')));
+  assert.ok(data.tables.rapprochement.length === 3 && data.tables.hypothese.length === 2 && data.tables.element.length === 4);
+  repo.remove(db, 'extrait', x.id);
   db.close();
 });
 
