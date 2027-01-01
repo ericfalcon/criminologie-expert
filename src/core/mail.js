@@ -9,6 +9,7 @@ const PostalMime = require('postal-mime');
 const MsgReader = require('@kenjiuno/msgreader').default;
 const repo = require('./repo');
 const { sha256 } = require('./integrity');
+const trace = require('./trace');
 
 const address = (name, email) => (name && email && name !== email ? `${name} <${email}>` : email || name || '');
 const day = (value) => {
@@ -168,7 +169,7 @@ function draft(db, missionId, { destinataires, copie, objet, texte, pieces = [],
   ].filter((l) => l !== false && l !== 0).join('\r\n');
   const id = db.transaction(() => {
     const echange = repo.save(db, 'echange', { mission_id: missionId, sens: 'Brouillon', moyen: 'Courriel', destinataires: [oneLine(destinataires), oneLine(copie)].filter(Boolean).join(', '), objet: subject, resume: String(texte || '').trim(), relance: relance || null });
-    db.prepare('UPDATE echange SET jointes = ? WHERE id = ?').run(lines.join('\n') || null, echange.id);
+    db.prepare('UPDATE echange SET jointes = ?, piece_ids = ? WHERE id = ?').run(lines.join('\n') || null, JSON.stringify(pieces), echange.id);
     repo.log(db, missionId, `Brouillon préparé : « ${subject} », ${files.length} pièce(s) jointe(s)`);
     return echange.id;
   })();
@@ -181,6 +182,7 @@ function markSent(db, echangeId, date = new Date().toLocaleDateString('sv-SE')) 
     const e = db.prepare("SELECT * FROM echange WHERE id = ? AND sens = 'Brouillon'").get(echangeId);
     if (!e) throw new Error('Brouillon introuvable.');
     db.prepare("UPDATE echange SET sens = 'Envoyé', date = ? WHERE id = ?").run(date, e.id);
+    trace.record(db, e.mission_id, e.id, trace.names(e.destinataires), date, JSON.parse(e.piece_ids || '[]'));
     if (e.relance) repo.save(db, 'tache', { mission_id: e.mission_id, titre: `Réponse attendue : ${e.objet}`, etat: 'En attente de réponse', relance: e.relance, echeance: e.relance });
     repo.log(db, e.mission_id, `Envoi déclaré : « ${e.objet} » à ${e.destinataires}`);
   })();

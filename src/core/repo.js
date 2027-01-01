@@ -5,6 +5,9 @@ const path = require('path');
 const { SECTIONS, typeDe } = require('./types');
 const { sha256 } = require('./integrity');
 const vault = require('./vault');
+const crypto = require('crypto');
+
+const pieceUid = () => `PC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
 const MAX_FILE = 200 * 1024 * 1024;
 
@@ -36,6 +39,8 @@ const TABLES = {
   controle: { parent: 'mission_id', cols: ['libelle', 'fait', 'note'], order: 'id' },
   decision: { parent: 'mission_id', cols: ['date', 'decision', 'raison'], order: 'date DESC, id DESC' },
   echange: { parent: 'mission_id', cols: ['date', 'sens', 'moyen', 'expediteur', 'destinataires', 'objet', 'resume', 'accuse', 'relance'], select: 'id, mission_id, date, sens, moyen, expediteur, destinataires, objet, resume, accuse, relance, jointes, source_piece_id', order: "sens <> 'Brouillon', date DESC, id DESC" },
+  attendue: { parent: 'mission_id', cols: ['libelle', 'demandee_a', 'date_demande', 'relance', 'etat', 'piece_id', 'note'], order: "etat <> 'Attendue', relance IS NULL, relance, id" },
+  convocation: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'objet', 'personne', 'qualite', 'envoyee_le', 'moyen', 'presence', 'note'], order: 'date DESC, heure, id' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
@@ -43,7 +48,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, uid, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -78,7 +83,7 @@ function get(db, name, id) {
 
 // Une source citée doit appartenir à la même mission.
 function checkSources(db, name, row) {
-  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation', 'extrait', 'rapprochement', 'element'].includes(name)) return;
+  if (!['evenement', 'facteur', 'constat', 'cotation', 'lien', 'vacation', 'extrait', 'rapprochement', 'element', 'attendue'].includes(name)) return;
   const missionId = name === 'cotation'
     ? db.prepare('SELECT mission_id FROM evaluation WHERE id = ?').get(row.evaluation_id).mission_id
     : row.mission_id;
@@ -112,6 +117,10 @@ function save(db, name, data) {
       const cols = t.parent ? [t.parent, ...present] : present;
       const all = t.parent ? [data[t.parent], ...args] : args;
       id = Number(db.prepare(`INSERT INTO ${name} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...all).lastInsertRowid);
+      if (name === 'piece') {
+        db.prepare('UPDATE piece SET uid = ? WHERE id = ?').run(pieceUid(), id);
+        log(db, data.mission_id, `Pièce « ${data.titre} » enregistrée`, new Date(), id);
+      }
     }
     // Dates posées par le logiciel : jour où une tâche ou un point est fait, jour d'une décision.
     const day = new Date().toLocaleDateString('sv-SE');
@@ -165,7 +174,7 @@ function attachContent(db, pieceId, fileName, content) {
     db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, coffre = NULL, coffre_cle = NULL, taille = NULL, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(fileName, content, hash, new Date().toISOString(), pieceId);
     const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
     // L'ancienne empreinte reste au journal quand un fichier est remplacé.
-    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${hash}`);
+    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${hash}`, new Date(), pieceId);
   })();
   return get(db, 'piece', pieceId);
 }
@@ -176,7 +185,7 @@ function attachStored(db, pieceId, fileName, stored) {
     db.prepare('UPDATE piece SET fichier_nom = ?, fichier = NULL, coffre = ?, coffre_cle = ?, taille = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?')
       .run(fileName, stored.id, stored.key, stored.size, stored.hash, new Date().toISOString(), pieceId);
     const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
-    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${stored.hash}`);
+    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${stored.hash}`, new Date(), pieceId);
   })();
   vault.pending.delete(stored.id);
   return get(db, 'piece', pieceId);
@@ -263,11 +272,13 @@ const SEARCHED = [
   ['hypothese', 'analyse', 'Hypothèse', ['enonce', 'historique']],
   ['element', 'analyse', 'Élément d’hypothèse', ['texte']],
   ['lacune', 'analyse', 'Question ouverte', ['question', 'manque', 'demarche']],
+  ['attendue', 'transmissions', 'Pièce attendue', ['libelle', 'demandee_a', 'note']],
+  ['convocation', 'transmissions', 'Convocation', ['personne', 'qualite', 'objet', 'lieu', 'note']],
   ['echange', 'echanges', 'Échange', ['objet', 'expediteur', 'destinataires', 'resume', 'accuse']],
   ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],
-  ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'etiquette', 'origine', 'note', 'fichier_nom']],
+  ['piece', 'pieces', 'Pièce', ['cote', 'titre', 'etiquette', 'origine', 'note', 'fichier_nom', 'uid']],
   ['evenement', 'chrono', 'Chronologie', ['lieu', 'description']],
   ['entretien', 'entretiens', 'Entretien', ['personne', 'lieu', 'compte_rendu']],
   ['facteur', 'acte', 'Passage à l’acte', ['description', 'analyse']],
@@ -413,25 +424,28 @@ function compareEvaluations(db, firstId, secondId) {
 // ── Importation de fichiers : une pièce par fichier ──
 function importFiles(db, missionId, paths, prepared = { stored: new Map(), errors: [] }) {
   const errors = prepared.errors.map((e) => `${path.basename(e.file)} : ${e.message}`);
+  const doublons = [];
   let added = 0;
   for (const file of paths) {
     if (prepared.errors.some((e) => e.file === file)) continue;
     try {
       db.transaction(() => {
         const piece = save(db, 'piece', { mission_id: missionId, titre: path.basename(file, path.extname(file)) });
-        attachFile(db, piece.id, file, prepared.stored.get(file));
+        const { empreinte } = attachFile(db, piece.id, file, prepared.stored.get(file));
+        const same = db.prepare('SELECT titre FROM piece WHERE mission_id = ? AND empreinte = ? AND id <> ?').get(missionId, empreinte, piece.id);
+        if (same) doublons.push(`« ${piece.titre} » est identique à « ${same.titre} »`);
       })();
       added++;
     } catch (err) {
       errors.push(`${path.basename(file)} : ${err.code === 'EISDIR' ? 'les dossiers ne sont pas importés' : err.message}`);
     }
   }
-  return { added, errors };
+  return { added, errors, ...(doublons.length ? { doublons } : {}) };
 }
 
 // ── Journal des exports ──
-function log(db, missionId, action, now = new Date()) {
-  db.prepare('INSERT INTO journal (mission_id, date, action) VALUES (?, ?, ?)').run(missionId, now.toISOString(), action);
+function log(db, missionId, action, now = new Date(), pieceId = null) {
+  db.prepare('INSERT INTO journal (mission_id, date, action, piece_id) VALUES (?, ?, ?, ?)').run(missionId, now.toISOString(), action, pieceId);
 }
 
 const journal = (db, missionId) => db.prepare('SELECT date, action FROM journal WHERE mission_id = ? ORDER BY id DESC LIMIT 100').all(missionId);
@@ -493,4 +507,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

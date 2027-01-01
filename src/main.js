@@ -16,6 +16,7 @@ const pseudonym = require('./core/pseudonym');
 const archive = require('./core/archive');
 const pilot = require('./core/pilot');
 const mail = require('./core/mail');
+const trace = require('./core/trace');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -278,6 +279,21 @@ handle('mail:draft', async (missionId, data) => {
 handle('mail:sent', (id) => mail.markSent(opened(), id));
 handle('analyse:signals', (missionId) => ({ signals: analyse.signals(opened(), missionId), open: analyse.open(opened(), missionId) }));
 handle('analyse:synthesis', (missionId, query) => analyse.synthesis(opened(), missionId, query));
+handle('trace:state', (missionId) => ({ ...trace.state(opened(), missionId), doublons: trace.duplicates(opened(), missionId) }));
+handle('trace:transmit', (missionId, data) => trace.transmit(opened(), missionId, data));
+handle('trace:export', async (missionId, kind, format) => {
+  const mission = repo.get(opened(), 'mission', missionId);
+  const build = kind === 'tracabilite' ? trace.traceability : trace.bordereau;
+  const name = kind === 'tracabilite' ? 'Rapport de traçabilité' : 'Bordereau';
+  const word = format === 'docx';
+  const target = await chooseSave(`${safeName(name)}-${safeName(mission.reference)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  if (target) {
+    const doc = build(opened(), missionId);
+    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc)));
+    repo.log(opened(), missionId, `${name} exporté`);
+  }
+  return target;
+});
 handle('pilot:overview', () => pilot.overview(opened()));
 handle('pilot:checklist', (missionId) => pilot.copyChecklist(opened(), missionId));
 handle('pilot:stage', (missionId, etapeId) => pilot.setStage(opened(), missionId, etapeId));
@@ -449,7 +465,7 @@ handle('piece:export', async (id) => {
   if (target) {
     if (!repo.extractLarge(opened(), id, target)) fs.writeFileSync(target, repo.readFile(opened(), id).contenu);
     const piece = repo.get(opened(), 'piece', id);
-    repo.log(opened(), piece.mission_id, `Pièce « ${piece.titre} » exportée`);
+    repo.log(opened(), piece.mission_id, `Pièce « ${piece.titre} » exportée en clair`, new Date(), id);
   }
   return target;
 });

@@ -305,6 +305,24 @@ let lastPage;
   assert.strictEqual(fs.readFileSync(copieGrand, 'utf8'), fs.readFileSync(grand, 'utf8'));
   await app.evaluate((_, module) => { process.mainModule.require(module).LIMITS.inline = 200 * 1024 * 1024; }, vaultModule);
 
+  // Transmissions : qui a reçu quoi, pièce attendue, bordereau.
+  const bordereau = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-bord-')), 'bordereau.pdf');
+  await app.evaluate(({ dialog }, cible) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: cible }); }, bordereau);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Transmissions');
+  await click('Noter une transmission');
+  await page.getByLabel(/^Destinataires/).fill('Maître Essai');
+  await page.locator('fieldset input[type=checkbox]').first().check();
+  await click('Enregistrer la transmission');
+  await toast('Transmission notée');
+  await page.getByRole('columnheader', { name: 'Maître Essai' }).waitFor();
+  await audit('transmissions');
+  await page.screenshot({ path: path.join(shots, 'transmissions.png'), fullPage: true });
+  await click('Bordereau (PDF)');
+  await toast('Document exporté.');
+  assert.strictEqual(fs.readFileSync(bordereau).subarray(0, 5).toString(), '%PDF-');
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

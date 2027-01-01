@@ -68,7 +68,12 @@ function overview(db, today = new Date().toLocaleDateString('sv-SE')) {
     }));
   const missions = db.prepare(`SELECT id, reference, titre, etape_id, echeance, statut FROM mission
     WHERE cloture_le IS NULL AND statut <> 'Archivée' ORDER BY echeance IS NULL, echeance, id`).all();
-  return { tasks, missions, etapes: repo.list(db, 'etape') };
+  const open = "m.cloture_le IS NULL AND m.statut <> 'Archivée'";
+  const chase = db.prepare(`SELECT a.*, m.reference FROM attendue a JOIN mission m ON m.id = a.mission_id
+    WHERE a.etat = 'Attendue' AND a.relance <= ? AND ${open} ORDER BY a.relance, a.id`).all(today);
+  const meetings = db.prepare(`SELECT c.*, m.reference FROM convocation c JOIN mission m ON m.id = c.mission_id
+    WHERE c.date >= ? AND ${open} ORDER BY c.date, c.heure, c.id LIMIT 20`).all(today);
+  return { tasks, missions, etapes: repo.list(db, 'etape'), chase, meetings };
 }
 
 module.exports = { seed, copyChecklist, setStage, overview };

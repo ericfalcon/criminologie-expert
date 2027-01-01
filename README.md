@@ -88,6 +88,15 @@ Ces outils ne départagent pas les sources. Le rapport reprend les rapprochement
 - **Brouillon** : le logiciel écrit un fichier `.eml` avec les pièces et un bordereau d'empreintes, et l'ouvre dans la messagerie. Vous envoyez, puis marquez « envoyé ». Ce fichier n'est pas chiffré : supprimez-le après l'envoi.
 - Le logiciel ne se connecte à aucune messagerie. Un courriel ordinaire ne prouve pas la réception.
 
+## Transmissions et preuve
+
+Onglet « Transmissions » du dossier :
+
+- **Qui a reçu quoi** : tableau des pièces par destinataire. Il se remplit en notant une transmission (courrier, recommandé, plateforme…) ou en marquant un brouillon de courriel comme envoyé. Une case vide veut dire « rien de noté », pas « non reçue ». Un fichier remplacé depuis l'envoi est signalé. Supprimer l'échange du registre retire aussi ses lignes du tableau.
+- **Bordereau** des pièces (Word, PDF) et **rapport de traçabilité** (PDF) : ils rapportent ce que le logiciel a enregistré, sans garantir l'authenticité ni la recevabilité. Ils contiennent les noms en clair.
+- **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent au pilotage.
+- Chaque pièce a un identifiant fixe (PC-…), et un fichier importé deux fois dans un dossier est signalé.
+
 ## Extraits et matrice des faits
 
 Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa page, son auteur et son statut (information tirée d'une pièce, déclaration, observation, hypothèse, analyse, conclusion). La matrice présente les faits en lignes et les sources en colonnes, sans départager les versions. Les extraits retenus sont repris dans le rapport.

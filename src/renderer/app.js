@@ -396,14 +396,14 @@ function showContacts() {
     }));
 }
 
-const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
   const parent = ['mission_id', id];
-  const tabs = ['mission', 'suivi', 'echanges', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
+  const tabs = ['mission', 'suivi', 'echanges', 'transmissions', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
   if (!tabs.includes(tab)) tab = 'mission';
   const fields = await missionFields();
   const missionForm = (list, extra) => form(list, m, async (data) => {
@@ -415,6 +415,7 @@ async function showMission(id, tab = 'mission') {
 
   const views = {
     suivi: () => followUp(m),
+    transmissions: () => transmissions(m),
     analyse: () => analysis(m),
     echanges: () => exchanges(m),
 
@@ -497,7 +498,7 @@ async function showMission(id, tab = 'mission') {
       const list = () => collection({
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
       fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
+      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r, refresh) => [
         r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
@@ -512,7 +513,8 @@ async function showMission(id, tab = 'mission') {
       const done = (res) => {
         if (!res) return;
         holder.replaceChildren(list());
-        toast(res.errors.length ? `${res.added} importé(s). ${res.errors.join(' ; ')}` : `${res.added} fichier(s) importé(s).`, res.errors.length > 0);
+        const notes = [...res.errors, ...(res.doublons || [])];
+        toast(notes.length ? `${res.added} importé(s). ${notes.join(' ; ')}` : `${res.added} fichier(s) importé(s).`, notes.length > 0);
       };
       const zone = h('div', { class: 'card drop' },
         h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base. Son texte est ensuite lu sur votre ordinateur pour la recherche, y compris dans les documents numérisés.'),

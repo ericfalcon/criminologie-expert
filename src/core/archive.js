@@ -12,7 +12,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const safe = (s) => String(s || '').replace(/[^\p{L}\p{N}._ -]+/gu, '_').trim().slice(-80) || 'fichier';
 const label = (s) => s.replace(/_/g, ' ');
 
-const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', rapprochement: 'Contradictions et corroborations', hypothese: 'Hypothèses', element: 'Éléments pour et contre', lacune: 'Ce qui manque pour conclure', echange: 'Échanges', tache: 'Tâches', controle: 'Liste de contrôle', decision: 'Décisions', etape: 'Étape', temps: 'Temps passé', journal: 'Journal' };
+const TITLES = { mission: 'Mission', contact: 'Commanditaire', acteur: 'Parties et intervenants', piece: 'Pièces', evenement: 'Chronologie', extrait: 'Extraits', entretien: 'Entretiens', facteur: 'Passage à l’acte', dimension: 'Dimensions', evaluation: 'Évaluations', cotation: 'Cotations', constat: 'Constats', seance: 'Séances', rapprochement: 'Contradictions et corroborations', hypothese: 'Hypothèses', element: 'Éléments pour et contre', lacune: 'Ce qui manque pour conclure', echange: 'Échanges', attendue: 'Pièces attendues', convocation: 'Convocations et présences', diffusion: 'Transmissions de pièces', tache: 'Tâches', controle: 'Liste de contrôle', decision: 'Décisions', etape: 'Étape', temps: 'Temps passé', journal: 'Journal' };
 
 // Toutes les tables liées à la mission sont reprises, y compris celles ajoutées plus tard.
 function collect(db, missionId) {
@@ -172,6 +172,8 @@ function checks(db, missionId, now = new Date()) {
   add(!tasks, 'Aucune tâche ouverte.', `${tasks} tâche(s) ouverte(s).`);
   const unchecked = count('SELECT count(*) AS n FROM controle WHERE mission_id = ? AND fait = 0');
   add(!unchecked, 'Aucun point de contrôle en attente.', `${unchecked} point(s) de la liste de contrôle à faire.`);
+  const awaited = count("SELECT count(*) AS n FROM attendue WHERE mission_id = ? AND etat = 'Attendue'");
+  add(!awaited, 'Aucune pièce encore attendue.', `${awaited} pièce(s) demandée(s) et pas reçue(s).`);
   add(!count('SELECT count(*) AS n FROM chrono WHERE mission_id = ?'), 'Aucun chronomètre en cours.', 'Un chronomètre est en cours sur ce dossier.');
   return out;
 }

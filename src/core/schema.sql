@@ -428,3 +428,43 @@ CREATE TABLE IF NOT EXISTS lacune (
   demarche TEXT,
   etat TEXT NOT NULL DEFAULT 'Ouverte'
 );
+
+-- Échanges avec les parties : pièces attendues, convocations, et qui a reçu quoi.
+CREATE TABLE IF NOT EXISTS attendue (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  libelle TEXT NOT NULL,
+  demandee_a TEXT,
+  date_demande TEXT,
+  relance TEXT,
+  etat TEXT NOT NULL DEFAULT 'Attendue',
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS convocation (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  heure TEXT,
+  lieu TEXT,
+  objet TEXT,
+  personne TEXT NOT NULL,
+  qualite TEXT,
+  envoyee_le TEXT,
+  moyen TEXT,
+  presence TEXT NOT NULL DEFAULT 'À venir',
+  note TEXT
+);
+
+-- Une ligne par pièce et par destinataire. Le libellé et l'empreinte sont figés à l'envoi.
+CREATE TABLE IF NOT EXISTS diffusion (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL,
+  echange_id INTEGER REFERENCES echange(id) ON DELETE CASCADE,
+  destinataire TEXT NOT NULL,
+  date TEXT NOT NULL,
+  libelle TEXT NOT NULL,
+  empreinte TEXT
+);

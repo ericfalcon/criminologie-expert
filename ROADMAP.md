@@ -113,11 +113,13 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 - [x] Registre des appels, courriels, courriers et réunions ; pièces transmises et reçues ; accusé de réception noté à la main.
 - [x] Import de courriels (.eml, .msg) avec pièces jointes et empreintes ; brouillons avec bordereau.
-- [ ] Convocations et présences ; demandes de pièces.
+- [x] Convocations et présences ; demandes de pièces, avec relances au pilotage.
 - [ ] Essai des brouillons et de l'import avec Outlook et Thunderbird sous Windows.
-- [ ] État du contradictoire : qui a reçu quoi, quand, par quel moyen, avec quelle réponse.
-- [ ] Registre des pièces attendues et manquantes ; bordereau automatique ; détection des doublons.
-- [ ] Identifiant unique par pièce ; original conservé à part des copies de travail ; historique des opérations et de leur auteur ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).
+- [x] État du contradictoire : qui a reçu quoi et quand (tableau pièces × destinataires) ; moyen et accusé de réception au registre des échanges.
+- [ ] Rattacher chaque réponse reçue à l'envoi auquel elle répond.
+- [x] Registre des pièces attendues ; bordereau automatique (Word, PDF) ; détection des fichiers identiques.
+- [x] Identifiant unique par pièce ; historique de ses opérations ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).
+- [ ] Original conservé à part des copies de travail ; auteur de chaque opération (logiciel à utilisateur unique aujourd'hui).
 - [ ] Versions des pièces et des rapports ; comparaison de deux versions (dont prérapport et rapport définitif).
 - [ ] Annotation des PDF : surlignage, commentaires, signets.
 - [ ] Classement proposé par nature, auteur, date et partie, à valider.

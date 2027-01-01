@@ -51,7 +51,9 @@ function init(db) {
     extrait: [['verification', 'TEXT']],
     rapprochement: [['retenu', 'TEXT']],
     hypothese: [['retenu', 'TEXT']],
-    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER']],
+    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER'], ['uid', 'TEXT']],
+    journal: [['piece_id', 'INTEGER']],
+    echange: [['piece_ids', 'TEXT']],
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],
@@ -65,6 +67,9 @@ function init(db) {
   }
   db.exec("UPDATE mission SET statut = 'En attente de pièces' WHERE statut = 'En attente'; UPDATE mission SET statut = 'Rapport rendu' WHERE statut = 'Rendue'");
   db.openedAt = db.prepare('SELECT total_changes() AS n').get().n;
+  // Identifiant stable des pièces qui n'en ont pas encore.
+  const name = db.prepare('UPDATE piece SET uid = ? WHERE id = ?');
+  for (const { id } of db.prepare('SELECT id FROM piece WHERE uid IS NULL').all()) name.run(require('./repo').pieceUid(), id);
   // Pièces jointes avant l'ajout des empreintes : calculées maintenant, et datées comme telles.
   const missing = db.prepare('SELECT id FROM piece WHERE fichier IS NOT NULL AND empreinte IS NULL').all();
   const content = db.prepare('SELECT fichier FROM piece WHERE id = ?');

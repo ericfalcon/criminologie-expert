@@ -10,6 +10,7 @@ const integrity = require('../src/core/integrity');
 const pilot = require('../src/core/pilot');
 const mail = require('../src/core/mail');
 const analyse = require('../src/core/analyse');
+const trace = require('../src/core/trace');
 const vault = require('../src/core/vault');
 const crypto = require('crypto');
 const { burn } = require('@kenjiuno/msgreader/lib/Burner');
@@ -918,6 +919,51 @@ test('gros fichiers : texte et PDF lus par morceaux depuis le dossier chiffré',
   const view = repo.pieceText(db, piece.id, 1100);
   assert.deepStrictEqual([view.from, view.total, view.pages[0].page, view.pages.some((p) => p.page === 1100)], [1000, 1200, 1001, true]);
   assert.strictEqual(repo.pieceText(db, piece.id).pages.length, 500);
+  db.close();
+});
+
+test('transmissions : qui a reçu quoi, doublons, attendues, bordereau et traçabilité', async () => {
+  const file = tmp();
+  let db = store.create(file, PASSWORD);
+  const m = demo.load(db);
+  const pieces = repo.list(db, 'piece', m.id);
+  assert.ok(pieces.every((p) => /^PC-[0-9A-F]{8}$/.test(p.uid)));
+  assert.strictEqual(new Set(pieces.map((p) => p.uid)).size, pieces.length);
+
+  assert.throws(() => trace.transmit(db, m.id, { destinataires: 'A', date: '2026-01-05', pieces: [] }), /une pièce/);
+  assert.throws(() => trace.transmit(db, m.id, { destinataires: ' ', date: '2026-01-05', pieces: [pieces[0].id] }), /destinataire/);
+  trace.transmit(db, m.id, { destinataires: 'Maître A; Maître B', date: '2026-01-05', moyen: 'Recommandé', pieces: [pieces[0].id, pieces[1].id] });
+  const draft = mail.draft(db, m.id, { destinataires: 'Maître C <c@exemple.fr>', objet: 'Envoi', pieces: [pieces.find((p) => p.fichier_nom).id] });
+  assert.ok(!trace.state(db, m.id).parties.includes('Maître C'), 'un brouillon n’est pas un envoi');
+  mail.markSent(db, draft.id, '2026-01-06');
+  const view = trace.state(db, m.id);
+  const cell = (piece, name) => view.pieces.find((p) => p.id === piece.id).envois[view.parties.indexOf(name)];
+  assert.deepStrictEqual(cell(pieces[0], 'Maître B'), [{ date: '2026-01-05', ancienne: false }]);
+  assert.deepStrictEqual(cell(pieces.find((p) => p.fichier_nom), 'Maître C'), [{ date: '2026-01-06', ancienne: false }]);
+
+  const note = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crim-doublon-')), 'note.txt');
+  fs.writeFileSync(note, 'même contenu');
+  assert.ok(!repo.importFiles(db, m.id, [note]).doublons);
+  assert.match(repo.importFiles(db, m.id, [note]).doublons[0], /identique/);
+  assert.deepStrictEqual(trace.duplicates(db, m.id), [['note', 'note']]);
+
+  repo.save(db, 'attendue', { mission_id: m.id, libelle: 'Dossier médical', relance: '2026-01-01' });
+  repo.save(db, 'convocation', { mission_id: m.id, date: '2026-02-01', personne: 'M. X' });
+  const pending = pilot.overview(db, '2026-01-15');
+  assert.deepStrictEqual([pending.chase.length, pending.meetings.length], [1, 1]);
+  assert.ok(archive.checks(db, m.id).some((c) => c.texte.startsWith('1 pièce(s) demandée(s)')));
+
+  const list = trace.bordereau(db, m.id);
+  assert.strictEqual(list.blocks.find((b) => b.kind === 'table').rows.length, pieces.length + 2);
+  assert.ok((await report.docxBuffer(list)).length > 3000);
+  const traced = JSON.stringify(trace.traceability(db, m.id).blocks);
+  assert.ok(traced.includes(pieces[0].uid) && traced.includes('notée transmise le 05/01/2026 à Maître A, Maître B') && traced.includes('ne garantit ni'));
+  assert.ok(report.toPrint(trace.traceability(db, m.id)).page.includes('<h1>'));
+
+  db.prepare('UPDATE piece SET uid = NULL WHERE id = ?').run(pieces[0].id);
+  db.close();
+  db = store.open(file, PASSWORD);
+  assert.match(repo.get(db, 'piece', pieces[0].id).uid, /^PC-/);
   db.close();
 });
 

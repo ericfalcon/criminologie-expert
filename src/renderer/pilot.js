@@ -40,6 +40,12 @@ async function showPilot(personne = '') {
     late.length ? late.map(card) : h('p', { class: 'muted' }, 'Rien en retard.'),
     h('h2', {}, `À venir (${next.length})`),
     next.length ? next.map(card) : h('p', { class: 'muted' }, 'Aucune autre tâche ouverte. Les tâches s’ajoutent dans l’onglet « Suivi » d’un dossier.'),
+    h('h2', {}, `Pièces à relancer (${data.chase.length})`),
+    data.chase.length ? data.chase.map((a) => h('div', {}, button(`${a.reference} · ${a.libelle}${a.demandee_a ? ` (demandée à ${a.demandee_a})` : ''}`, () => showMission(a.mission_id, 'transmissions'), 'link'), ` relance du ${frDate(a.relance)}`))
+      : h('p', { class: 'muted' }, 'Aucune pièce à relancer.'),
+    h('h2', {}, `Convocations à venir (${data.meetings.length})`),
+    data.meetings.length ? data.meetings.map((c) => h('div', {}, button(`${c.reference} · ${c.personne}`, () => showMission(c.mission_id, 'transmissions'), 'link'), ` le ${frDate(c.date)}${c.heure ? ` à ${c.heure}` : ''}`))
+      : h('p', { class: 'muted' }, 'Aucune convocation à venir.'),
     h('h2', {}, 'Dossiers par étape'),
     h('p', { class: 'muted' }, stages.filter((s) => s.missions.length || s.id).map((s) => `${s.nom} : ${s.missions.length}`).join(' · ')),
     stages.filter((s) => s.missions.length).map((s) => h('section', { class: 'card' },
