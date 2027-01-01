@@ -48,6 +48,8 @@ function enrichir(area) {
   window.tinymce.init({
     ...EDITEUR,
     target: area,
+    // Les rubriques d'une trame sont plus basses : la page reste courte.
+    min_height: area.name.startsWith('rubrique') ? 150 : EDITEUR.min_height,
     iframe_aria_text: `${label}. Alt F10 pour la barre d’outils.`,
     setup: (editor) => {
       editor.on('init', () => {

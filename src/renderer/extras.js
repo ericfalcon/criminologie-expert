@@ -24,6 +24,89 @@ function snippetPicker([name, label]) {
   return box;
 }
 
+// ── Entretiens ─────────────────────────────────────────
+// Le compte rendu reste un seul texte : chaque rubrique y commence par « ## titre ».
+function splitSections(text) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const title = line.match(/^## (.*)$/);
+    if (title) out.push({ title: title[1], lines: [] });
+    else {
+      if (!out.length) out.push({ title: '', lines: [] });
+      out[out.length - 1].lines.push(line);
+    }
+  }
+  return out.map((s) => ({ title: s.title, text: s.lines.join('\n').trim() }));
+}
+
+function templateSections(trame) {
+  const out = [];
+  for (const line of String(trame.contenu || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const hint = line.match(/^- (.*)$/);
+    if (hint && out.length) out[out.length - 1].hints.push(hint[1]);
+    else out.push({ title: line.replace(/^#+ /, ''), hints: [] });
+  }
+  return out;
+}
+
+function interviews(parent) {
+  let list;
+  const fields = async (row) => {
+    const trames = await call('data:list', 'trame');
+    const hints = new Map(trames.flatMap(templateSections).map((s) => [s.title, s.hints.join(' ; ')]));
+    const sections = splitSections(row.compte_rendu);
+    const structured = sections.some((s) => s.title);
+    const usable = (type) => trames.filter((t) => !type || !t.type_entretien || t.type_entretien === type);
+    const options = (type) => [['', 'Aucune'], ...usable(type).map((t) => [String(t.id), t.nom])];
+    // Choisir une trame ajoute ses rubriques, sans rien perdre de ce qui est saisi.
+    const apply = async (value, el) => {
+      const trame = trames.find((t) => String(t.id) === value);
+      if (!trame) return;
+      const data = Object.fromEntries(new FormData(el));
+      const kept = compose(data).trim();
+      const present = new Set(splitSections(kept).map((s) => s.title));
+      const added = templateSections(trame).filter((s) => !present.has(s.title)).map((s) => `## ${s.title}\n`);
+      edited.delete(el.closest('form') || el);
+      await list.ouvrir({ ...row, ...data, type_entretien: data.type_entretien || trame.type_entretien, compte_rendu: [kept, ...added].filter(Boolean).join('\n') });
+    };
+    const filter = (type, el) => {
+      el.elements.trame.replaceChildren(...options(type).map(([v, text]) => h('option', { value: v }, text)));
+    };
+    const titles = [];
+    const own = structured ? sections.map((s, i) => {
+      titles[i] = s.title;
+      const name = `rubrique${i}`;
+      row[name] = s.text;
+      const hint = hints.get(s.title);
+      return [name, s.title ? `${s.title}${hint ? ` (repères : ${hint})` : ''}` : 'Notes libres', 'large'];
+    }) : [['compte_rendu', 'Compte rendu', 'large']];
+    // Les titres saisis dans une rubrique deviennent des sous-titres : ils ne la coupent pas.
+    const compose = (data) => (structured
+      ? titles.map((title, i) => {
+        const text = String(data[`rubrique${i}`] || '').replace(/^## /gm, '### ');
+        return title ? `## ${title}\n${text}` : text;
+      }).filter(Boolean).join('\n')
+      : String(data.compte_rendu || ''));
+    row.composer = compose;
+    return [['date', 'Date', 'date'], ['personne', 'Personne rencontrée', 'text', 'required'], ['lieu', 'Lieu'], ['duree_min', 'Durée (minutes)', 'number'],
+      ['type_entretien', 'Type d’entretien', 'select', [['', 'Non précisé'], ...window.Missions.TYPES_ENTRETIEN.map((t) => [t, t])], filter],
+      ['trame', 'Ajouter les rubriques d’une trame', 'select', options(row.type_entretien), apply],
+      ...own];
+  };
+  let compose = null;
+  list = collection({
+    table: 'entretien', parent, title: 'Entretiens', empty: 'Aucun entretien enregistré.',
+    fields: async (row) => {
+      const out = await fields(row);
+      compose = row.composer;
+      return out;
+    },
+    save: (data) => call('data:save', 'entretien', { ...data, compte_rendu: compose(data) }),
+    line: (r) => [h('strong', {}, r.personne), h('div', { class: 'muted' }, [r.type_entretien, frDate(r.date), r.lieu, r.duree_min && `${r.duree_min} min`].filter(Boolean).join(' · '))],
+  });
+  return list;
+}
+
 // ── Dessin ─────────────────────────────────────────────
 function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag);

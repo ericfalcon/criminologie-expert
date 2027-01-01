@@ -55,7 +55,9 @@ function init(db) {
     piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER'], ['uid', 'TEXT'], ['transcription', 'TEXT']],
     journal: [['piece_id', 'INTEGER']],
     echange: [['piece_ids', 'TEXT'], ['repond_a', 'INTEGER']],
-    reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT'], ['suivi_auto', 'INTEGER'], ['suivi_delai', 'INTEGER'], ['surligneurs', 'TEXT']],
+    reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT'], ['suivi_auto', 'INTEGER'], ['suivi_delai', 'INTEGER'], ['surligneurs', 'TEXT'], ['trames_proposees', 'INTEGER']],
+    trame: [['type_entretien', 'TEXT']],
+    entretien: [['type_entretien', 'TEXT']],
     piece_note: [['couleur', 'TEXT']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],
@@ -68,6 +70,7 @@ function init(db) {
     for (const [name, type] of list) if (!columns.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
   }
   db.exec("UPDATE mission SET statut = 'En attente de pièces' WHERE statut = 'En attente'; UPDATE mission SET statut = 'Rapport rendu' WHERE statut = 'Rendue'");
+  require('./trames').seed(db);
   db.openedAt = db.prepare('SELECT total_changes() AS n').get().n;
   // Lecture des PDF numérisés qui échouait dans le logiciel : ces pièces sont relues.
   db.prepare("UPDATE piece SET texte_etat = NULL WHERE texte_etat = 'échec : document is not defined'").run();

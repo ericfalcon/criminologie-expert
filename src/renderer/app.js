@@ -702,23 +702,7 @@ async function showMission(id, tab = 'mission') {
       return h('div', {}, frise, list);
     },
 
-    entretiens: () => collection({
-      table: 'entretien', parent, title: 'Entretiens', empty: 'Aucun entretien enregistré.',
-      fields: async (row) => {
-        const trames = row.id ? [] : await call('data:list', 'trame');
-        const fields = [['date', 'Date', 'date'], ['personne', 'Personne rencontrée', 'text', 'required'], ['lieu', 'Lieu'], ['duree_min', 'Durée (minutes)', 'number'], ['compte_rendu', 'Compte rendu', 'large']];
-        if (trames.length) {
-          // Le choix d'une trame remplit le compte rendu s'il est encore vide.
-          const fill = (value, el) => {
-            const area = el.elements.compte_rendu;
-            if (!area.value) area.value = trames.find((t) => String(t.id) === value)?.contenu ?? '';
-          };
-          fields.splice(4, 0, ['trame', 'Partir d’une trame', 'select', [['', 'Aucune'], ...trames.map((t) => [t.id, t.nom])], fill]);
-        }
-        return fields;
-      },
-      line: (r) => [h('strong', {}, r.personne), h('div', { class: 'muted' }, [frDate(r.date), r.lieu, r.duree_min && `${r.duree_min} min`].filter(Boolean).join(' · '))],
-    }),
+    entretiens: () => interviews(parent),
 
     acte: () => {
       const summary = h('div', { class: 'dimensions' });
@@ -1083,8 +1067,8 @@ function showModels() {
     }),
     collection({
       table: 'trame', title: 'Trames d’entretien', empty: 'Aucune trame.',
-      fields: [['nom', 'Nom', 'text', 'required'], ['contenu', 'Contenu', 'large']],
-      line: (r) => h('strong', {}, r.nom),
+      fields: [['nom', 'Nom', 'text', 'required'], ['type_entretien', 'Type d’entretien', 'select', window.Missions.TYPES_ENTRETIEN], ['contenu', 'Rubriques (une par ligne ; les lignes « - » qui suivent une rubrique servent de repères)', 'textarea']],
+      line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, r.type_entretien || 'Type non précisé')],
     }));
 }
 

@@ -60,8 +60,20 @@ let lastPage;
   await click('Entretiens');
   await click('Ajouter');
   await page.getByLabel('Personne rencontrée').fill('Témoin FICTIF');
-  await page.getByLabel('Partir d’une trame').selectOption({ label: 'Premier entretien' });
-  assert.match(await page.locator('textarea[name="compte_rendu"]').inputValue(), /Parcours de vie/);
+  await page.getByLabel('Type d’entretien').selectOption('Premier contact');
+  await page.getByLabel('Ajouter les rubriques d’une trame').selectOption({ label: 'Premier entretien' });
+  await page.locator('textarea[name="rubrique1"]').waitFor({ state: 'attached' });
+  assert.strictEqual(await page.getByLabel('Personne rencontrée').inputValue(), 'Témoin FICTIF');
+  await rediger('rubrique1', 'Enfance à la campagne.');
+  // Le surlignement de la barre d'outils est gardé dans le texte enregistré.
+  await page.evaluate(() => {
+    const editor = window.tinymce.get().find((e) => e.getElement().name === 'rubrique1');
+    editor.execCommand('SelectAll');
+    editor.execCommand('HiliteColor', false, '#fff24d');
+  });
+  await page.waitForFunction(() => document.querySelector('textarea[name="rubrique1"]').value.startsWith('⟦s=jaune|'));
+  await audit('entretien par rubriques');
+  await page.screenshot({ path: path.join(shots, 'entretien.png'), fullPage: true });
   await click('Enregistrer');
   await page.getByText('Témoin FICTIF').waitFor();
 

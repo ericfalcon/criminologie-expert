@@ -162,7 +162,9 @@
   const STATUTS_EXTRAIT = ['Information tirée d’une pièce', 'Déclaration d’une personne', 'Observation du professionnel', 'Hypothèse de travail', 'Analyse', 'Conclusion', 'Fait établi'];
 
   const typeDe = (nom) => TYPES.find((t) => t.nom === nom) || TYPES[0];
-  const api = { SECTIONS, TYPES, STATUTS_EXTRAIT, typeDe };
+  const TYPES_ENTRETIEN = ['Premier contact', 'Personne mise en cause', 'Victime', 'Témoin ou entourage', 'Professionnel', 'Restitution'];
+
+  const api = { TYPES_ENTRETIEN, SECTIONS, TYPES, STATUTS_EXTRAIT, typeDe };
   if (typeof module === 'object') module.exports = api;
   else root.Missions = api;
 })(this);

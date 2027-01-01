@@ -40,7 +40,6 @@ function load(db, { documents = DOCUMENTS } = {}) {
     for (const [nature, libelle] of [['Risque', 'Antécédents de faits similaires'], ['Risque', 'Isolement social'], ['Risque', 'Relation exclusive avec un co-auteur'], ['Protection', 'Soutien familial'], ['Protection', 'Accès à une aide extérieure']]) {
       repo.save(db, 'item', { grille_id: grille.id, nature, libelle });
     }
-    repo.save(db, 'trame', { nom: 'Premier entretien', contenu: 'Présentation du cadre et des limites de la confidentialité\n\nParcours de vie\n\nSituation actuelle\n\nRécit des faits\n\nProjet et perspectives' });
 
     const m = repo.save(db, 'mission', {
       reference: 'DEMO-PAPIN',
