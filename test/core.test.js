@@ -415,7 +415,7 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   // Les extraits de la démonstration sont des reformulations : jamais présentées entre guillemets.
   const demoPage = report.printable(db, m.id, '').page;
   assert.ok(demoPage.includes('docteur Logre') && !demoPage.includes('« La défense'));
-  assert.strictEqual(repo.list(db, 'piece', m.id).filter((p) => p.fichier_nom).length, 0, 'aucun document de tiers dans le logiciel');
+  assert.deepStrictEqual(repo.list(db, 'piece', m.id).filter((p) => p.fichier_nom).map((p) => p.cote), ['P12'], 'seul le document de Gallica est joint');
   const liens = repo.list(db, 'piece', m.id).filter((p) => p.lien);
   assert.ok(liens.length >= 9 && liens.every((p) => p.lien.startsWith('https://')));
   for (const x of repo.list(db, 'extrait', m.id)) repo.remove(db, 'extrait', x.id);
@@ -468,7 +468,7 @@ test('relecture forcée : la reconnaissance remplace le texte déjà présent da
   assert.match(forced.texte, /Valombre/);
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);
-  const piece = repo.list(db, 'piece', m.id)[0];
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Ordonnance' });
   repo.attachFile(db, piece.id, path.join(__dirname, '..', 'essai', 'pieces', 'P1-ordonnance.pdf'));
   repo.retryText(db, piece.id, true);
   assert.strictEqual(repo.nextToRead(db).force, 1);

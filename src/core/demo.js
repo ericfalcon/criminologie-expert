@@ -1,6 +1,11 @@
 'use strict';
 
+const path = require('path');
 const repo = require('./repo');
+
+// Seul document joint : Gallica autorise la réutilisation non commerciale avec mention de la source.
+// Une version payante du logiciel demanderait une licence de la BnF.
+const PETIT_PARISIEN = path.join(__dirname, '..', 'assets', 'demo', 'le-petit-parisien-1933-09-30.pdf');
 
 // Exemple pédagogique tiré d'une affaire ancienne et très étudiée : les sœurs Papin (Le Mans, 1933).
 // Les faits sont résumés de sources publiques ; l'analyse est une illustration, pas une expertise.
@@ -25,14 +30,44 @@ function load(db) {
       echeance: '2027-03-15',
       questions: '1. Quels éléments ont pu permettre le passage à l’acte ?\n2. Comment les quatre dimensions se combinent-elles ?',
       personne_nom: 'Christine Papin',
-      personne_infos: 'Employée de maison au service de la famille Lancelin, au Mans, avec sa sœur Léa.',
+      personne_infos: [
+        'Employée de maison (cuisinière) au service de la famille Lancelin, au Mans ; sa sœur Léa y est femme de chambre. 28 et 22 ans au procès (Le Journal, 30 septembre 1933).',
+        'Enfance à l’orphelinat du Bon Pasteur jusqu’à quinze ans, puis placements (Le Journal, 30 septembre 1933). Environ sept ans chez les Lancelin ; 23 000 francs d’économies, selon le président à l’audience.',
+        'Informations de presse, à vérifier sur les pièces de procédure.',
+      ].join('\n'),
+      discussion: [
+        'Points à vérifier sur les pièces, les sources se contredisant :',
+        '- durée de l’interdiction de séjour de Léa : vingt ans selon Le Journal et L’Humanité, dix ans selon Garcin-Marrou ;',
+        '- prénom de l’avocat Chautemps : Pierre dans la presse de 1933, Frédéric dans le chapitre de 2023 ;',
+        '- origine de la dispute : plomb électrique sauté ou fer à repasser en panne ;',
+        '- préméditation : Le Petit Journal du 9 février demande si un marteau a été acheté pour le crime ;',
+        '- nombre de couteaux : un seul selon Christine, deux selon Léa (Le Petit Journal, 9 février) ;',
+        '- qui attaque : un geste de menace de Mme Lancelin (février) ou, à l’audience, Christine elle-même.',
+      ].join('\n'),
       contexte: 'Affaire réelle de 1933, utilisée comme exemple de démonstration. L’analyse est illustrative : ce document n’est pas une expertise.',
       conclusions: '',
     });
 
-    for (const [role, nom] of [['Mis en cause', 'Christine Papin'], ['Mis en cause', 'Léa Papin'], ['Victime', 'Léonie Lancelin'], ['Victime', 'Geneviève Lancelin']]) {
-      repo.save(db, 'acteur', { mission_id: m.id, role, nom });
-    }
+    for (const [role, nom, note] of [
+      ['Mis en cause', 'Christine Papin', 'Aînée. Condamnée à mort le 29 septembre 1933, graciée en 1934, morte en 1937.'],
+      ['Mis en cause', 'Léa Papin', 'Cadette. Dix ans de travaux forcés ; libérée en 1943, morte en 2001.'],
+      ['Victime', 'Léonie Lancelin', 'Maîtresse de maison, 54 ans selon L’Éclaireur de l’Est.'],
+      ['Victime', 'Geneviève Lancelin', 'Sa fille, 27 ans selon L’Éclaireur de l’Est.'],
+      ['Partie civile', 'M. Lancelin', 'Ancien avoué. Donne l’alerte le 2 février.'],
+      ['Magistrat', 'M. Hébert', 'Juge d’instruction.'],
+      ['Magistrat', 'M. Beucher', 'Président de la cour d’assises.'],
+      ['Magistrat', 'M. Riegert', 'Procureur de la République. Requiert la mort pour Christine, les travaux forcés à perpétuité pour Léa.'],
+      ['Avocat de la défense', 'Me Germaine Brière', 'Défense.'],
+      ['Avocat de la défense', 'Me Pierre Chautemps', 'Défenseur de Léa selon Le Journal.'],
+      ['Avocat de la partie civile', 'Me Moulière', 'Pour la partie civile.'],
+      ['Expert', 'Dr Schutzenberger', 'Médecin aliéniste, asile du Mans. Expert commis.'],
+      ['Expert', 'Dr Baruk', 'Expert commis.'],
+      ['Expert', 'Dr Truelle', 'Expert commis.'],
+      ['Expert', 'Dr Logre', 'Cité par la défense ; n’a pas examiné les accusées.'],
+      ['Expert', 'Dr Chartier (ou Chartais)', 'Médecin légiste ; les deux graphies se lisent dans la presse.'],
+      ['Témoin', 'Commissaire Dupuy', 'Commissaire central.'],
+      ['Témoin', 'Commissaire Namur', 'Commissaire d’arrondissement.'],
+    ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note });
     // Les liens connus : chacun télécharge sa propre copie sur le site d'origine.
     const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/3547/';
     const piece = (cote, titre, origine, lien) => repo.save(db, 'piece', {
@@ -45,6 +80,14 @@ function load(db) {
     const chapitre = piece('P3', 'I. Garcin-Marrou, « Le crime des sœurs Papin : des archives aux discours médiatiques », 2023, p. 389-399', 'Éditions de l’Université de Lorraine, doi:10.62688/edul/b9782384510207/c25', 'https://editions.univ-lorraine.fr/edul/catalog/book/b9782384510207/chapter/209');
 
     for (const [date, description, source] of [
+      ['1931-07-01', 'En 1931 (jour non précisé), les sœurs se plaignent au maire du Mans d’être persécutées ; le commissaire central avertit la famille Lancelin (presse de février 1933).', notice],
+      ['1933-02-03', 'Premier interrogatoire par le juge Hébert, avec le Dr Schutzenberger ; incarcération à la prison du Vert-Galant.', notice],
+      ['1933-02-06', 'Le Dr Schutzenberger déclare qu’il lui faut au moins un mois d’examens.', notice],
+      ['1933-02-08', 'Obsèques des victimes ; nouvel interrogatoire des deux sœurs.', notice],
+      ['1933-06-01', 'Rapport médico-légal des Drs Schutzenberger, Baruk et Truelle : pleine responsabilité.', chapitre],
+      ['1933-10-01', 'Les deux sœurs se pourvoient en cassation.', notice],
+      ['1937-07-01', 'Mort de Christine Papin (1937, jour non précisé ; Chauvaud, cité par Garcin-Marrou).', chapitre],
+      ['1943-07-01', 'Léa est libérée (1943, jour non précisé).', chapitre],
       ['1933-02-02', 'Léonie Lancelin et sa fille Geneviève sont tuées au domicile familial, au Mans.', notice],
       ['1933-07-01', 'Au cours de l’instruction (juillet, jour non précisé), Christine modifie sa version et s’accuse seule.', notice],
       ['1933-09-29', 'Audience et condamnation (les sources divergent d’un jour) : la mort pour Christine, dix ans de travaux forcés pour Léa.', presse],
@@ -72,7 +115,8 @@ function load(db) {
     ]) repo.save(db, 'lien', { mission_id: m.id, source_id: source.id, cible_id: cible.id, libelle, piece_id: notice.id });
 
     // Extraits : des reformulations de la pièce P3, sans numéro de page, l’analyse de l’autrice distinguée des faits.
-    const crime = repo.list(db, 'evenement', m.id)[0];
+    const evenement = (date) => repo.list(db, 'evenement', m.id).find((e) => e.date === date);
+    const crime = evenement('1933-02-02');
     for (const [auteur, statut, texte] of [
       ['I. Garcin-Marrou (2023)', 'Information tirée d’une pièce', 'Le rapport médico-légal du 1er juin 1933, signé des docteurs Schutzenberger, Baruk et Truelle, conclut à la pleine responsabilité des deux sœurs.'],
       ['I. Garcin-Marrou (2023)', 'Information tirée d’une pièce', 'Selon le chapitre, les sœurs disent s’être défendues après un échange avec Mme Lancelin au sujet d’un fer à repasser en panne.'],
@@ -83,7 +127,7 @@ function load(db) {
     // Presse de 1933 : courtes citations relevées sur les coupures.
     // Les images ne sont pas incluses : Criminocorpus réserve leur reproduction.
     const dossier = 'Criminocorpus, document 3547 (pz-502-01)';
-    const verdict = repo.list(db, 'evenement', m.id)[2];
+    const verdict = evenement('1933-09-29');
     piece('D1', 'Dossier de presse complet, 1933 (21 vues)', dossier, LOT1);
     for (const [cote, journal, date, event, lignes] of [
       ['P4', 'Le Journal', '4 février 1933', crime, [['Information tirée d’une pièce', 'Mme Lancelin leur ayant fait une observation pour le plomb électrique sauté et ayant esquissé un geste de menace, Christine s’est jetée sur elle']]],
@@ -108,10 +152,49 @@ function load(db) {
     ]) {
       const article = piece(cote, titre, origine, lien);
       repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur, retenu: 'oui' });
+      if (cote === 'P12') {
+        repo.attachFile(db, article.id, PETIT_PARISIEN);
+        repo.save(db, 'piece', { ...article, note: 'Pages 1 et 2 du journal. Source gallica.bnf.fr / Bibliothèque nationale de France. Réutilisation non commerciale.' });
+      }
     }
 
     // La même peine, avec une durée d'interdiction différente : à vérifier sur les minutes.
     repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, evenement_id: verdict.id, statut: 'Information tirée d’une pièce', auteur: 'I. Garcin-Marrou (2023)', texte: 'Léa Papin est condamnée à dix ans de travaux forcés et dix ans d’interdiction de séjour.', commentaire: 'Reformulation, non citation. L’Humanité du 1er octobre et Le Journal du 30 septembre 1933 indiquent vingt ans : à vérifier sur les minutes.', retenu: 'oui' });
+
+    // Audience et instruction : propos rapportés et reformulations, chacun avec sa source.
+    const source = (cote) => repo.list(db, 'piece', m.id).find((p) => p.cote === cote).id;
+    const police = piece('P14', 'Police Magazine, « Les arracheuses d’yeux », février 1933', 'Criminocorpus, dossier pz-502-02');
+    piece('P15', 'Voilà, Cl. Blanchard, « Justice et folie », 1933', 'Criminocorpus, dossier pz-502-02');
+    const REFORMULE = 'Reformulation, non citation.';
+    for (const [piece_id, auteur, statut, event, texte, commentaire] of [
+      [source('P9'), 'Christine Papin, à l’audience', 'Déclaration d’une personne', crime, 'Elle ne m’a rien dit ; c’est moi qui l’ai attaquée.'],
+      [source('P9'), 'Dr Schutzenberger, à l’audience', 'Déclaration d’une personne', verdict, 'Pour tenir pour folles les sœurs Papin, il faudrait admettre qu’elles le sont devenues le même jour à la même seconde.'],
+      [source('P9'), 'Dr Logre, à l’audience', 'Déclaration d’une personne', verdict, 'Ce geste des accusées est trop exceptionnel pour être normal.'],
+      [source('P9'), 'Dr Logre, à l’audience', 'Hypothèse de travail', verdict, 'Il y a là un diagnostic certain d’épilepsie.'],
+      [source('P9'), 'Le Journal', 'Information tirée d’une pièce', verdict, 'La défense demande un supplément d’enquête, que la cour rejette.', REFORMULE],
+      [source('P9'), 'Le Journal', 'Information tirée d’une pièce', verdict, 'Une ancienne codétenue rapporte une nuit de crise très violente de Christine à la prison.', REFORMULE],
+      [source('P12'), 'Le Petit Parisien', 'Information tirée d’une pièce', verdict, 'Le procureur requiert la mort pour Christine et le bagne à perpétuité pour Léa.', REFORMULE],
+      [source('P7'), 'Léa Papin, selon Le Petit Journal', 'Déclaration d’une personne', crime, 'Léa se plaint de la sévérité de sa patronne, qui l’aurait pincée au bras trois ans plus tôt, et dit avoir juré de se venger.', REFORMULE],
+      [police.id, 'Police Magazine', 'Information tirée d’une pièce', crime, 'Un plomb sauté a plongé la maison dans l’obscurité avant le retour des victimes.', REFORMULE],
+    ]) repo.save(db, 'extrait', { mission_id: m.id, piece_id, auteur, statut, texte, commentaire, evenement_id: event.id, page: 1, retenu: 'oui' });
+
+    const personne = (nom) => noeud(nom, 'Personne');
+    const hebert = personne('Juge Hébert');
+    const briere = personne('Me Brière');
+    const chautemps = personne('Me Chautemps');
+    const logre = personne('Dr Logre');
+    const experts = noeud('Experts commis', 'Organisation');
+    for (const [from, libelle, cible, piece_id] of [
+      [hebert, 'instruit contre', christine, source('P7')], [briere, 'défend', christine, source('P9')], [chautemps, 'défend', lea, source('P9')],
+      [experts, 'jugent responsable', christine, chapitre.id], [logre, 'conteste', experts, source('P9')],
+    ]) repo.save(db, 'lien', { mission_id: m.id, source_id: from.id, cible_id: cible.id, libelle, piece_id });
+
+    for (const [dimension_id, role, description, analyse, cote] of [
+      [2, 'Prédisposant', 'Sentiment de persécution signalé dès 1931.', 'Rapporté par la presse ; à vérifier sur les pièces.', 'P4'],
+      [2, 'Prédisposant', 'Hypothèse d’un trouble (épilepsie, selon le Dr Logre), contre l’avis des experts commis.', 'Hypothèse non retenue par la cour. Le Dr Logre n’a pas examiné les accusées.', 'P9'],
+      [3, 'Prédisposant', 'Enfance en institution, placements dès quinze ans, liens familiaux distendus.', 'Hypothèse à documenter.', 'P9'],
+      [3, 'Précipitant', 'Reproches répétés de la patronne, rapportés par Léa.', 'Récit d’une des mises en cause.', 'P7'],
+    ]) repo.save(db, 'facteur', { mission_id: m.id, dimension_id, role, description, analyse, piece_id: source(cote) });
 
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');

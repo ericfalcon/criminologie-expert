@@ -31,7 +31,7 @@ Vous êtes désigné·e par ordonnance dans une affaire de violences entre d'anc
 
 ## En option : de vrais documents anciens
 
-Chargez l'exemple « affaire Papin » (bouton sur l’accueil « Missions »). Dans « Pièces », « Ouvrir le site source » mène à Criminocorpus ou à Gallica : téléchargez votre propre copie, dans les conditions du site, puis « Joindre un fichier ». Essayez la recherche et la lecture sur ces pages de 1933.
+Chargez l'exemple « affaire Papin » (bouton sur l’accueil « Missions »). Dans « Pièces », *Le Petit Parisien* (P12) est déjà joint (source gallica.bnf.fr / BnF) : essayez la recherche et la lecture dessus. Pour les autres documents, « Ouvrir le site source » mène à Criminocorpus ou à Gallica : téléchargez votre propre copie, dans les conditions du site, puis « Joindre un fichier ». Certaines pièces n'ont pas de lien : leur page n'est pas connue.
 
 ## Vos retours
 

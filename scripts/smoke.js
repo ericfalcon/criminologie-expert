@@ -130,15 +130,15 @@ let lastPage;
   await audit('recherche');
   await click('Ouvrir');
   await page.locator('svg.graph').waitFor();
-  assert.strictEqual(await page.locator('svg.graph line').count(), 5);
-  assert.strictEqual(await page.locator('svg.graph circle, svg.graph rect').count(), 5);
+  assert.strictEqual(await page.locator('svg.graph line').count(), 10);
+  assert.strictEqual(await page.locator('svg.graph circle, svg.graph rect').count(), 10);
   await page.getByText('Christine Papin – travaille à – Maison Lancelin, Le Mans').waitFor();
   await page.screenshot({ path: path.join(shots, 'relations.png'), fullPage: true });
   await audit('relations');
 
   await click('Chronologie');
   await page.locator('.frise li').nth(1).waitFor();
-  assert.strictEqual(await page.locator('svg.axis circle').count(), 4);
+  assert.strictEqual(await page.locator('svg.axis circle').count(), 12);
   await page.screenshot({ path: path.join(shots, 'frise.png'), fullPage: true });
   await audit('frise');
 
