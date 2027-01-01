@@ -80,7 +80,15 @@ function create(file, password) {
 
 function open(file, password) {
   if (!fs.existsSync(file)) throw new Error('Aucune base à ouvrir.');
-  return init(unlock(file, password));
+  const db = init(unlock(file, password));
+  // Changement de mot de passe interrompu : le fichier de secours est refait avec le mot de passe qui ouvre.
+  const pending = `${recovery.sidecar(file)}.nouveau`;
+  if (fs.existsSync(pending)) {
+    const publicKey = db.prepare('SELECT secours_pub AS k FROM reglage WHERE id = 1').get().k;
+    if (publicKey) recovery.write(recovery.sidecar(file), recovery.seal(publicKey, password));
+    fs.rmSync(pending, { force: true });
+  }
+  return db;
 }
 
 function changePassword(db, file, current, next) {
@@ -89,8 +97,17 @@ function changePassword(db, file, current, next) {
   // La clé de secours reste valable : son fichier est refait avec la clé publique.
   const publicKey = db.prepare('SELECT secours_pub AS k FROM reglage WHERE id = 1').get().k;
   const sealed = publicKey && recovery.seal(publicKey, next);
-  db.pragma(`rekey=${quote(next)}`);
-  if (sealed) recovery.write(recovery.sidecar(file), sealed);
+  // Le nouveau fichier de secours est écrit avant le changement : une coupure à tout moment
+  // laisse l'un des deux fichiers en accord avec la base.
+  const pending = `${recovery.sidecar(file)}.nouveau`;
+  if (sealed) recovery.write(pending, sealed);
+  try {
+    db.pragma(`rekey=${quote(next)}`);
+  } catch (err) {
+    fs.rmSync(pending, { force: true });
+    throw err;
+  }
+  if (sealed) fs.renameSync(pending, recovery.sidecar(file));
 }
 
 // Crée une clé de secours et la renvoie : c'est la seule fois qu'elle existe en clair.
@@ -105,7 +122,15 @@ function createRecoveryKey(db, file, password) {
 // Mot de passe perdu : la clé de secours ouvre la base, qui reçoit un nouveau mot de passe.
 function recover(file, key, next) {
   checkNewPassword(next);
-  const current = recovery.unseal(recovery.sidecar(file), key);
+  const pending = `${recovery.sidecar(file)}.nouveau`;
+  let current = recovery.unseal(recovery.sidecar(file), key);
+  if (fs.existsSync(pending)) {
+    try {
+      unlock(file, current, { readonly: true }).close();
+    } catch {
+      current = recovery.unseal(pending, key);
+    }
+  }
   const db = open(file, current);
   try {
     changePassword(db, file, current, next);

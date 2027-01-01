@@ -61,10 +61,27 @@ async function exportMission(db, missionId, parent, now = new Date()) {
   const m = tables.mission[0];
   const stamp = now.toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '');
   const target = path.join(parent, `dossier-${safe(m.reference).replace(/ /g, '_')}-${stamp}`);
-  const work = `${target}.partiel`;
   if (fs.existsSync(target)) throw new Error('Cet export existe déjà.');
-  fs.rmSync(work, { recursive: true, force: true });
-  fs.mkdirSync(work, { recursive: true });
+  // Un dossier de travail neuf, au nom unique : rien d'existant n'est effacé.
+  const work = fs.mkdtempSync(`${target}.partiel-`);
+  try {
+    const result = await writeExport(db, missionId, tables, work, now);
+    fs.renameSync(work, target);
+    repo.log(db, missionId, `Dossier exporté en entier (${result.files} fichiers, non chiffré)`);
+    return { folder: target, ...result };
+  } catch (err) {
+    // Un export interrompu ne laisse pas de pièces en clair derrière lui.
+    try {
+      fs.rmSync(work, { recursive: true, force: true });
+    } catch {
+      throw new Error(`${err.message} Des fichiers en clair restent dans ${work} : supprimez ce dossier.`);
+    }
+    throw err;
+  }
+}
+
+async function writeExport(db, missionId, tables, work, now) {
+  const m = tables.mission[0];
   const hashes = [];
   const warnings = [];
   const add = (name, data) => {
@@ -104,9 +121,7 @@ async function exportMission(db, missionId, parent, now = new Date()) {
     '',
   ].join('\n'));
   fs.writeFileSync(path.join(work, 'empreintes.txt'), hashes.map(([h, name]) => `${h}  ${name}\n`).join(''));
-  fs.renameSync(work, target);
-  repo.log(db, missionId, `Dossier exporté en entier (${hashes.length} fichiers, non chiffré)`);
-  return { folder: target, files: hashes.length, warnings };
+  return { files: hashes.length, warnings };
 }
 
 // Points à regarder avant de clore. Aucun n'est bloquant : le praticien juge.
@@ -144,6 +159,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function close(db, missionId, { conservation, note }, now = new Date()) {
   if (!DATE.test(conservation || '')) throw new Error('Indiquez la date de fin de conservation.');
+  const parsed = new Date(`${conservation}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== conservation) throw new Error('Cette date de conservation n’existe pas.');
   db.transaction(() => {
     const res = db.prepare("UPDATE mission SET statut = 'Archivée', cloture_le = ?, conservation_jusqu = ?, cloture_note = ? WHERE id = ? AND cloture_le IS NULL")
       .run(now.toISOString().slice(0, 10), conservation, String(note || '').trim() || null, missionId);

@@ -152,6 +152,30 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [ ] Dictée vocale ; extraction automatique depuis les ordonnances et documents.
 - [ ] Bibliothèque de référentiels et de grilles.
 
+## Audit du 1er janvier 2027 (révision 1e91398)
+
+Avis de l'audit : pas de dossiers judiciaires réels avant traitement des points prioritaires et validations juridiques et métier.
+
+Corrigé :
+- [x] PDF de plus de 3 000 pages signalé « lecture partielle ».
+- [x] Export interrompu : dossier de travail unique, supprimé en cas d'échec.
+- [x] Chorus Pro : aucune prestation proposée pour une combinaison absente du référentiel.
+- [x] Changement de mot de passe interrompu : la clé de secours reste utilisable.
+- [x] Texte d'un document Word limité à 50 Mo décompressés.
+- [x] Date de conservation inexistante refusée, date passée à confirmer.
+- [x] Tests lancés à chaque envoi.
+
+Reste à faire :
+- [ ] Vérifier dans le processus principal que chaque objet demandé appartient au dossier ouvert.
+- [ ] Limite cumulée à l'import de nombreux courriels ou fichiers.
+- [ ] Reprise de lecture liée à l'empreinte du fichier ; essais d'interruption (lecture, sauvegarde, restauration).
+- [ ] Version de schéma numérotée, migrations transactionnelles et sauvegarde préalable.
+- [ ] Manifeste d'export signé ou horodaté, si un besoin de preuve est confirmé.
+- [ ] Purge des dossiers échus, y compris sauvegardes, exports et brouillons (règles à faire valider).
+- [ ] Essais de pseudonymisation : noms composés, homonymes, en-têtes, contexte identifiant.
+- [ ] Analyse des dépendances et parcours complet dans la compilation automatique.
+- [ ] Validations : TVA et barèmes, référentiel Chorus Pro, modèles, RGPD dont article 10, conservation.
+
 ## Compléments des analyses précédentes
 
 Relevés en relisant toutes les analyses reçues, et absents jusqu'ici de cette feuille de route.

@@ -19,6 +19,7 @@ const money = require('../src/core/money');
 const memoire = require('../src/core/memoire');
 const chorus = require('../src/core/chorus');
 const extract = require('../src/core/extract');
+const { extract: readText } = extract;
 const pseudonym = require('../src/core/pseudonym');
 const { TYPES } = require('../src/core/types');
 
@@ -724,6 +725,76 @@ test('rapport : contradictions et hypothèses, avec exclusion au choix', () => {
   for (const x of repo.list(db, 'hypothese', m.id)) repo.save(db, 'hypothese', { id: x.id, retenu: 'non' });
   assert.ok(!text().includes('Contradictions et corroborations relevées') && !text().includes('Hypothèses examinées'));
   db.close();
+});
+
+test('audit : lecture partielle signalée et document Word borné', async () => {
+  const pdf = fs.readFileSync(path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf'));
+  const pages = [];
+  await readText(pdf, 'a.pdf', (p) => pages.push(p), 1, false, { maxPages: 1 });
+  assert.deepStrictEqual(pages.map((p) => [p.page, p.total]), [[1, 2]]);
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.list(db, 'piece', m.id).find((p) => p.fichier_nom);
+  repo.savePage(db, piece.id, pages[0]);
+  repo.finishReading(db, piece.id);
+  assert.match(repo.get(db, 'piece', piece.id).texte_etat, /partielle : 1 page\(s\) lues sur 2/);
+  repo.savePage(db, piece.id, { page: 2, total: 2, texte: '', ocr: false });
+  repo.finishReading(db, piece.id);
+  assert.strictEqual(repo.get(db, 'piece', piece.id).texte_etat, 'lu');
+  db.close();
+
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  zip.file('word/document.xml', `<w:p>${'a'.repeat(200000)}</w:p>`);
+  const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  await assert.rejects(readText(docx, 'a.docx', () => {}, 1, false, { maxXml: 1000 }), /trop volumineux/);
+  const read = [];
+  await readText(docx, 'a.docx', (p) => read.push(p));
+  assert.strictEqual(read[0].texte.length, 200000);
+});
+
+test('audit : export interrompu sans reste, date impossible, combinaison Chorus inconnue', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-echec-'));
+  const original = report.toBuffer;
+  report.toBuffer = async () => { throw new Error('disque plein'); };
+  try {
+    await assert.rejects(archive.exportMission(db, m.id, out), /disque plein/);
+  } finally {
+    report.toBuffer = original;
+  }
+  assert.deepStrictEqual(fs.readdirSync(out), []);
+  assert.ok(!repo.journal(db, m.id).some((j) => j.action.startsWith('Dossier exporté')));
+  assert.throws(() => archive.close(db, m.id, { conservation: '2030-02-31' }), /n’existe pas/);
+  assert.throws(() => archive.close(db, m.id, { conservation: '2030-13-01' }), /n’existe pas/);
+  assert.deepStrictEqual(chorus.prestations('R92', 'INCONNUE', 'JUGE_D\'INSTRUCTION'), []);
+  assert.ok(chorus.prestations('R92', null, null).length > 10);
+  db.close();
+});
+
+test('audit : coupure pendant le changement de mot de passe', () => {
+  for (const moment of ['avant', 'après']) {
+    const file = tmp();
+    const db = store.create(file, PASSWORD);
+    const key = store.createRecoveryKey(db, file, PASSWORD);
+    const { renameSync, rmSync } = fs;
+    const pragma = db.pragma;
+    // « avant » : arrêt avant le changement ; « après » : arrêt avant la mise en place du nouveau fichier.
+    if (moment === 'avant') db.pragma = () => { fs.rmSync = () => {}; throw new Error('coupure'); };
+    else fs.renameSync = (from, to) => { if (from.endsWith('.secours.nouveau')) throw new Error('coupure'); return renameSync(from, to); };
+    try {
+      assert.throws(() => store.changePassword(db, file, PASSWORD, 'deuxième mot de passe'), /coupure/);
+    } finally {
+      Object.assign(fs, { renameSync, rmSync });
+      db.pragma = pragma;
+    }
+    db.close();
+    assert.ok(fs.existsSync(`${file}.secours.nouveau`), moment);
+    store.recover(file, key, 'troisième mot de passe');
+    assert.ok(!fs.existsSync(`${file}.secours.nouveau`), moment);
+    store.open(file, 'troisième mot de passe').close();
+  }
 });
 
 test('pièce jointe et rapport Word', async () => {

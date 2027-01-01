@@ -2,6 +2,10 @@ name: Build Windows
 
 on:
   workflow_dispatch:
+  # Les tests tournent à chaque envoi ; la compilation reste à la demande.
+  push:
+    branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -18,13 +22,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        if: github.event_name == 'workflow_dispatch'
       # Deux téléchargements distincts : on ne prend que la version voulue.
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: criminologie-expert-portable
           path: dist/CriminologieExpert-Portable-*.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: criminologie-expert-installateur
           path: dist/CriminologieExpert-Setup-*.exe

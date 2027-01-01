@@ -454,6 +454,7 @@ async function showMission(id, tab = 'mission') {
               h('label', {}, 'Note de clôture (pièces définitives, règlements, suites)', note),
               button('Clore le dossier', async () => {
                 if (checks.some((c) => !c.ok) && !window.confirm('Des points restent à voir. Clore quand même ?')) return;
+                if (until.value && until.value < today() && !window.confirm('La date de conservation est déjà passée. Clore quand même ?')) return;
                 await call('dossier:close', id, { conservation: until.value, note: note.value });
                 await showMission(id, 'cloture');
                 toast('Dossier clos.');
@@ -774,7 +775,9 @@ function memoireContent(m, parent, missionForm, refs) {
         const prefill = (value, el) => {
           if (value === 'Indemnité kilométrique' && !el.elements.prix_unitaire.value && expert.taux_km) el.elements.prix_unitaire.value = expert.taux_km;
         };
-        return [['categorie', 'Nature', 'select', CATEGORIES_FRAIS, prefill], ['libelle', 'Désignation', 'text', 'required'], ['quantite', 'Quantité (actes, heures ou kilomètres)', 'number', 'required'], ['prix_unitaire', 'Prix unitaire en euros', 'number', 'required'], ['prestation', 'Type de prestation Chorus Pro (lignes d’honoraires)', 'select', choices(prestations)]];
+        return [['categorie', 'Nature', 'select', CATEGORIES_FRAIS, prefill], ['libelle', 'Désignation', 'text', 'required'], ['quantite', 'Quantité (actes, heures ou kilomètres)', 'number', 'required'], ['prix_unitaire', 'Prix unitaire en euros', 'number', 'required'], ['prestation', prestations.length ? 'Type de prestation Chorus Pro (lignes d’honoraires)' : 'Type de prestation Chorus Pro : ce texte, cette catégorie et cette autorité ne sont pas associés dans le référentiel, vérifiez-les', 'select',
+          // Un type déjà saisi reste visible, pour ne pas l'effacer en silence.
+          [...choices(prestations), ...(row.prestation && !prestations.some((p) => p[0] === row.prestation) ? [[row.prestation, `${row.prestation} (non prévu)`]] : [])]]];
       },
       line: (r) => [h('strong', {}, r.libelle), h('div', { class: 'muted' }, `${r.categorie} · ${r.quantite} × ${r.prix_unitaire} €`)],
     }),

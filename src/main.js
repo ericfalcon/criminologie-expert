@@ -46,7 +46,8 @@ function stopReading() {
 }
 
 function finish(id, state) {
-  repo.setTextState(db, id, state);
+  if (state === 'lu') repo.finishReading(db, id);
+  else repo.setTextState(db, id, state);
   reading = null;
   notify(id);
   readNext();

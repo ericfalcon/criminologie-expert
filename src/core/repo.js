@@ -292,6 +292,12 @@ const unread = (db) => db.prepare('SELECT count(*) AS n FROM piece WHERE fichier
 
 const setTextState = (db, pieceId, state) => db.prepare('UPDATE piece SET texte_etat = ? WHERE id = ?').run(state, pieceId);
 
+// Une pièce n'est « lue » que si toutes ses pages l'ont été.
+function finishReading(db, pieceId) {
+  const row = db.prepare('SELECT texte_pages AS total, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS done FROM piece WHERE id = ?').get(pieceId);
+  setTextState(db, pieceId, row && row.total > row.done ? `lecture partielle : ${row.done} page(s) lues sur ${row.total}, les suivantes ne sont ni cherchées ni affichées` : 'lu');
+}
+
 // `force` : reconnaître les pages d'un PDF même s'il porte déjà un texte.
 function retryText(db, pieceId, force = false) {
   db.transaction(() => {
@@ -418,4 +424,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

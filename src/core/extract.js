@@ -6,6 +6,8 @@ const path = require('path');
 
 const MAX_PAGES = 3000;
 const MAX_PIXELS = 4000;
+// Taille maximale du texte d'un document Word une fois décompressé.
+const MAX_XML = 50 * 1024 * 1024;
 const dirOf = (name) => path.dirname(require.resolve(`${name}/package.json`));
 
 async function recognizer() {
@@ -45,7 +47,7 @@ async function prepare(data) {
   return canvas.toBuffer('image/png');
 }
 
-async function pdf(data, from, emit, ocr, force) {
+async function pdf(data, from, emit, ocr, force, maxPages) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = require('@napi-rs/canvas');
   // pdfjs exige des chemins terminés par « / », y compris sous Windows.
@@ -56,8 +58,9 @@ async function pdf(data, from, emit, ocr, force) {
   });
   const doc = await task.promise;
   try {
-    const total = Math.min(doc.numPages, MAX_PAGES);
-    for (let n = from; n <= total; n++) {
+    // `total` reste le nombre réel : une lecture plafonnée doit se voir.
+    const total = doc.numPages;
+    for (let n = from; n <= Math.min(total, maxPages); n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       let text = tidy(content.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join(''));
@@ -84,12 +87,31 @@ async function pdf(data, from, emit, ocr, force) {
   }
 }
 
-async function docx(data) {
+// Lu par morceaux et arrêté au plafond : un fichier très compressé ne sature pas la mémoire.
+function inflate(entry, max) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    const stream = entry.nodeStream('nodebuffer');
+    stream.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > max) {
+        stream.pause();
+        reject(new Error('Document Word trop volumineux pour être lu.'));
+      } else chunks.push(chunk);
+    });
+    stream.on('error', reject);
+    stream.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    stream.resume();
+  });
+}
+
+async function docx(data, maxXml) {
   const zip = await require('jszip').loadAsync(data);
   const entry = zip.file('word/document.xml');
   if (!entry) throw new Error('Document Word illisible.');
   const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-  return (await entry.async('string'))
+  return (await inflate(entry, maxXml))
     .replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, ' ').replace(/<[^>]+>/g, '')
     .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
 }
@@ -97,7 +119,7 @@ async function docx(data) {
 // `emit` reçoit chaque page ; `from` permet de reprendre une lecture interrompue ;
 // `force` ignore le texte déjà présent dans un PDF.
 // Renvoie false si le format n'est pas pris en charge.
-async function extract(data, name, emit, from = 1, force = false) {
+async function extract(data, name, emit, from = 1, force = false, { maxPages = MAX_PAGES, maxXml = MAX_XML } = {}) {
   const type = kind(data, name);
   if (!type) return false;
   let worker = null;
@@ -106,9 +128,9 @@ async function extract(data, name, emit, from = 1, force = false) {
     return (await worker.recognize(image)).data.text;
   };
   try {
-    if (type === 'pdf') await pdf(data, from, emit, ocr, force);
+    if (type === 'pdf') await pdf(data, from, emit, ocr, force, maxPages);
     else {
-      const text = type === 'image' ? await ocr(await prepare(data)) : type === 'docx' ? await docx(data) : data.toString('utf8');
+      const text = type === 'image' ? await ocr(await prepare(data)) : type === 'docx' ? await docx(data, maxXml) : data.toString('utf8');
       emit({ page: 1, total: 1, texte: tidy(text), ocr: type === 'image' });
     }
   } finally {

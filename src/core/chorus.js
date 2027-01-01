@@ -11,10 +11,12 @@ const amount = (cents) => (cents / 100).toFixed(2).replace('.', ',');
 const label = (list, code) => list.find((x) => x[0] === code)?.[1] || '';
 const HONORAIRES = /^Honoraires/;
 
-// Prestations autorisées pour ce texte, cette catégorie et cette autorité ; toutes, si l'un manque.
+// Prestations prévues pour ce texte, cette catégorie et cette autorité. Toutes tant que l'un manque ;
+// aucune si la combinaison ne figure pas au référentiel.
 function prestations(texte, categorie, autorite) {
   const codes = new Set(ref.combinaisons.filter((c) => c[0] === texte && c[1] === categorie && c[2] === autorite).map((c) => c[3]));
-  return codes.size ? ref.prestations.filter((p) => codes.has(p[0])) : ref.prestations;
+  if (!texte || !categorie || !autorite) return ref.prestations;
+  return ref.prestations.filter((p) => codes.has(p[0]));
 }
 
 const lists = () => ({
