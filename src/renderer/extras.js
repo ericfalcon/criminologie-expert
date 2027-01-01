@@ -265,7 +265,7 @@ async function showPieceText(missionId, pieceId, target, start = null) {
     h('span', {}, `Pages ${shown[0]?.page} à ${shown[shown.length - 1]?.page} sur ${total}`),
     from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, Math.max(0, from - 500))),
     from + shown.length < total && button('Pages suivantes', () => leave() && showPieceText(missionId, pieceId, null, from + shown.length)));
-  layout('missions', h('h1', {}, name),
+  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, name),
     h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'))),
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
@@ -329,7 +329,7 @@ async function showPseudonyms(missionId) {
     preview.querySelector('h2').focus();
   };
   holder.append(list());
-  layout('missions', h('h1', {}, 'Version pseudonymisée'),
+  ecranDossier(missionId, 'Rédaction du rapport', h('h1', {}, 'Version pseudonymisée'),
     h('p', {}, button('Retour au rapport', () => showMission(missionId, 'rapport'))),
     h('p', { class: 'muted' }, 'Pour un enseignement, une publication ou un envoi à un tiers. Un détail (métier, date, lieu, fait connu) peut suffire à identifier quelqu’un : ce document reste une donnée personnelle et doit être relu en entier.'),
     button('Proposer depuis le dossier', async () => {

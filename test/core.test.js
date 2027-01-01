@@ -13,6 +13,7 @@ const analyse = require('../src/core/analyse');
 const trace = require('../src/core/trace');
 const notes = require('../src/core/notes');
 const classer = require('../src/core/classer');
+const suivi = require('../src/core/suivi');
 const { render } = require('../src/core/extract');
 const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
@@ -1083,6 +1084,33 @@ test('classement proposé à valider, et réponse rattachée à son envoi', () =
   const sent = repo.save(db, 'echange', { mission_id: m.id, sens: 'Envoyé', objet: 'Demande' });
   const answer = repo.save(db, 'echange', { mission_id: m.id, sens: 'Reçu', objet: 'Réponse', repond_a: sent.id });
   assert.strictEqual(repo.get(db, 'echange', answer.id).repond_a, sent.id);
+  db.close();
+});
+
+test('temps compté automatiquement : cumul, chronomètre prioritaire, dossier clos', () => {
+  const file = tmp();
+  let db = store.create(file, PASSWORD);
+  const m = demo.load(db);
+  const before = repo.list(db, 'temps', m.id).length;
+  assert.ok(suivi.enabled(db));
+  assert.ok(suivi.add(db, m.id, 'Analyse', 2, '2026-05-04'));
+  suivi.add(db, m.id, 'Analyse', 3, '2026-05-04');
+  const rows = repo.list(db, 'temps', m.id).filter((r) => r.auto);
+  assert.deepStrictEqual([rows.length, rows[0].minutes, rows[0].facture], [1, 5, 0]);
+  repo.save(db, 'temps', { id: rows[0].id, facture: 1 });
+  suivi.add(db, m.id, 'Analyse', 1, '2026-05-04');
+  assert.strictEqual(repo.list(db, 'temps', m.id).length, before + 2, 'une ligne facturée n’est plus modifiée');
+  for (const bad of [0, -1, 61, 'x']) assert.ok(!suivi.add(db, m.id, 'Analyse', bad));
+  repo.startChrono(db, m.id, 'Entretien');
+  assert.ok(!suivi.add(db, m.id, 'Analyse', 2));
+  repo.stopChrono(db);
+  suivi.setEnabled(db, false);
+  db.close();
+  db = store.open(file, PASSWORD);
+  assert.ok(!suivi.enabled(db) && !suivi.add(db, m.id, 'Analyse', 2));
+  suivi.setEnabled(db, true);
+  db.prepare("UPDATE mission SET statut = 'Archivée' WHERE id = ?").run(m.id);
+  assert.ok(!suivi.add(db, m.id, 'Analyse', 2));
   db.close();
 });
 

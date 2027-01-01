@@ -111,7 +111,7 @@ async function showViewer(missionId, piece, number = 1) {
 
   const exporter = (text, format) => button(text, async () => { if (await call('note:export', piece.id, format)) toast('Relevé exporté. Il n’est pas chiffré.'); });
 
-  layout('missions', h('h1', {}, name),
+  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, name),
     h('p', {}, button('Retour aux pièces', back)),
     pager,
     h('p', { class: 'muted' }, page.lignes.length ? 'Cliquez les lignes à surligner. Le fichier n’est pas modifié : les annotations sont rangées à part.'

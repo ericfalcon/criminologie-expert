@@ -20,6 +20,7 @@ const trace = require('./core/trace');
 const versions = require('./core/versions');
 const notes = require('./core/notes');
 const classer = require('./core/classer');
+const suivi = require('./core/suivi');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -515,6 +516,9 @@ handle('pseudo:export', async (missionId, format) => {
   return target;
 });
 handle('journal:list', (missionId) => repo.journal(opened(), missionId));
+handle('suivi:state', () => suivi.enabled(opened()));
+handle('suivi:enable', (value) => suivi.setEnabled(opened(), value));
+handle('suivi:add', (missionId, activite, minutes) => suivi.add(opened(), missionId, activite, minutes));
 handle('chrono:state', () => repo.chrono(opened()));
 handle('chrono:start', (missionId, activite) => repo.startChrono(opened(), missionId, activite));
 handle('chrono:stop', () => repo.stopChrono(opened()));

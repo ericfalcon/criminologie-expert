@@ -234,12 +234,27 @@ let lastPage;
   await page.getByText('Relancer le commanditaire').waitFor();
   await audit('suivi');
   await page.screenshot({ path: path.join(shots, 'suivi.png'), fullPage: true });
-  await click('Pilotage');
-  await page.getByText('En retard ou à relancer (1)').waitFor();
-  await audit('pilotage');
-  await page.screenshot({ path: path.join(shots, 'pilotage.png'), fullPage: true });
+  await click('Accueil');
+  await page.getByRole('heading', { name: 'À faire' }).waitFor();
+  await page.getByText('En retard', { exact: true }).waitFor();
+  await audit('accueil');
+  await page.screenshot({ path: path.join(shots, 'accueil.png'), fullPage: true });
   await click('Marquer faite');
-  await page.getByText('En retard ou à relancer (0)').waitFor();
+  await toast('Tâche faite.');
+  assert.strictEqual(await page.getByText('En retard', { exact: true }).count(), 0);
+
+  // Temps compté seul dans un dossier, pas sur l'accueil.
+  await page.evaluate(() => minuteur.compter(600));
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Pièces');
+  await page.getByText('Pièces reçues').waitFor();
+  await page.evaluate(() => minuteur.compter(125));
+  await click('Temps et honoraires');
+  await page.getByText('Lecture des pièces · 2 min · automatique').waitFor();
+  assert.strictEqual(await page.getByText('· 10 min · automatique').count(), 0);
+  assert.ok(await page.getByLabel('Compter le temps automatiquement').isChecked());
+  await audit('temps et suivi automatique');
   await click('Paramètres');
   await click('Grilles et trames');
   await page.getByText('Listes de contrôle types').waitFor();
@@ -462,8 +477,8 @@ let lastPage;
   await click('Rapport');
   await page.getByText('Rapport exporté en PDF').waitFor();
 
-  await click('Missions');
-  await page.getByText('Derniers dossiers consultés').waitFor();
+  await click('Accueil');
+  await page.getByRole('heading', { name: 'Reprendre' }).waitFor();
   await page.screenshot({ path: path.join(shots, 'tableau.png'), fullPage: true });
   await audit('tableau de bord');
 

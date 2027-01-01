@@ -3,7 +3,7 @@
 // Anciennes versions d'une pièce, rapports figés, et comparaison ligne à ligne.
 function textDiff(missionId, title, result, back, notes = []) {
   const sign = { '+': 'Ajouté : ', '-': 'Retiré : ' };
-  layout('missions', h('h1', {}, title),
+  ecranDossier(missionId, 'Analyse', h('h1', {}, title),
     h('div', { class: 'row' }, button('Retour', back)),
     h('p', {}, `${result.ajoutees} ligne(s) ajoutée(s), ${result.retirees} ligne(s) retirée(s).`),
     [...notes, result.approximate && 'Le texte est trop long pour un alignement exact : seules les lignes disparues ou apparues sont listées.',
@@ -27,7 +27,7 @@ async function showVersions(missionId, piece) {
       r.lisible && !r.complet && 'Le texte d’au moins un des deux fichiers est incomplet : des différences peuvent manquer ou être trompeuses.',
     ]);
   };
-  layout('missions', h('h1', {}, `Versions précédentes – ${name}`),
+  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, `Versions précédentes – ${name}`),
     h('div', { class: 'row' }, button('Retour aux pièces', back)),
     h('p', { class: 'muted' }, 'Quand vous remplacez le fichier d’une pièce, l’ancien est gardé ici, chiffré comme le reste.'),
     rows.length ? rows.map((v) => h('div', { class: 'card' },

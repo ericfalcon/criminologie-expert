@@ -53,7 +53,8 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 ## Piloter
 
 - **Suivi** (onglet d'un dossier) : étape, tâches (personne, échéance, priorité, relance), liste de contrôle, décisions et leurs raisons.
-- **Pilotage** : les tâches en retard ou à relancer de tous les dossiers ouverts, les tâches à venir, les dossiers par étape.
+- **Accueil** : à faire (tâches en retard, pièces à relancer, réévaluations), à venir (échéances, audiences, convocations, tâches), reprendre un dossier. La liste des missions, filtrable par type, statut et étape, est à part.
+- **Temps automatique** : compté pendant le travail dans un dossier, par jour et par activité, marqué « automatique ». Il s'arrête après 5 minutes sans action ou quand la fenêtre passe au second plan, et pendant que le chronomètre tourne. Il n'est donc pas compté quand vous rédigez dans Word ou écoutez un enregistrement sans toucher au poste : vérifiez avant de facturer. Désactivable dans « Temps et honoraires ».
 - Étapes et listes types se règlent dans « Paramètres › Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 
@@ -94,7 +95,7 @@ Onglet « Transmissions » du dossier :
 
 - **Qui a reçu quoi** : tableau des pièces par destinataire. Il se remplit en notant une transmission (courrier, recommandé, plateforme…) ou en marquant un brouillon de courriel comme envoyé. Une case vide veut dire « rien de noté », pas « non reçue ». Un fichier remplacé depuis l'envoi est signalé. Supprimer l'échange du registre retire aussi ses lignes du tableau.
 - **Bordereau** des pièces (Word, PDF) et **rapport de traçabilité** (PDF) : ils rapportent ce que le logiciel a enregistré, sans garantir l'authenticité ni la recevabilité. Ils contiennent les noms en clair.
-- **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent au pilotage.
+- **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent à l'accueil.
 - Chaque pièce a un identifiant fixe (PC-…), et un fichier importé deux fois dans un dossier est signalé.
 
 ## Se repérer dans un dossier
@@ -137,7 +138,7 @@ Le dossier [essai](essai/) contient un dossier entièrement fictif (six pièces)
 - **Missions** : annuaire des commanditaires, questions posées, échéances, temps passé et honoraires indicatifs.
 - **Dossier judiciaire** : numéro de parquet ou RG, juridiction, magistrat, parties et intervenants, date d'audience.
 - **Pièces** : glisser-déposer ou importation multiple, étiquettes.
-- **Quotidien** : tableau de bord, chronomètre, temps non facturé, journal des exports, Ctrl+L pour masquer l'écran sans perdre les saisies.
+- **Quotidien** : accueil, temps automatique, chronomètre, temps non facturé, journal des exports, Ctrl+L pour masquer l'écran sans perdre les saisies.
 - **Constats** : incohérences, risques et recommandations classés par priorité.
 - **Dossier** : personne évaluée, pièces reçues (fichiers joints), chronologie des faits.
 - **Entretiens** : trames personnalisables et comptes rendus.

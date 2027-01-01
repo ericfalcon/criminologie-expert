@@ -143,6 +143,8 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
 
 // ── Verrouillage ───────────────────────────────────────
 async function showLock() {
+  minuteur.hors();
+  minuteur.restes.clear();
   removeMask();
   edited.clear();
   const state = await call('session:state');
@@ -202,7 +204,7 @@ function showRecovery() {
 // ── Mise en page ───────────────────────────────────────
 // Les rubriques du menu principal qui regroupent plusieurs écrans, avec leur menu latéral.
 const GROUPES = {
-  Missions: { liste: ['Liste des missions', () => showHome()], contacts: ['Commanditaires', () => showContacts()] },
+  Missions: { liste: ['Liste des missions', () => showMissions()], contacts: ['Commanditaires', () => showContacts()] },
   Paramètres: {
     modeles: ['Grilles et trames', () => showModels()],
     rapports: ['Modèles de rapport', () => showReportModels()],
@@ -211,6 +213,7 @@ const GROUPES = {
 };
 
 function layout(active, ...content) {
+  minuteur.hors();
   const nav = (id, text, fn) => {
     const here = active === id || active in (GROUPES[text] || {});
     const b = button(text, async () => { if (leave()) await fn(); }, here ? 'active' : '');
@@ -229,8 +232,8 @@ function layout(active, ...content) {
     h('header', {},
       h('strong', {}, 'Criminologie Expert'),
       h('nav', { 'aria-label': 'Menu principal' },
-      nav('missions', 'Missions', () => showHome()),
-      nav('pilotage', 'Pilotage', () => showPilot()),
+      nav('accueil', 'Accueil', () => showHome()),
+      nav('missions', 'Missions', () => showMissions()),
       nav('recherche', 'Recherche', showSearch),
       nav('parametres', 'Paramètres', showModels),
       button('Verrouiller', async () => { if (leave()) await lockNow(); }))),
@@ -282,6 +285,7 @@ window.addEventListener('keydown', (e) => {
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault());
 
 async function lockNow() {
+  await minuteur.solder().catch(() => {});
   const warning = await call('session:lock');
   await showLock();
   if (warning) toast(warning, true);
@@ -326,15 +330,22 @@ async function missionFields() {
   ];
 }
 
-async function showHome(filter = '', statut = '') {
-  const [missions, contacts, fields, reviews, backup] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews'), call('backup:state')]);
-  const board = await call('data:dashboard');
-  const safety = await call('safety:state');
-  const pending = (await call('pilot:overview')).tasks;
-  const overdue = pending.filter((t) => t.retard).length;
-  const chase = pending.filter((t) => t.aRelancer).length;
+async function newMission() {
+  const fields = await missionFields();
+  layout('missions', h('h1', {}, 'Nouvelle mission'), form(fields, {}, async (data) => {
+    const m = await call('data:save', 'mission', data);
+    await showMission(m.id);
+  }, [button('Annuler', async () => { if (leave()) await showHome(); })]));
+}
+
+const exampleButton = (missions) => !missions.some((x) => x.reference === 'DEMO-PAPIN')
+  && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showMissions(); });
+
+// L'accueil : ce qui presse, ce qui vient, et où reprendre, tous dossiers confondus.
+async function showHome(personne = '') {
+  const [missions, reviews, backup, board, safety, data] = await Promise.all([call('data:list', 'mission'), call('data:reviews'), call('backup:state'), call('data:dashboard'), call('safety:state'), call('pilot:overview')]);
   const old = (date, days) => !date || Date.now() - new Date(date) > days * 86400000;
-  const todo = [
+  const alerts = [
     !backup.folder && 'La sauvegarde automatique n’est pas activée.',
     backup.missing && 'Le dossier de sauvegarde est introuvable.',
     backup.age > 7 && `La dernière sauvegarde date de ${backup.age} jours.`,
@@ -343,63 +354,94 @@ async function showHome(filter = '', statut = '') {
     missions.length > 0 && old(safety.verification, 30) && 'Les fichiers n’ont pas été vérifiés depuis 30 jours.',
     safety.verification && !safety.verificationOk && 'La dernière vérification a trouvé une anomalie.',
   ].filter(Boolean);
-  const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
   const closed = (m) => m.statut === 'Rapport rendu' || m.statut === 'Archivée';
   const dates = missions.filter((m) => !closed(m)).flatMap((m) => [['Rapport à rendre', m.echeance], ['Audience', m.date_audience]]
-    .filter(([, date]) => date && (date >= today() || date === m.echeance))
-    .map(([label, date]) => ({ label, date, m })));
-  const upcoming = dates.sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
-  const shown = missions.filter((m) => (!filter || typeDe(m.type).nom === filter) && (!statut || m.statut === statut));
-  const status = h('select', { 'aria-label': 'Filtrer par statut' }, h('option', { value: '' }, 'Tous les statuts'), STATUTS.map((s) => h('option', { value: s }, s)));
-  status.value = statut;
-  status.addEventListener('change', guard(() => showHome(filter, status.value)));
-  const select = h('select', { 'aria-label': 'Filtrer par type' }, h('option', { value: '' }, 'Tous les types'), TYPES.map((t) => h('option', { value: t.nom }, t.nom)));
-  select.value = filter;
-  select.addEventListener('change', guard(() => showHome(select.value, statut)));
+    .filter(([, date]) => date).map(([label, date]) => ({ label, date, m }))).sort((a, b) => a.date.localeCompare(b.date));
+  const link = (text, fn) => button(text, fn, 'link');
+  const dateLine = (u, late) => h('div', { class: late ? 'late' : '' }, `${frDate(u.date)}${late ? ' (dépassée)' : ''} · ${u.label} · `, link(u.m.reference, () => showMission(u.m.id)));
+  const review = (r) => h('div', {}, `${frDate(r.prochaine)} · Réévaluation (${r.grille_nom}) · `, link(r.reference, () => showMission(r.mission_id, 'evaluations')));
 
+  const people = [...new Set(data.tasks.map((t) => t.personne).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const tasks = data.tasks.filter((t) => !personne || t.personne === personne);
+  const who = h('select', {}, h('option', { value: '' }, 'Tout le monde'), people.map((p) => h('option', { value: p }, p)));
+  who.value = personne;
+  who.addEventListener('change', guard(() => showHome(who.value)));
+  const card = (t) => describeCard(h('div', { class: 'card row' },
+    h('div', { class: 'grow' },
+      h('strong', {}, t.titre),
+      h('div', { class: t.retard || t.aRelancer ? 'late' : 'muted' }, [t.retard && 'En retard', t.aRelancer && 'À relancer'].filter(Boolean).join(' · ')),
+      h('div', { class: 'muted' }, `${t.reference} · ${taskDetail(t)}`)),
+    button('Marquer faite', async () => {
+      await call('data:save', 'tache', { id: t.id, etat: 'Faite' });
+      await showHome(personne);
+      toast('Tâche faite.');
+    }),
+    button('Ouvrir le dossier', () => showMission(t.mission_id, 'suivi'))));
+
+  const urgent = [
+    ...tasks.filter((t) => t.retard || t.aRelancer).map(card),
+    ...dates.filter((u) => u.label === 'Rapport à rendre' && u.date < today()).map((u) => dateLine(u, true)),
+    ...data.chase.map((a) => h('div', {}, 'Pièce à relancer : ', link(`${a.reference} · ${a.libelle}${a.demandee_a ? ` (demandée à ${a.demandee_a})` : ''}`, () => showMission(a.mission_id, 'transmissions')), ` · relance du ${frDate(a.relance)}`)),
+    ...reviews.filter((r) => r.prochaine <= today()).map(review),
+  ];
+  const coming = [
+    ...dates.filter((u) => u.date >= today()).slice(0, 8).map((u) => dateLine(u, false)),
+    ...data.meetings.map((c) => h('div', {}, `${frDate(c.date)}${c.heure ? ` à ${c.heure}` : ''} · Convocation · `, link(`${c.reference} · ${c.personne}`, () => showMission(c.mission_id, 'transmissions')))),
+    ...reviews.filter((r) => r.prochaine > today()).slice(0, 5).map(review),
+  ];
+  const next = tasks.filter((t) => !t.retard && !t.aRelancer);
+
+  layout('accueil',
+    h('div', { class: 'row' },
+      h('h1', { class: 'grow' }, 'Accueil'),
+      exampleButton(missions),
+      button('Nouvelle mission', newMission, 'primary')),
+    alerts.length > 0 && h('div', { class: 'card row' },
+      h('div', { class: 'grow late' }, alerts.map((t) => h('div', {}, t))),
+      button('Ouvrir la sécurité', showSettings)),
+    safety.expires.length > 0 && h('div', { class: 'card' },
+      h('strong', {}, 'Durée de conservation dépassée'),
+      safety.expires.map((x) => h('div', {}, link(`${x.reference} · ${x.titre} (jusqu’au ${frDate(x.conservation_jusqu)})`, () => showMission(x.id, 'cloture'))))),
+    people.length > 0 && h('label', { class: 'card' }, 'Tâches confiées à', who),
+    h('h2', {}, 'À faire'),
+    urgent.length ? urgent : h('p', { class: 'muted' }, 'Rien en retard.'),
+    h('h2', {}, 'À venir'),
+    coming.length > 0 && h('div', { class: 'card' }, coming),
+    next.map(card),
+    !coming.length && !next.length && h('p', { class: 'muted' }, 'Rien de prévu.'),
+    h('h2', {}, 'Reprendre'),
+    board.recent.length ? h('div', { class: 'card' }, board.recent.map((r) => h('div', {}, link(`${r.reference} · ${r.titre}`, () => showMission(r.id)))))
+      : h('p', { class: 'muted' }, missions.length ? 'Aucun dossier consulté pour le moment.' : 'Aucune mission. Créez-en une, ou chargez l’exemple.'),
+    h('p', { class: 'muted' }, `Temps non facturé : ${duration(board.unbilled.minutes)} · ${euros(board.unbilled.amount)} à titre indicatif.`,
+      board.chrono && [' ', link(`Chronomètre en cours : ${board.chrono.reference}`, () => showMission(board.chrono.mission_id, 'temps'))]));
+}
+
+async function showMissions(filter = '', statut = '', etape = '') {
+  const [missions, contacts, etapes] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), call('data:list', 'etape')]);
+  const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
+  const closed = (m) => m.statut === 'Rapport rendu' || m.statut === 'Archivée';
+  const shown = missions.filter((m) => (!filter || typeDe(m.type).nom === filter) && (!statut || m.statut === statut) && (!etape || String(m.etape_id) === etape));
+  const pick = (label, value, options, change) => {
+    const select = h('select', { 'aria-label': label }, options.map(([v, text]) => h('option', { value: v }, text)));
+    select.value = value;
+    select.addEventListener('change', guard(() => change(select.value)));
+    return h('div', { class: 'grow' }, select);
+  };
   layout('liste',
     h('div', { class: 'row' },
       h('h1', { class: 'grow' }, 'Missions'),
-      !missions.some((x) => x.reference === 'DEMO-PAPIN') && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showHome(); }),
-      button('Nouvelle mission', () => layout('missions', h('h1', {}, 'Nouvelle mission'), form(fields, {}, async (data) => {
-        const m = await call('data:save', 'mission', data);
-        await showMission(m.id);
-      }, [button('Annuler', async () => { if (leave()) await showHome(); })])), 'primary')),
-    todo.length > 0 && h('div', { class: 'card row' },
-      h('div', { class: 'grow late' }, todo.map((t) => h('div', {}, t))),
-      button('Ouvrir la sécurité', showSettings)),
-    (overdue > 0 || chase > 0) && h('div', { class: 'card row' },
-      h('span', { class: 'grow late' }, [overdue && `${overdue} tâche(s) en retard`, chase && `${chase} relance(s) à faire`].filter(Boolean).join(' · ')),
-      button('Ouvrir le pilotage', () => showPilot())),
-    safety.expires.length > 0 && h('div', { class: 'card' },
-      h('strong', {}, 'Durée de conservation dépassée'),
-      safety.expires.map((x) => h('div', {}, button(`${x.reference} · ${x.titre} (jusqu’au ${frDate(x.conservation_jusqu)})`, () => showMission(x.id, 'cloture'), 'link')))),
-    missions.length > 0 && h('div', { class: 'dimensions' },
-      h('section', { class: 'card' },
-        h('h2', {}, 'Échéances et audiences'),
-        upcoming.length ? upcoming.map((u) => h('div', { class: u.date < today() ? 'late' : '' }, `${frDate(u.date)}${u.date < today() ? ' (dépassée)' : ''} · ${u.label} · ${u.m.reference}`)) : h('p', { class: 'muted' }, 'Rien à venir.')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Derniers dossiers consultés'),
-        board.recent.length ? board.recent.map((r) => h('div', {}, button(`${r.reference} · ${r.titre}`, () => showMission(r.id), 'link'))) : h('p', { class: 'muted' }, 'Aucun pour le moment.')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Temps non facturé'),
-        h('p', {}, `${duration(board.unbilled.minutes)} · ${euros(board.unbilled.amount)} à titre indicatif`),
-        board.chrono && button(`Chronomètre en cours : ${board.chrono.reference}`, () => showMission(board.chrono.mission_id, 'temps'), 'link')),
-      h('section', { class: 'card' },
-        h('h2', {}, 'Sauvegarde'),
-        h('p', {}, backup.last ? `Dernière copie automatique : ${backup.last}.` : 'Aucune copie automatique pour le moment.'))),
-    reviews.length > 0 && h('div', { class: 'card' },
-      h('strong', {}, 'Réévaluations à prévoir'),
-      reviews.slice(0, 5).map((r) => h('div', { class: 'row' },
-        h('span', { class: r.prochaine <= today() ? 'grow late' : 'grow' }, `${frDate(r.prochaine)}${r.prochaine <= today() ? ' (à faire)' : ''} · ${r.reference} · ${r.grille_nom}`),
-        button('Voir', () => showMission(r.mission_id, 'evaluations'))))),
-    missions.length > 0 && h('div', { class: 'row filter' }, h('div', { class: 'grow' }, select), h('div', { class: 'grow' }, status)),
+      exampleButton(missions),
+      button('Nouvelle mission', newMission, 'primary')),
+    missions.length > 0 && h('div', { class: 'row filter' },
+      pick('Filtrer par type', filter, [['', 'Tous les types'], ...TYPES.map((t) => [t.nom, t.nom])], (v) => showMissions(v, statut, etape)),
+      pick('Filtrer par statut', statut, [['', 'Tous les statuts'], ...STATUTS.map((s) => [s, s])], (v) => showMissions(filter, v, etape)),
+      pick('Filtrer par étape', etape, [['', 'Toutes les étapes'], ...etapes.map((e) => [String(e.id), `${e.nom} (${missions.filter((m) => m.etape_id === e.id && !closed(m)).length})`])], (v) => showMissions(filter, statut, v))),
     shown.length ? shown.map((m) => describeCard(h('div', { class: 'card row' },
       h('div', { class: 'grow' },
         h('strong', {}, `${m.reference} · ${m.titre}`),
-        h('div', { class: 'muted' }, [typeDe(m.type).nom, who(m), m.statut].filter(Boolean).join(' · ')),
+        h('div', { class: 'muted' }, [typeDe(m.type).nom, who(m), m.statut, etapes.find((e) => e.id === m.etape_id)?.nom].filter(Boolean).join(' · ')),
         m.echeance && h('div', { class: m.echeance < today() && !closed(m) ? 'late' : 'muted' }, `Échéance : ${frDate(m.echeance)}`)),
-      button('Ouvrir', () => showMission(m.id), 'primary')))) : h('p', { class: 'muted' }, 'Aucune mission pour le moment.'));
+      button('Ouvrir', () => showMission(m.id), 'primary')))) : h('p', { class: 'muted' }, missions.length ? 'Aucune mission ne correspond.' : 'Aucune mission pour le moment.'));
 }
 
 // ── Commanditaires ─────────────────────────────────────
@@ -514,7 +556,7 @@ async function showMission(id, tab = 'mission') {
       if (!window.confirm('Supprimer définitivement la mission et tout son dossier ?')) return;
       edited.clear();
       await call('data:remove', 'mission', id);
-      await showHome();
+      await showMissions();
     }, 'danger')]),
       collection({
         table: 'acteur', parent, title: 'Parties et intervenants', empty: 'Aucun intervenant enregistré.',
@@ -769,24 +811,36 @@ async function showMission(id, tab = 'mission') {
         const amount = m.taux_horaire ? ` · honoraires indicatifs : ${(min / 60 * m.taux_horaire).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}` : '';
         total.textContent = `Total : ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}${amount}`;
       };
+      const automatic = () => {
+        const box = h('input', { type: 'checkbox' });
+        call('suivi:state').then((on) => { box.checked = on; });
+        box.addEventListener('change', guard(async () => {
+          await call('suivi:enable', box.checked);
+          toast(box.checked ? 'Le temps est compté automatiquement.' : 'Comptage automatique désactivé.');
+        }));
+        return h('div', { class: 'card' },
+          h('label', { class: 'check' }, box, ' Compter le temps automatiquement quand je travaille dans un dossier'),
+          h('p', { class: 'muted' }, 'Arrêté après 5 minutes sans action, quand la fenêtre passe au second plan, et tant que le chronomètre tourne. Vérifiez ces lignes avant de facturer.'));
+      };
       const list = collection({
         table: 'temps', parent, title: 'Temps passé', empty: 'Aucun temps saisi.',
         fields: [['date', 'Date', 'date'], ['activite', 'Activité', 'text', 'required'], ['minutes', 'Durée (minutes)', 'number', 'required'], ['facture', 'Déjà facturé', 'select', [['0', 'Non'], ['1', 'Oui']]]],
-        line: (r) => { update(); return `${frDate(r.date)} · ${r.activite} · ${r.minutes} min${r.facture ? ' · facturé' : ''}`; },
+        line: (r) => { update(); return `${frDate(r.date)} · ${r.activite} · ${r.minutes} min${r.auto ? ' · automatique' : ''}${r.facture ? ' · facturé' : ''}`; },
       });
       update();
-      return h('div', {}, stopwatch(id), list, total);
+      return h('div', {}, automatic(), stopwatch(id), list, total);
     },
   };
 
   // Le focus reste sur l'onglet choisi, pour parcourir le dossier au clavier.
-  queueMicrotask(() => root.querySelector('.tabs [aria-current]')?.focus());
+  queueMicrotask(() => root.querySelector('.contenu-dossier') && root.querySelector('.rubriques [aria-current]')?.focus());
   layout('missions',
     h('h1', {}, `${m.reference} · ${m.titre}`),
     h('p', { class: 'muted' }, typeDe(m.type).nom),
     h('div', { class: 'dossier' },
       dossierMenu(tabs, tab, async (key) => { if (leave()) await showMission(id, key); }),
       h('div', { class: 'contenu-dossier' }, views[tab]())));
+  minuteur.sur(id, ACTIVITES_AUTO[tab]);
 }
 
 // ── Mémoire de frais de justice ────────────────────────

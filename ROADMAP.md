@@ -113,7 +113,7 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 - [x] Registre des appels, courriels, courriers et réunions ; pièces transmises et reçues ; accusé de réception noté à la main.
 - [x] Import de courriels (.eml, .msg) avec pièces jointes et empreintes ; brouillons avec bordereau.
-- [x] Convocations et présences ; demandes de pièces, avec relances au pilotage.
+- [x] Convocations et présences ; demandes de pièces, avec relances à l'accueil.
 - [ ] Essai des brouillons et de l'import avec Outlook et Thunderbird sous Windows.
 - [x] État du contradictoire : qui a reçu quoi et quand (tableau pièces × destinataires) ; moyen et accusé de réception au registre des échanges.
 - [x] Rattacher chaque réponse reçue à l'envoi auquel elle répond.
@@ -132,6 +132,8 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [x] Menu du dossier regroupé en cinq rubriques ; actions rares des pièces repliées.
 - [x] Menu principal allégé : commanditaires sous « Missions », réglages sous « Paramètres ».
 - [ ] Recueillir ce qui gêne à l'usage : premier lancement, création d'un dossier, trajet d'une pièce jusqu'au rapport.
+- [x] Accueil unique (à faire, à venir, reprendre) ; liste des missions à part.
+- [x] Temps compté automatiquement pendant le travail dans un dossier.
 - [ ] Vue d'ensemble à l'ouverture d'un dossier : ce qui est fait, ce qui reste, prochaine échéance.
 - [ ] Alléger les longues listes (filtres, tri).
 
