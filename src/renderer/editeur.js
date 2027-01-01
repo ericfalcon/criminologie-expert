@@ -49,6 +49,32 @@ const actif = () => {
   resetIdle();
 };
 
+// La barre d'outils n'accompagne que le champ où l'on écrit.
+function replier(sauf) {
+  for (const editor of window.tinymce?.get() || []) {
+    const box = editor.getContainer();
+    if (editor === sauf || !box?.classList.contains('actif')) continue;
+    box.classList.remove('actif');
+    editor.execCommand('mceAutoResize');
+  }
+}
+function deplier(editor) {
+  const box = editor.getContainer();
+  const text = box.querySelector('iframe');
+  const before = text.getBoundingClientRect().top;
+  replier(editor);
+  box.classList.add('actif');
+  editor.execCommand('mceAutoResize');
+  // Le texte reste sous la souris malgré la barre qui paraît au-dessus.
+  window.scrollBy(0, text.getBoundingClientRect().top - before);
+}
+// On ne replie qu'après le clic : replier plus tôt déplacerait le bouton visé.
+let appui = false;
+document.addEventListener('pointerdown', () => { appui = true; }, true);
+document.addEventListener('pointerup', () => { appui = false; }, true);
+document.addEventListener('click', (e) => { if (!e.target.closest?.('.tox')) replier(); });
+document.addEventListener('focusin', (e) => { if (!appui && !e.target.closest?.('.tox')) replier(); });
+
 function enrichir(area) {
   area.dataset.editeur = 'oui';
   const label = area.closest('.champ')?.querySelector('label')?.textContent || 'Texte';
@@ -83,6 +109,7 @@ function enrichir(area) {
       });
       // La saisie dans l'éditeur compte comme activité : ni verrouillage, ni temps arrêté.
       editor.on('keydown mousedown mousemove scroll wheel', actif);
+      editor.on('focus', () => deplier(editor));
       editor.addShortcut('meta+l', 'Verrouiller l’écran', () => { quickLock(); });
     },
   });

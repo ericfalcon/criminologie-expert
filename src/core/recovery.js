@@ -6,7 +6,10 @@
 const crypto = require('crypto');
 const fs = require('fs');
 
-const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+// Les clés sont recopiées à la main : ni 0 ni O, ni 2 (pris pour un Z), ni 5 ni S, ni I, L ou U.
+const ALPHABET = '1346789ABCDEFGHJKMNPQRTVWXYZ';
+// Les clés déjà notées, d'avant ce choix, ouvrent toujours leur base.
+const ANCIEN = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const PKCS8 = Buffer.from('302e020100300506032b656e04220420', 'hex');
 const SPKI = Buffer.from('302a300506032b656e032100', 'hex');
 const BLOCK = 256;
@@ -19,25 +22,33 @@ const publicKey = (hex) => crypto.createPublicKey({ key: Buffer.concat([SPKI, Bu
 const rawPublic = (key) => key.export({ format: 'der', type: 'spki' }).subarray(SPKI.length).toString('hex');
 const shared = (priv, pub) => Buffer.from(crypto.hkdfSync('sha256', crypto.diffieHellman({ privateKey: priv, publicKey: pub }), 'criminologie-secours', 'chiffrement', 32));
 
-// 160 bits en 32 caractères, sans I, L, O ni U pour éviter les confusions à la recopie.
+// 152 bits en 32 caractères.
 function encode(bytes) {
-  let bits = 0n;
-  for (const b of bytes) bits = (bits << 8n) | BigInt(b);
+  const base = BigInt(ALPHABET.length);
+  let value = BigInt(`0x${bytes.toString('hex')}`);
   let text = '';
-  for (let i = 0; i < 32; i++) text = ALPHABET[Number((bits >> BigInt(i * 5)) & 31n)] + text;
+  for (let i = 0; i < 32; i++) {
+    text = ALPHABET[Number(value % base)] + text;
+    value /= base;
+  }
   return text.match(/.{4}/g).join('-');
 }
 
+function read(clean, alphabet, size) {
+  if ([...clean].some((c) => !alphabet.includes(c))) return null;
+  const value = [...clean].reduce((v, c) => v * BigInt(alphabet.length) + BigInt(alphabet.indexOf(c)), 0n);
+  return value < 1n << BigInt(size * 8) ? Buffer.from(value.toString(16).padStart(size * 2, '0'), 'hex') : null;
+}
+
+// Les secrets qu'une saisie peut désigner : la clé actuelle, ou une clé de l'ancien format.
 function decode(text) {
-  const clean = String(text || '').toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
-  if (clean.length !== 32 || [...clean].some((c) => !ALPHABET.includes(c))) throw new Error('La clé de secours compte 32 caractères, par groupes de quatre.');
-  let bits = 0n;
-  for (const c of clean) bits = (bits << 5n) | BigInt(ALPHABET.indexOf(c));
-  return Buffer.from(bits.toString(16).padStart(40, '0'), 'hex');
+  const clean = String(text || '').toUpperCase().replace(/[\s-]/g, '').replace(/[IL]/g, '1');
+  if (clean.length !== 32) throw new Error('La clé de secours compte 32 caractères, par groupes de quatre.');
+  return [read(clean, ALPHABET, 19), read(clean.replace(/O/g, '0'), ANCIEN, 20)].filter(Boolean);
 }
 
 function generate() {
-  const secret = crypto.randomBytes(20);
+  const secret = crypto.randomBytes(19);
   return { key: encode(secret), publicKey: rawPublic(crypto.createPublicKey(privateKey(secret))) };
 }
 
@@ -54,16 +65,17 @@ function seal(publicHex, password) {
 }
 
 function unseal(file, key) {
-  const priv = privateKey(decode(key));
+  const secrets = decode(key);
   if (!fs.existsSync(file)) throw new Error('Aucune clé de secours n’a été créée pour cette base.');
-  try {
-    const s = JSON.parse(fs.readFileSync(file, 'utf8'));
-    const decipher = crypto.createDecipheriv('aes-256-gcm', shared(priv, publicKey(s.eph)), Buffer.from(s.iv, 'hex'));
-    decipher.setAuthTag(Buffer.from(s.tag, 'hex'));
-    return JSON.parse(Buffer.concat([decipher.update(Buffer.from(s.data, 'hex')), decipher.final()]).toString('utf8').trim());
-  } catch {
-    throw new Error('Cette clé de secours n’ouvre pas cette base.');
+  for (const secret of secrets) {
+    try {
+      const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const decipher = crypto.createDecipheriv('aes-256-gcm', shared(privateKey(secret), publicKey(s.eph)), Buffer.from(s.iv, 'hex'));
+      decipher.setAuthTag(Buffer.from(s.tag, 'hex'));
+      return JSON.parse(Buffer.concat([decipher.update(Buffer.from(s.data, 'hex')), decipher.final()]).toString('utf8').trim());
+    } catch { /* ce format ne convient pas : on essaie l'autre */ }
   }
+  throw new Error('Cette clé de secours n’ouvre pas cette base.');
 }
 
 // Écrit à côté puis renomme : le fichier n'est jamais à moitié écrit.
@@ -72,4 +84,4 @@ function write(file, content) {
   fs.renameSync(`${file}.partiel`, file);
 }
 
-module.exports = { sidecar, generate, seal, unseal, write };
+module.exports = { sidecar, generate, encode, decode, seal, unseal, write };

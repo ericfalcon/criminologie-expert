@@ -523,7 +523,7 @@ test('clé de secours : nouveau mot de passe, changements et sauvegardes', () =>
   const db = store.create(file, PASSWORD);
   assert.throws(() => store.createRecoveryKey(db, file, 'mauvais mot de passe'), /incorrect/);
   const key = store.createRecoveryKey(db, file, PASSWORD);
-  assert.match(key, /^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+  assert.match(key, /^([1346-9A-HJKMNPQRTV-Z]{4}-){7}[1346-9A-HJKMNPQRTV-Z]{4}$/);
   assert.ok(!fs.readFileSync(`${file}.secours`, 'utf8').includes(PASSWORD));
   store.changePassword(db, file, PASSWORD, 'deuxième mot de passe');
   db.close();
@@ -1362,4 +1362,16 @@ test('alignement, retrait, taille et listes imbriquées sont gardés', () => {
   assert.strictEqual(markup.toHtml(text), '<p style="text-align: center;">Au milieu</p><p style="padding-left: 80px;">En retrait <span style="font-size: 14pt;">plus grand</span></p><ul><li>un<ul><li>deux</li></ul></li><li>trois</li></ul>');
   assert.strictEqual(markup.strip(text), 'Au milieu\nEn retrait plus grand\n- un\n  - deux\n- trois');
   assert.deepStrictEqual(markup.blocks(text).map((b) => [b.align, b.indent, b.depth]), [['centre', undefined, undefined], [undefined, 2, undefined], [undefined, undefined, undefined], [undefined, undefined, 1], [undefined, undefined, undefined]]);
+});
+
+test('clé de secours : aucun signe ambigu, et les anciennes clés restent lues', () => {
+  const recovery = require('../src/core/recovery');
+  const keys = Array.from({ length: 200 }, () => recovery.generate().key).join('');
+  assert.doesNotMatch(keys, /[025OSILU]/);
+  const secret = Buffer.alloc(19, 0xab);
+  assert.ok(recovery.decode(recovery.encode(secret).toLowerCase()).some((s) => s.equals(secret)));
+  // Une clé d'avant : « 0 », « 2 », « 5 » et « S » y figurent, « O » vaut zéro.
+  const [ancienne] = recovery.decode('0000-0000-0000-0000-0000-0000-0000-25SZ');
+  assert.equal(ancienne.length, 20);
+  assert.deepEqual(recovery.decode('OOOO-0000-0000-0000-0000-0000-0000-25SZ'), [ancienne]);
 });

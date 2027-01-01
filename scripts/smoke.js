@@ -30,6 +30,7 @@ let lastPage;
     await cadre(name).fill(text);
     await page.waitForFunction(([n, t]) => document.querySelector(`textarea[name="${n}"]`).value.includes(t), [name, text]);
   };
+  const barres = () => page.locator('.tox-editor-header:visible').count();
   // Les boutons de la barre de l'éditeur (« Annuler »…) ne sont pas visés.
   const click = (name) => page.getByRole('button', { name, exact: true }).and(page.locator(':not(.tox-tbtn)')).first().click();
   // Les rubriques repliées du menu de dossier sont dépliées pour que le parcours atteigne leurs boutons.
@@ -85,7 +86,12 @@ let lastPage;
   await page.getByLabel('Ajouter les rubriques d’une trame').selectOption({ label: 'Premier entretien' });
   await page.locator('textarea[name="rubrique1"]').waitFor({ state: 'attached' });
   assert.strictEqual(await page.getByLabel('Personne rencontrée').inputValue(), 'Témoin FICTIF');
+  // Aucune barre tant qu'on n'écrit pas ; une seule ensuite, celle du champ en cours.
+  await pret('rubrique1');
+  assert.equal(await barres(), 0);
   await rediger('rubrique1', 'Enfance à la campagne.');
+  await page.locator('.tox-editor-header:visible').first().waitFor();
+  assert.equal(await barres(), 1);
   // Le surlignement de la barre d'outils est gardé dans le texte enregistré.
   await page.evaluate(() => {
     const editor = window.tinymce.get().find((e) => e.getElement().name === 'rubrique1');
