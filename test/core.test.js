@@ -5,6 +5,8 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const archive = require('../src/core/archive');
+const integrity = require('../src/core/integrity');
 const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
@@ -472,6 +474,81 @@ test('relecture forcée : la reconnaissance remplace le texte déjà présent da
   repo.attachFile(db, piece.id, path.join(__dirname, '..', 'essai', 'pieces', 'P1-ordonnance.pdf'));
   repo.retryText(db, piece.id, true);
   assert.strictEqual(repo.nextToRead(db).force, 1);
+  db.close();
+});
+
+test('empreintes, vérification et essai de sauvegarde', () => {
+  const file = tmp();
+  const db = store.create(file, PASSWORD);
+  const m = demo.load(db);
+  const attached = repo.list(db, 'piece', m.id).find((p) => p.fichier_nom);
+  assert.match(attached.empreinte, /^[0-9a-f]{64}$/);
+  assert.deepStrictEqual(integrity.check(db).problems, []);
+  // Une pièce d'avant les empreintes en reçoit une à l'ouverture.
+  db.prepare('UPDATE piece SET empreinte = NULL, empreinte_le = NULL').run();
+  db.close();
+  const reopened = store.open(file, PASSWORD);
+  assert.strictEqual(repo.get(reopened, 'piece', attached.id).empreinte, attached.empreinte);
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-sauv-'));
+  store.setAutoFolder(reopened, folder);
+  const copy = store.autoBackup(reopened, file);
+  assert.deepStrictEqual(store.testBackup(copy, PASSWORD).problems, []);
+  assert.throws(() => store.testBackup(copy, 'un autre mot de passe'), /incorrect/);
+  reopened.prepare('UPDATE piece SET fichier = ? WHERE id = ?').run(Buffer.from('altéré'), attached.id);
+  assert.match(integrity.check(reopened).problems[0], /ne correspond plus/);
+  reopened.close();
+});
+
+test('clé de secours : nouveau mot de passe, changements et sauvegardes', () => {
+  const file = tmp();
+  const db = store.create(file, PASSWORD);
+  assert.throws(() => store.createRecoveryKey(db, file, 'mauvais mot de passe'), /incorrect/);
+  const key = store.createRecoveryKey(db, file, PASSWORD);
+  assert.match(key, /^([0-9A-HJKMNP-TV-Z]{4}-){7}[0-9A-HJKMNP-TV-Z]{4}$/);
+  assert.ok(!fs.readFileSync(`${file}.secours`, 'utf8').includes(PASSWORD));
+  store.changePassword(db, file, PASSWORD, 'deuxième mot de passe');
+  db.close();
+  const other = store.create(tmp(), PASSWORD);
+  other.close();
+  assert.throws(() => store.recover(file, '0000-0000-0000-0000-0000-0000-0000-0000', 'troisième mot de passe'), /n’ouvre pas/);
+  assert.throws(() => store.recover(file, 'trop court', 'troisième mot de passe'), /32 caractères/);
+  store.recover(file, key.toLowerCase().replace(/-/g, ' '), 'troisième mot de passe');
+  store.open(file, 'troisième mot de passe').close();
+  const copy = tmp();
+  store.backup(file, copy);
+  store.recover(copy, key, 'quatrième mot de passe');
+  store.open(copy, 'quatrième mot de passe').close();
+});
+
+test('export complet lisible sans le logiciel, clôture et réouverture', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-export-'));
+  const res = await archive.exportMission(db, m.id, out);
+  assert.deepStrictEqual(res.warnings, []);
+  const read = (name) => fs.readFileSync(path.join(res.folder, name));
+  const lines = read('empreintes.txt').toString().trim().split('\n');
+  assert.strictEqual(lines.length, res.files);
+  for (const line of lines) {
+    const [hash, name] = line.split('  ');
+    assert.strictEqual(integrity.sha256(read(name)), hash, name);
+  }
+  const data = JSON.parse(read('donnees.json'));
+  for (const table of ['mission', 'acteur', 'piece', 'evenement', 'extrait', 'cotation', 'journal']) assert.ok(data.tables[table].length, table);
+  assert.ok(data.tables.piece.some((p) => p.fichier_exporte) && data.tables.piece.every((p) => !('fichier' in p)));
+  assert.ok(read('index.html').includes('Christine Papin'));
+
+  assert.ok(archive.checks(db, m.id).find((c) => c.texte === 'Le dossier entier a été exporté.').ok);
+  assert.throws(() => archive.close(db, m.id, {}), /date/);
+  archive.close(db, m.id, { conservation: '2020-01-01' });
+  assert.strictEqual(repo.get(db, 'mission', m.id).statut, 'Archivée');
+  assert.strictEqual(archive.expired(db).length, 1);
+  assert.throws(() => repo.save(db, 'mission', { id: m.id, statut: 'En cours' }), /clos/);
+  repo.save(db, 'mission', { id: m.id, statut: 'Archivée', titre: 'Titre corrigé' });
+  assert.throws(() => archive.reopen(db, m.id, ' '), /motif/);
+  archive.reopen(db, m.id, 'Demande du magistrat');
+  assert.strictEqual(repo.get(db, 'mission', m.id).statut, 'En cours');
+  assert.ok(repo.journal(db, m.id).some((j) => j.action === 'Dossier rouvert : Demande du magistrat'));
   db.close();
 });
 

@@ -12,6 +12,9 @@ const demo = require('./core/demo');
 const memoire = require('./core/memoire');
 const chorus = require('./core/chorus');
 const pseudonym = require('./core/pseudonym');
+const archive = require('./core/archive');
+const integrity = require('./core/integrity');
+const recovery = require('./core/recovery');
 
 if (process.env.PORTABLE_EXECUTABLE_DIR) {
   app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
@@ -138,7 +141,7 @@ async function chooseOpen(filters) {
 
 const safeName = (s) => String(s || 'dossier').replace(/[^\p{L}\p{N}._-]+/gu, '_');
 
-handle('session:state', () => ({ exists: fs.existsSync(dbFile()), open: !!db, minPassword: store.MIN_PASSWORD }));
+handle('session:state', () => ({ exists: fs.existsSync(dbFile()), open: !!db, minPassword: store.MIN_PASSWORD, secours: fs.existsSync(recovery.sidecar(dbFile())) }));
 handle('session:create', (password) => {
   fs.mkdirSync(path.dirname(dbFile()), { recursive: true });
   db = store.create(dbFile(), password);
@@ -167,8 +170,51 @@ function backupState() {
   if (!folder) return { folder: null };
   if (!fs.existsSync(folder)) return { folder, missing: true };
   const last = store.autoBackups(folder).pop();
-  return { folder, last: last ? fs.statSync(path.join(folder, last)).mtime.toLocaleString('fr-FR') : null };
+  if (!last) return { folder, last: null };
+  const date = fs.statSync(path.join(folder, last)).mtime;
+  return { folder, last: date.toLocaleString('fr-FR'), age: Math.floor((Date.now() - date) / 86400000) };
 }
+
+// État de ce qui protège les dossiers contre la perte.
+function safety() {
+  const s = opened().prepare('SELECT secours_pub, verification_le, verification_ok, restauration_le FROM reglage WHERE id = 1').get();
+  return {
+    secours: !!s.secours_pub && fs.existsSync(recovery.sidecar(dbFile())),
+    verification: s.verification_le,
+    verificationOk: !!s.verification_ok,
+    restauration: s.restauration_le,
+    expires: archive.expired(opened()),
+  };
+}
+
+handle('safety:state', safety);
+handle('safety:verify', () => {
+  const result = integrity.check(opened());
+  opened().prepare('UPDATE reglage SET verification_le = ?, verification_ok = ? WHERE id = 1').run(new Date().toISOString(), result.problems.length ? 0 : 1);
+  return result;
+});
+handle('safety:test-backup', async (password) => {
+  opened();
+  const source = await chooseOpen([{ name: 'Sauvegarde', extensions: ['db'] }]);
+  if (!source) return null;
+  if (path.resolve(source) === path.resolve(dbFile())) throw new Error('Choisissez une sauvegarde, pas la base en cours.');
+  const result = store.testBackup(source, password);
+  if (!result.problems.length) opened().prepare('UPDATE reglage SET restauration_le = ? WHERE id = 1').run(new Date().toISOString());
+  return result;
+});
+handle('safety:recovery-key', (password) => store.createRecoveryKey(opened(), dbFile(), password));
+handle('session:recover', (key, next) => {
+  lock();
+  store.recover(dbFile(), key, next);
+});
+handle('dossier:export', async (missionId) => {
+  opened();
+  const res = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], title: 'Où écrire le dossier exporté ?' });
+  return res.canceled ? null : archive.exportMission(opened(), missionId, res.filePaths[0]);
+});
+handle('dossier:checks', (missionId) => archive.checks(opened(), missionId));
+handle('dossier:close', (missionId, data) => archive.close(opened(), missionId, data));
+handle('dossier:reopen', (missionId, reason) => archive.reopen(opened(), missionId, reason));
 
 handle('backup:state', backupState);
 handle('backup:choose', async () => {

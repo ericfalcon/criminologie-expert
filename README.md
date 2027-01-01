@@ -41,6 +41,15 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
+## Ne rien perdre
+
+- **Empreintes** : SHA-256 de chaque fichier à l'import. « Sécurité » relit la base et les fichiers et signale tout écart. Une empreinte montre qu'un fichier n'a pas changé depuis son calcul, pas d'où il vient.
+- **Sauvegardes** : chaque copie automatique est comparée à l'original. « Tester une sauvegarde » l'ouvre et la relit sans rien remplacer.
+- **Clé de secours** : 32 caractères montrés une seule fois, jamais enregistrés. Le mot de passe est chiffré pour cette clé (X25519, AES-256-GCM) dans `dossiers.db.secours`, copié avec les sauvegardes. Qui a la clé et ces fichiers peut tout lire.
+- **Export complet** (onglet « Clôture et export ») : pièces, texte lu, rapport Word, `index.html`, `donnees.json`, `empreintes.txt`. Non chiffré.
+- **Clôture** : points à vérifier, date de fin de conservation, réouverture avec motif. Rien n'est supprimé automatiquement.
+- **Changer d'ordinateur** : sauvegarde manuelle sur clé USB, installation, puis « Restaurer une sauvegarde » sur le premier écran.
+
 ## Extraits et matrice des faits
 
 Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa page, son auteur et son statut (information tirée d'une pièce, déclaration, observation, hypothèse, analyse, conclusion). La matrice présente les faits en lignes et les sources en colonnes, sans départager les versions. Les extraits retenus sont repris dans le rapport.
@@ -106,7 +115,7 @@ Tests : `npm test`. Installateur Windows : `npm run build`, ou l'action GitHub �
 ## Limites connues
 
 - Un seul utilisateur par poste.
-- Le mot de passe perdu ne se récupère pas.
+- Sans clé de secours, un mot de passe perdu ne se récupère pas.
 - Les fichiers exportés (rapport, pièces) ne sont pas chiffrés.
 - Pas encore de statistiques ni de facturation. Le PDF n'est pas protégé par mot de passe.
 - Installateur non signé : Windows affichera un avertissement.

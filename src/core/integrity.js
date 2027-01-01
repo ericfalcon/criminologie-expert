@@ -1,0 +1,25 @@
+'use strict';
+
+const crypto = require('crypto');
+
+const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+// Contrôle la base puis relit chaque fichier joint et le compare à l'empreinte notée à l'import.
+function check(db) {
+  const problems = db.pragma('integrity_check').map((r) => r.integrity_check).filter((m) => m !== 'ok')
+    .map((m) => `Base de données : ${m}`);
+  const stored = db.pragma('table_info(piece)').some((c) => c.name === 'empreinte');
+  let pieces = 0;
+  // Une pièce à la fois : les fichiers peuvent être volumineux.
+  const read = db.prepare(`SELECT p.cote, p.titre, p.fichier, ${stored ? 'p.empreinte' : 'NULL AS empreinte'}, m.reference FROM piece p JOIN mission m ON m.id = p.mission_id WHERE p.id = ?`);
+  for (const { id } of db.prepare('SELECT id FROM piece WHERE fichier IS NOT NULL').all()) {
+    const p = read.get(id);
+    pieces++;
+    if (p.empreinte && sha256(p.fichier) !== p.empreinte) {
+      problems.push(`${p.reference} : le fichier de la pièce « ${[p.cote, p.titre].filter(Boolean).join(' – ')} » ne correspond plus à son empreinte.`);
+    }
+  }
+  return { missions: db.prepare('SELECT count(*) AS n FROM mission').get().n, pieces, problems };
+}
+
+module.exports = { sha256, check };

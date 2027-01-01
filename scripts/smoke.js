@@ -183,6 +183,53 @@ let lastPage;
   await page.getByText('DEMO-PAPIN').first().waitFor();
   assert.strictEqual(fs.readdirSync(saves).length, 2);
 
+  // Ne rien perdre : vérification, essai de sauvegarde, clé de secours, mot de passe oublié.
+  await click('Sécurité');
+  await click('Vérifier la base et les fichiers');
+  await page.getByText(/Base en cours : .* aucune anomalie/).waitFor();
+  const copie = path.join(saves, fs.readdirSync(saves).filter((n) => n.endsWith('.db')).sort().pop());
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, copie);
+  await page.getByLabel('Mot de passe de la sauvegarde').fill('mot de passe d’essai');
+  await click('Tester une sauvegarde');
+  await page.getByText(/Sauvegarde testée : .* aucune anomalie/).waitFor();
+  await page.getByText(/Dernier essai de sauvegarde réussi : \d/).waitFor();
+  assert.strictEqual(await page.getByText('false', { exact: true }).count(), 0);
+  await page.getByLabel('Mot de passe actuel').first().fill('mot de passe d’essai');
+  await click('Créer une clé de secours');
+  const cle = (await page.locator('.secret').textContent()).trim();
+  await audit('sécurité');
+  await page.screenshot({ path: path.join(shots, 'securite.png'), fullPage: true });
+  await click('Verrouiller');
+  await click('Mot de passe oublié');
+  await audit('mot de passe oublié');
+  await page.getByLabel('Clé de secours').fill(cle);
+  await page.getByLabel('Nouveau mot de passe').fill('mot de passe d’essai');
+  await page.getByLabel('Confirmation').fill('mot de passe d’essai');
+  await click('Changer le mot de passe');
+  await toast('Mot de passe changé');
+  await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
+  await click('Ouvrir');
+  await page.getByText('DEMO-PAPIN').first().waitFor();
+
+  // Export complet, clôture, réouverture.
+  const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
+  await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Clôture et export');
+  await click('Exporter le dossier');
+  await toast('Dossier exporté');
+  assert.ok(fs.existsSync(path.join(sortie, fs.readdirSync(sortie)[0], 'index.html')));
+  await audit('clôture');
+  await page.screenshot({ path: path.join(shots, 'cloture.png'), fullPage: true });
+  await page.getByLabel('Conserver jusqu’au').fill('2040-01-01');
+  await click('Clore le dossier');
+  await toast('Dossier clos.');
+  await page.getByLabel('Motif de la réouverture').fill('Essai');
+  await audit('dossier clos');
+  await click('Rouvrir le dossier');
+  await toast('Dossier rouvert.');
+
   // Acteurs, glisser-déposer, chronomètre, journal, tableau de bord et verrouillage rapide.
   await click('Missions');
   await click('Ouvrir');

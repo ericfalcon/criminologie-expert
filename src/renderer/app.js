@@ -162,7 +162,8 @@ async function showLock() {
           await showLock();
           toast('Sauvegarde restaurée.');
         }
-      })));
+      }),
+      state.secours && button('Mot de passe oublié', showRecovery)));
   el.addEventListener('submit', guard(async () => {
     if (!state.exists && password.value !== confirmation.value) throw new Error('Les deux mots de passe diffèrent.');
     await call(state.exists ? 'session:open' : 'session:create', password.value);
@@ -170,6 +171,29 @@ async function showLock() {
   }));
   root.replaceChildren(h('main', {}, el));
   password.focus();
+}
+
+// Avec la clé de secours, on choisit un nouveau mot de passe.
+function showRecovery() {
+  const key = h('input', { type: 'text', required: true, autocomplete: 'off', spellcheck: 'false' });
+  const next = h('input', { type: 'password', required: true, autocomplete: 'off' });
+  const confirmation = h('input', { type: 'password', required: true, autocomplete: 'off' });
+  const el = h('form', { class: 'card lock' },
+    h('h1', {}, 'Mot de passe oublié'),
+    h('label', {}, 'Clé de secours', key),
+    h('label', {}, 'Nouveau mot de passe', next),
+    h('label', {}, 'Confirmation', confirmation),
+    h('div', { class: 'row' },
+      h('button', { type: 'submit', class: 'primary' }, 'Changer le mot de passe'),
+      button('Retour', showLock)));
+  el.addEventListener('submit', guard(async () => {
+    if (next.value !== confirmation.value) throw new Error('Les deux mots de passe diffèrent.');
+    await call('session:recover', key.value, next.value);
+    await showLock();
+    toast('Mot de passe changé. Ouvrez avec le nouveau.');
+  }));
+  root.replaceChildren(h('main', {}, el));
+  key.focus();
 }
 
 // ── Mise en page ───────────────────────────────────────
@@ -285,6 +309,17 @@ async function missionFields() {
 async function showHome(filter = '', statut = '') {
   const [missions, contacts, fields, reviews, backup] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), missionFields(), call('data:reviews'), call('backup:state')]);
   const board = await call('data:dashboard');
+  const safety = await call('safety:state');
+  const old = (date, days) => !date || Date.now() - new Date(date) > days * 86400000;
+  const todo = [
+    !backup.folder && 'La sauvegarde automatique n’est pas activée.',
+    backup.missing && 'Le dossier de sauvegarde est introuvable.',
+    backup.age > 7 && `La dernière sauvegarde date de ${backup.age} jours.`,
+    !safety.secours && 'Aucune clé de secours : un mot de passe oublié rendrait les dossiers irrécupérables.',
+    missions.length > 0 && backup.last && old(safety.restauration, 90) && 'Aucune sauvegarde n’a été testée depuis 90 jours.',
+    missions.length > 0 && old(safety.verification, 30) && 'Les fichiers n’ont pas été vérifiés depuis 30 jours.',
+    safety.verification && !safety.verificationOk && 'La dernière vérification a trouvé une anomalie.',
+  ].filter(Boolean);
   const who = (m) => contacts.find((c) => c.id === m.contact_id)?.nom || m.commanditaire;
   const closed = (m) => m.statut === 'Rapport rendu' || m.statut === 'Archivée';
   const dates = missions.filter((m) => !closed(m)).flatMap((m) => [['Rapport à rendre', m.echeance], ['Audience', m.date_audience]]
@@ -307,9 +342,12 @@ async function showHome(filter = '', statut = '') {
         const m = await call('data:save', 'mission', data);
         await showMission(m.id);
       }, [button('Annuler', async () => { if (leave()) await showHome(); })])), 'primary')),
-    (!backup.folder || backup.missing) && h('div', { class: 'card row' },
-      h('span', { class: 'grow late' }, backup.missing ? 'Le dossier de sauvegarde est introuvable.' : 'La sauvegarde automatique n’est pas activée.'),
-      button('Régler la sauvegarde', showSettings)),
+    todo.length > 0 && h('div', { class: 'card row' },
+      h('div', { class: 'grow late' }, todo.map((t) => h('div', {}, t))),
+      button('Ouvrir la sécurité', showSettings)),
+    safety.expires.length > 0 && h('div', { class: 'card' },
+      h('strong', {}, 'Durée de conservation dépassée'),
+      safety.expires.map((x) => h('div', {}, button(`${x.reference} · ${x.titre} (jusqu’au ${frDate(x.conservation_jusqu)})`, () => showMission(x.id, 'cloture'), 'link')))),
     missions.length > 0 && h('div', { class: 'dimensions' },
       h('section', { class: 'card' },
         h('h2', {}, 'Échéances et audiences'),
@@ -349,14 +387,14 @@ function showContacts() {
     }));
 }
 
-const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
   const parent = ['mission_id', id];
-  const tabs = ['mission', ...typeDe(m.type).onglets, 'rapport', 'temps'];
+  const tabs = ['mission', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
   if (!tabs.includes(tab)) tab = 'mission';
   const fields = await missionFields();
   const missionForm = (list, extra) => form(list, m, async (data) => {
@@ -367,6 +405,54 @@ async function showMission(id, tab = 'mission') {
   }, extra);
 
   const views = {
+    cloture: () => {
+      const box = h('div');
+      const draw = async () => {
+        const [current, checks] = await Promise.all([call('data:get', 'mission', id), call('dossier:checks', id)]);
+        Object.assign(m, current);
+        const until = h('input', { type: 'date', required: true });
+        const note = h('textarea', {});
+        const reason = h('textarea', { required: true });
+        box.replaceChildren(
+          h('h2', {}, 'Exporter le dossier en entier'),
+          h('div', { class: 'card' },
+            h('p', {}, 'Écrit les pièces, leur texte, le rapport, une page à ouvrir dans un navigateur, les données au format JSON et les empreintes. Tout reste lisible sans le logiciel.'),
+            h('p', { class: 'late' }, 'Cet export n’est pas chiffré : placez-le sur un support chiffré ou sous clé.'),
+            button('Exporter le dossier', async () => {
+              const res = await call('dossier:export', id);
+              if (!res) return;
+              await draw();
+              toast(res.warnings.length ? `Dossier exporté avec des alertes : ${res.warnings.join(' ')}` : `Dossier exporté : ${res.folder}`, res.warnings.length > 0);
+            }, 'primary')),
+          h('h2', {}, 'Avant de clore'),
+          h('ul', { class: 'card checks' }, checks.map((c) => h('li', { class: c.ok ? '' : 'late' }, `${c.ok ? 'Fait' : 'À voir'} : ${c.texte}`))),
+          h('h2', {}, current.cloture_le ? 'Dossier clos' : 'Clore le dossier'),
+          current.cloture_le
+            ? h('div', { class: 'card' },
+              h('p', {}, `Clos le ${frDate(current.cloture_le)}. Conservation prévue jusqu’au ${frDate(current.conservation_jusqu)}.`),
+              current.cloture_note && h('p', {}, current.cloture_note),
+              h('label', {}, 'Motif de la réouverture', reason),
+              button('Rouvrir le dossier', async () => {
+                await call('dossier:reopen', id, reason.value);
+                await showMission(id, 'cloture');
+                toast('Dossier rouvert.');
+              }))
+            : h('div', { class: 'card' },
+              h('p', { class: 'muted' }, 'La durée de conservation dépend de la nature du dossier et des données : faites-la valider. Rien n’est supprimé automatiquement.'),
+              h('label', {}, 'Conserver jusqu’au', until),
+              h('label', {}, 'Note de clôture (pièces définitives, règlements, suites)', note),
+              button('Clore le dossier', async () => {
+                if (checks.some((c) => !c.ok) && !window.confirm('Des points restent à voir. Clore quand même ?')) return;
+                await call('dossier:close', id, { conservation: until.value, note: note.value });
+                await showMission(id, 'cloture');
+                toast('Dossier clos.');
+              }, 'primary')),
+        );
+      };
+      draw().catch((err) => toast(err.message, true));
+      return box;
+    },
+
     mission: () => h('div', {}, missionForm(fields, [button('Supprimer la mission', async () => {
       if (!window.confirm('Supprimer définitivement la mission et tout son dossier ?')) return;
       edited.clear();
@@ -397,7 +483,7 @@ async function showMission(id, tab = 'mission') {
       const list = () => collection({
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
       fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r))],
+      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r, refresh) => [
         r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
@@ -805,7 +891,22 @@ function showModels() {
 
 // ── Sécurité ───────────────────────────────────────────
 async function showSettings() {
-  const backup = await call('backup:state');
+  const [backup, safety] = await Promise.all([call('backup:state'), call('safety:state')]);
+  const when = (date) => (date ? new Date(date).toLocaleString('fr-FR') : 'jamais');
+  const results = h('div', { role: 'status' });
+  const dates = h('p', {});
+  const showDates = (s) => { dates.textContent = `Dernière vérification des fichiers : ${when(s.verification)}. Dernier essai de sauvegarde réussi : ${when(s.restauration)}.`; };
+  showDates(safety);
+  const show = async (title, r) => {
+    results.replaceChildren(...[
+      h('p', { class: r.problems.length ? 'late' : '' }, `${title} : ${r.missions} mission(s), ${r.pieces} fichier(s) relu(s), ${r.problems.length ? `${r.problems.length} anomalie(s)` : 'aucune anomalie'}.`),
+      r.problems.length > 0 && h('ul', { class: 'late' }, r.problems.map((p) => h('li', {}, p))),
+    ].filter(Boolean));
+    showDates(await call('safety:state'));
+  };
+  const testPassword = h('input', { type: 'password', autocomplete: 'off' });
+  const keyPassword = h('input', { type: 'password', autocomplete: 'off' });
+  const keyBox = h('div');
   const field = (name, label) => h('label', {}, label, h('input', { type: 'password', name, required: true }));
   const el = h('form', { class: 'card' },
     field('current', 'Mot de passe actuel'), field('next', 'Nouveau mot de passe'), field('confirmation', 'Confirmation'),
@@ -838,6 +939,41 @@ async function showSettings() {
     h('div', { class: 'card' },
       h('p', {}, 'La sauvegarde est chiffrée avec votre mot de passe. Conservez-la sur un autre support.'),
       button('Créer une sauvegarde', async () => { if (await call('session:backup')) toast('Sauvegarde créée.'); }, 'primary')),
+    h('h2', {}, 'Vérifications'),
+    h('div', { class: 'card' },
+      dates,
+      button('Vérifier la base et les fichiers', async () => { await show('Base en cours', await call('safety:verify')); }, 'primary'),
+      h('p', {}, 'Tester une sauvegarde l’ouvre et la relit en entier, sans rien remplacer.'),
+      h('label', {}, 'Mot de passe de la sauvegarde', testPassword),
+      button('Tester une sauvegarde', async () => {
+        if (!testPassword.value) throw new Error('Saisissez le mot de passe de la sauvegarde.');
+        const r = await call('safety:test-backup', testPassword.value);
+        if (r) { testPassword.value = ''; await show('Sauvegarde testée', r); }
+      }),
+      results),
+    h('h2', {}, 'Clé de secours'),
+    h('div', { class: 'card' },
+      h('p', {}, safety.secours
+        ? 'Une clé de secours existe. En créer une nouvelle annule l’ancienne pour la base en cours (les anciennes sauvegardes gardent l’ancienne).'
+        : 'Aucune clé de secours. Elle permet de choisir un nouveau mot de passe si vous l’oubliez.'),
+      h('p', { class: 'muted' }, 'Qui détient la clé et le fichier de la base peut tout lire. Notez-la sur papier et rangez-la à part, jamais sur le même ordinateur.'),
+      h('label', {}, 'Mot de passe actuel', keyPassword),
+      button('Créer une clé de secours', async () => {
+        if (!keyPassword.value) throw new Error('Saisissez votre mot de passe.');
+        const key = await call('safety:recovery-key', keyPassword.value);
+        keyPassword.value = '';
+        keyBox.replaceChildren(
+          h('p', { class: 'late' }, 'Notez cette clé maintenant : elle ne sera plus jamais affichée.'),
+          h('p', { class: 'secret' }, key),
+          button('Je l’ai notée', showSettings));
+      }),
+      keyBox),
+    h('h2', {}, 'Changer d’ordinateur'),
+    h('div', { class: 'card' }, h('ol', {},
+      h('li', {}, 'Créez une sauvegarde manuelle sur une clé USB.'),
+      h('li', {}, 'Installez le logiciel sur le nouvel ordinateur.'),
+      h('li', {}, 'Sur le premier écran, saisissez le mot de passe puis « Restaurer une sauvegarde ».'),
+      h('li', {}, 'Vérifiez les fichiers ici, réglez la sauvegarde automatique, puis seulement effacez l’ancien poste.'))),
     h('h2', {}, 'Mot de passe'), el,
     h('p', { class: 'muted' }, 'Le logiciel se verrouille après 15 minutes sans activité. Ctrl+L masque immédiatement l’écran sans perdre les saisies en cours.'));
 }

@@ -89,12 +89,16 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 ### Priorité 1 — Ne rien perdre
 
-- [ ] Export complet du dossier, dans un format ouvert et documenté, lisible sans le logiciel, avec l'empreinte de chaque fichier (chiffrement de l'export au choix).
-- [ ] Empreinte SHA-256 dès l'import (lot F) et vérification périodique de l'intégrité des pièces et de la base.
-- [ ] Vérification automatique des sauvegardes (restauration à blanc) et alerte si elles sont anciennes ou défectueuses.
-- [ ] Clé de secours en cas de mot de passe perdu, et protection des clés de chiffrement.
-- [ ] Procédure de migration vers un autre ordinateur, et restauration documentée.
-- [ ] Assistant de clôture : pièces définitives, factures et règlements, échéances restantes, inventaire, durée de conservation, date de révision ou de suppression, réouverture contrôlée.
+- [x] Export complet du dossier, dans un format ouvert, lisible sans le logiciel, avec l'empreinte de chaque fichier.
+- [ ] Chiffrement de l'export au choix.
+- [x] Empreinte SHA-256 dès l'import et vérification de l'intégrité des pièces et de la base (rappel tous les 30 jours).
+- [ ] Annexe d'intégrité au rapport (reste du lot F).
+- [x] Chaque copie automatique comparée à l'original ; essai de restauration à la demande (mot de passe requis) ; rappels si la sauvegarde est ancienne ou non testée.
+- [x] Clé de secours en cas de mot de passe perdu.
+- [ ] Relecture du mécanisme de clé de secours par un spécialiste en sécurité.
+- [x] Procédure de migration vers un autre ordinateur, et restauration documentée.
+- [x] Clôture : points à vérifier, export comme inventaire, date de fin de conservation, réouverture avec motif.
+- [ ] Clôture : factures et règlements (attend la facturation) ; dossier clos en lecture seule.
 
 ### Priorité 2 — Piloter
 

@@ -64,3 +64,7 @@ button.link { border: 0; padding: 2px 0; min-height: 24px; color: var(--accent);
 .matrice { border-collapse: collapse; min-width: 100%; }
 .matrice th, .matrice td { border: 1px solid #8886; padding: 0.5rem; text-align: left; vertical-align: top; min-width: 14rem; }
 .matrice .extrait + .extrait { border-top: 1px dashed #8886; margin-top: 0.5rem; padding-top: 0.5rem; }
+
+ul.checks { padding-left: 2rem; }
+.secret { font-family: monospace; font-size: 1.3rem; overflow-wrap: anywhere; user-select: all; }
+code { overflow-wrap: anywhere; }

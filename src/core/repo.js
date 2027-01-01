@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { SECTIONS, typeDe } = require('./types');
+const { sha256 } = require('./integrity');
 
 const MAX_FILE = 200 * 1024 * 1024;
 
@@ -31,7 +32,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -83,6 +84,11 @@ function save(db, name, data) {
   const { present, args } = values(t.cols, data);
   return db.transaction(() => {
     let id = data.id;
+    // Un dossier clos ne change de statut que par la réouverture, qui demande un motif.
+    if (name === 'mission' && id && data.statut !== undefined) {
+      const m = db.prepare('SELECT statut, cloture_le FROM mission WHERE id = ?').get(id);
+      if (m?.cloture_le && data.statut !== m.statut) throw new Error('Ce dossier est clos : utilisez « Rouvrir le dossier » dans l’onglet « Clôture et export ».');
+    }
     if (id) {
       if (present.length) {
         const res = db.prepare(`UPDATE ${name} SET ${present.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...args, id);
@@ -124,7 +130,10 @@ function attachFile(db, pieceId, filePath) {
   const content = fs.readFileSync(filePath);
   db.transaction(() => {
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
-    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(path.basename(filePath), content, pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(path.basename(filePath), content, sha256(content), new Date().toISOString(), pieceId);
+    const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
+    // L'ancienne empreinte reste au journal quand un fichier est remplacé.
+    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${sha256(content)}`);
   })();
   return get(db, 'piece', pieceId);
 }
