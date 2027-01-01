@@ -25,7 +25,7 @@
 - [ ] Protection du PDF par mot de passe.
 - [x] Bibliothèque de paragraphes types.
 - [x] Recherche dans tous les dossiers.
-- [ ] Recherche dans le contenu des fichiers joints.
+- [x] Recherche dans le contenu des fichiers joints (lot M).
 - [x] Comparaison d’évaluations et rappel de réévaluation.
 - [ ] Agenda des rendez-vous et échéances.
 - [x] Schéma de relations et frise chronologique, avec une version texte accessible.
