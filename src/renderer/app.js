@@ -466,7 +466,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personnes', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 // Le menu d'un dossier suit le travail : on reçoit, on lit, on analyse, on échange, on rend.
@@ -507,6 +507,13 @@ async function showMission(id, tab = 'mission') {
     Object.assign(m, data);
     if (typeChanged) await showMission(id); // les onglets dépendent du type
   }, extra);
+
+  // Une fiche par personne, sur l'onglet « Personne » ou, à défaut, sur celui de la mission.
+  const people = () => collection({
+    table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
+    fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)']],
+    line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
+  });
 
   const views = {
     suivi: () => followUp(m),
@@ -569,13 +576,9 @@ async function showMission(id, tab = 'mission') {
       await call('data:remove', 'mission', id);
       await showMissions();
     }, 'danger')]),
-      collection({
-        table: 'acteur', parent, title: 'Parties et intervenants', empty: 'Aucun intervenant enregistré.',
-        fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Notes ou signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)']],
-        line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.coordonnees].filter(Boolean).join(' · '))],
-      })),
+      !tabs.includes('personne') && people()),
 
-    personne: () => missionForm([
+    personne: () => h('div', {}, h('h2', {}, 'Personne concernée par la mission'), missionForm([
       ['personne_nom', 'Nom et prénom'],
       ['personne_statut', 'Qualité', 'select', [['', 'Personne examinée'], 'Mis en cause', 'Victime', 'Partie civile']],
       ['personne_naissance', 'Date de naissance', 'date'],
@@ -585,7 +588,7 @@ async function showMission(id, tab = 'mission') {
       ['parcours', 'Parcours scolaire, professionnel et antécédents', 'large'],
       ['observations', 'Éléments cliniques observés', 'large'],
       ['evaluation_risque', 'Évaluation du risque de récidive et de la dangerosité', 'large'],
-    ]),
+    ]), people()),
 
     pieces: () => {
       call('text:start').catch(() => {});
@@ -619,7 +622,17 @@ async function showMission(id, tab = 'mission') {
       };
       const zone = h('div', { class: 'card drop' },
         h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base. Son texte est ensuite lu sur votre ordinateur pour la recherche, y compris dans les documents numérisés.'),
-        button('Importer des fichiers', async () => { if (leave()) done(await call('piece:choose', id)); }));
+        h('div', { class: 'row' },
+          button('Importer des fichiers', async () => { if (leave()) done(await call('piece:choose', id)); }),
+          button('Joindre aux pièces déjà inscrites (d’après la cote)', async () => {
+            if (!leave()) return;
+            const res = await call('piece:match', id);
+            if (!res) return;
+            holder.replaceChildren(list());
+            const left = [...res.errors, ...(res.ignored.length ? [`sans pièce à compléter : ${res.ignored.join(', ')}`] : [])];
+            toast(`${res.joined} fichier(s) joint(s).${left.length ? ` ${left.join(' ; ')}` : ''}`, left.length > 0);
+          })),
+        h('p', { class: 'muted' }, 'Second bouton : un fichier nommé « P4 - … » rejoint la pièce de cote P4 si elle n’a pas encore de fichier.'));
       zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('over'); });
       zone.addEventListener('dragleave', () => zone.classList.remove('over'));
       zone.addEventListener('drop', guard(async (e) => {

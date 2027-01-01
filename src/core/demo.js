@@ -7,6 +7,15 @@ const repo = require('./repo');
 // Une version payante du logiciel demanderait une licence de la BnF.
 const PETIT_PARISIEN = path.join(__dirname, '..', 'assets', 'demo', 'le-petit-parisien-1933-09-30.pdf');
 
+// Professions et fonctions telles que les donnent les sources citées dans la démonstration.
+const PROFESSIONS = {
+  'Christine Papin': 'Cuisinière, employée de maison', 'Léa Papin': 'Femme de chambre, employée de maison', 'M. Lancelin': 'Ancien avoué',
+  'M. Hébert': 'Juge d’instruction', 'M. Beucher': 'Président de la cour d’assises', 'M. Riegert': 'Procureur de la République',
+  'Me Germaine Brière': 'Avocate', 'Me Pierre Chautemps': 'Avocat', 'Me Moulière': 'Avocat',
+  'Dr Schutzenberger': 'Médecin aliéniste', 'Dr Chartier (ou Chartais)': 'Médecin légiste',
+  'Commissaire Dupuy': 'Commissaire central', 'Commissaire Namur': 'Commissaire d’arrondissement',
+};
+
 // Exemple pédagogique tiré d'une affaire ancienne et très étudiée : les sœurs Papin (Le Mans, 1933).
 // Les faits sont résumés de sources publiques ; l'analyse est une illustration, pas une expertise.
 // Le commanditaire, la mission, l'entretien et la grille sont inventés.
@@ -35,6 +44,7 @@ function load(db) {
         'Enfance à l’orphelinat du Bon Pasteur jusqu’à quinze ans, puis placements (Le Journal, 30 septembre 1933). Environ sept ans chez les Lancelin ; 23 000 francs d’économies, selon le président à l’audience.',
         'Informations de presse, à vérifier sur les pièces de procédure.',
       ].join('\n'),
+      parcours: 'Enfance à l’orphelinat du Bon Pasteur jusqu’à quinze ans, puis placements comme employée de maison ; environ sept ans au service de la famille Lancelin (Le Journal, 30 septembre 1933). À vérifier sur les pièces de procédure.',
       discussion: [
         'Points à vérifier sur les pièces, les sources se contredisant :',
         '- durée de l’interdiction de séjour de Léa : vingt ans selon Le Journal et L’Humanité, dix ans selon Garcin-Marrou ;',
@@ -70,7 +80,7 @@ function load(db) {
       ['Expert', 'Dr Chartier (ou Chartais)', 'Médecin légiste ; les deux graphies se lisent dans la presse.'],
       ['Témoin', 'Commissaire Dupuy', 'Commissaire central.'],
       ['Témoin', 'Commissaire Namur', 'Commissaire d’arrondissement.'],
-    ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note });
+    ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note, profession: PROFESSIONS[nom] || '' });
     // Les liens connus : chacun télécharge sa propre copie sur le site d'origine.
     const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/470/';
     const LOT2 = 'https://criminocorpus.org/fr/bibliotheque/doc/471/';
@@ -173,6 +183,11 @@ function load(db) {
     const police = piece('P14', 'Police Magazine, « Les arracheuses d’yeux », février 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
     piece('P15', 'Voilà, Cl. Blanchard, « Justice et folie », 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
     const REFORMULE = 'Reformulation, non citation.';
+    // Documents du dossier sans extrait relevé : ils attendent la lecture du praticien.
+    piece('P17', 'Police Magazine, « Le procès des sœurs Papin », 8 octobre 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
+    piece('P18', 'Le Journal, 29 septembre 1933', dossier, LOT1);
+    piece('D2', 'Après l’affaire : couvertures d’ouvrage et affiche de film', 'Criminocorpus, document 469 (documents divers)', 'https://criminocorpus.org/fr/bibliotheque/doc/469/');
+    piece('D3', 'Le Petit Parisien, 30 septembre 1933, numéro complet', 'Source gallica.bnf.fr / Bibliothèque nationale de France', 'https://gallica.bnf.fr/ark:/12148/bpt6k627867t/f1.item');
     for (const [piece_id, auteur, statut, event, texte, commentaire] of [
       [source('P9'), 'Christine Papin, à l’audience', 'Déclaration d’une personne', crime, 'Elle ne m’a rien dit ; c’est moi qui l’ai attaquée.'],
       [source('P9'), 'Dr Schutzenberger, à l’audience', 'Déclaration d’une personne', verdict, 'Pour tenir pour folles les sœurs Papin, il faudrait admettre qu’elles le sont devenues le même jour à la même seconde.'],

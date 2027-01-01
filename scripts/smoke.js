@@ -403,7 +403,7 @@ let lastPage;
   await click('Missions');
   await click('Ouvrir');
   await page.getByRole('button', { name: 'Pièces', exact: true }).click();
-  await page.locator('.card.row', { hasText: 'Petit Parisien' }).getByRole('button', { name: 'Lire et annoter' }).click();
+  await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Lire et annoter' }).click();
   await page.locator('.feuille img').waitFor();
   const premiere = page.locator('.feuille .ligne').first();
   await premiere.focus();
@@ -420,7 +420,7 @@ let lastPage;
 
   // Reconnaissance d'un PDF numérisé dans le logiciel lui-même, pas seulement sous Node.
   await click('Retour aux pièces');
-  const numerise = page.locator('.card.row', { hasText: 'Petit Parisien' });
+  const numerise = page.locator('.card.row', { hasText: 'P12 –' });
   await numerise.getByText('Plus d’actions').click();
   await numerise.getByRole('button', { name: 'Relire en ignorant le texte du PDF' }).click();
   await numerise.getByText(/Texte lu : 2 page|Texte : échec/).waitFor({ timeout: 90000 });
@@ -487,6 +487,19 @@ let lastPage;
   await audit('lecteur audio');
   await page.screenshot({ path: path.join(shots, 'lecteur.png'), fullPage: true });
 
+  // Documents d'essai : le fichier rejoint la pièce qui porte sa cote.
+  const essaiCote = path.join(dossierSon, 'P4 - coupure.txt');
+  fs.writeFileSync(essaiCote, 'Coupure retranscrite pour l’essai.');
+  await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, essaiCote);
+  await click('Retour aux pièces');
+  await click('Joindre aux pièces déjà inscrites (d’après la cote)');
+  await toast('1 fichier(s) joint(s).');
+  await click('Personnes');
+  await page.getByRole('heading', { name: 'Fiches des personnes et intervenants' }).waitFor();
+  await audit('personnes');
+  await page.screenshot({ path: path.join(shots, 'personnes.png') });
+  await click('Pièces');
+
   // Vidéo : un court film fabriqué sur place, lu par le même lecteur.
   const film = path.join(dossierSon, 'scene-filmee.webm');
   const octets = await page.evaluate(async () => {
@@ -506,7 +519,6 @@ let lastPage;
   });
   fs.writeFileSync(film, Buffer.from(octets));
   await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, film);
-  await click('Retour aux pièces');
   await click('Importer des fichiers');
   await page.locator('.card.row', { hasText: 'scene-filmee' }).getByRole('button', { name: 'Regarder' }).click();
   await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 64);
@@ -536,6 +548,8 @@ let lastPage;
   // Acteurs, glisser-déposer, chronomètre, journal, tableau de bord et verrouillage rapide.
   await click('Missions');
   await click('Ouvrir');
+  await audit('dossier');
+  await click('Personnes');
   await page.getByText('Léonie Lancelin').first().waitFor();
   await audit('dossier');
   await click('Pièces');

@@ -466,6 +466,23 @@ handle('piece:choose', async (missionId) => {
   const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'] });
   return res.canceled ? null : importPaths(missionId, res.filePaths);
 });
+// Compléter des pièces déjà inscrites : chaque fichier rejoint la pièce qui porte sa cote.
+handle('piece:match', async (missionId) => {
+  opened();
+  const res = await dialog.showOpenDialog(win, { title: 'Fichiers nommés d’après la cote des pièces', properties: ['openFile', 'multiSelections'] });
+  if (res.canceled) return null;
+  const { found, ignored } = repo.matchByCote(opened(), missionId, res.filePaths);
+  const prepared = await prepareFiles(found.map((f) => f.file));
+  let joined = 0;
+  for (const { file, id } of found) {
+    if (prepared.errors.some((e) => e.path === file || e.name === path.basename(file))) continue;
+    repo.attachFile(opened(), id, file, prepared.stored.get(file));
+    joined += 1;
+  }
+  vault.sweep(opened());
+  readNext();
+  return { joined, ignored, errors: prepared.errors.map((e) => e.message) };
+});
 handle('reponse:generate', (missionId) => repo.questionsFromMission(opened(), missionId));
 handle('signature:choose', async () => {
   opened();

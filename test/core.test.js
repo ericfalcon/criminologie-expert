@@ -1176,6 +1176,16 @@ test('lecteur : un enregistrement est servi par morceaux, repères et transcript
   db.close();
 });
 
+test('documents d’essai : chaque fichier rejoint la pièce de sa cote, sans rien écraser', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const { found, ignored } = repo.matchByCote(db, m.id, ['/x/P4 - Le Journal.pdf', '/x/P12 - deja.pdf', '/x/p17.pdf', '/x/P40 - rien.pdf', '/x/notes.pdf', '/x/P4 bis.pdf']);
+  assert.deepStrictEqual(found.map((f) => repo.get(db, 'piece', f.id).cote), ['P4', 'P17']);
+  assert.deepStrictEqual(ignored, ['P12 - deja.pdf', 'P40 - rien.pdf', 'notes.pdf', 'P4 bis.pdf']);
+  assert.ok(repo.list(db, 'acteur', m.id).some((a) => a.nom === 'M. Lancelin' && a.profession === 'Ancien avoué'));
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

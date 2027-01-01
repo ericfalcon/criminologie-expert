@@ -41,6 +41,11 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
+## Personnes et documents
+
+- **Fiches** (onglet « Personnes » du dossier, ou « Mission » pour les types sans personne examinée) : rôle, naissance, profession, coordonnées, renseignements.
+- **Joindre d'après la cote** (onglet « Pièces ») : un fichier nommé « P4 - … » rejoint la pièce P4 si elle n'a pas encore de fichier.
+
 ## Rédiger, écouter, regarder
 
 - **Éditeur** (TinyMCE 6, sur le poste) dans les grands champs : titres, gras, italique, listes, citations, tableaux, recherche et remplacement, plein écran. Le texte est enregistré en texte simple balisé, sans HTML ; le rapport, la comparaison de versions et la pseudonymisation le reprennent. Le collage perd sa mise en forme.

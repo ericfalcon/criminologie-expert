@@ -46,7 +46,7 @@ const TABLES = {
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
-  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
+  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'naissance', 'lieu_naissance', 'profession', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], select: 'id, mission_id, date, activite, minutes, facture, auto', order: 'date, id' },
   piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, uid, transcription, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues, (SELECT count(*) FROM piece_version v WHERE v.piece_id = piece.id) AS versions', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
@@ -167,6 +167,21 @@ function attachFile(db, pieceId, filePath, stored) {
   return attachContent(db, pieceId, path.basename(filePath), fs.readFileSync(filePath));
 }
 
+// La cote qui ouvre un nom de fichier (« P4 - Le Journal.pdf ») désigne la pièce à compléter.
+function matchByCote(db, missionId, paths) {
+  const empty = db.prepare('SELECT id, cote FROM piece WHERE mission_id = ? AND fichier IS NULL AND coffre IS NULL').all(missionId);
+  const found = [];
+  const ignored = [];
+  for (const file of paths) {
+    const name = path.basename(file);
+    const cote = name.match(/^([A-Za-z]{1,4}[ -]?\d{1,5})(?![A-Za-z0-9])/)?.[1].toLowerCase();
+    const i = empty.findIndex((p) => String(p.cote || '').trim().toLowerCase() === cote);
+    if (cote && i >= 0) found.push({ file, id: empty.splice(i, 1)[0].id });
+    else ignored.push(name);
+  }
+  return { found, ignored };
+}
+
 // Avant un remplacement, le fichier actuel devient une version, avec le texte qui en avait été lu.
 function keepVersion(db, pieceId, newHash) {
   const old = db.prepare('SELECT fichier_nom, empreinte FROM piece WHERE id = ? AND (fichier IS NOT NULL OR coffre IS NOT NULL)').get(pieceId);
@@ -271,7 +286,7 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 const SEARCHED = [
   ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
-  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'coordonnees', 'vehicules']],
+  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'profession', 'lieu_naissance', 'coordonnees', 'vehicules']],
   ['extrait', 'extraits', 'Extrait', ['texte', 'auteur', 'commentaire']],
   ['vacation', 'enquete', 'Vacation', ['lieu', 'constat']],
   ['dire', 'contradictoire', 'Dire', ['avocat', 'resume', 'reponse']],
@@ -531,4 +546,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { fileJob, pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { matchByCote, fileJob, pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
