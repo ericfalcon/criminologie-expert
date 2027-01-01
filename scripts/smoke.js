@@ -47,6 +47,18 @@ let lastPage;
     violations.push(...found.map((v) => `[${screen}] ${v}`));
   };
   const toast = (text) => page.locator('#toast', { hasText: text }).waitFor();
+  // Les textes longs sont des éditeurs : « fill » y écrit comme on le ferait à l'écran.
+  const Locator = Object.getPrototypeOf(page.locator('body'));
+  const remplir = Locator.fill;
+  Locator.fill = async function (value, options) {
+    if (!await this.evaluate((el) => el.matches('textarea.large'))) return remplir.call(this, value, options);
+    return this.evaluate(async (el, texte) => {
+      while (!window.tinymce.get(el.id)?.initialized) await new Promise((r) => setTimeout(r, 50));
+      const editor = window.tinymce.get(el.id);
+      editor.setContent(window.Markup.toHtml(texte));
+      editor.dispatch('input');
+    }, value);
+  };
 
   await audit('verrou');
   await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
@@ -486,7 +498,7 @@ let lastPage;
   await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Voir le texte' }).click();
   // Annuler referme l'extrait et la correction ; un passage sélectionné se surligne.
   await click('Relever un extrait, page 1');
-  await page.locator('#page-1 form [name=texte]').waitFor();
+  await page.locator('#page-1 form [name=texte]').waitFor({ state: 'attached' });
   await page.locator('#page-1 .barre-page').getByRole('button', { name: 'Annuler' }).click();
   assert.strictEqual(await page.locator('#page-1 form').count(), 0);
   await page.locator('#page-1 .texte').evaluate((el) => {
@@ -531,7 +543,7 @@ let lastPage;
   await choisir('certificat-medical.txt', 'Certificat médical du 3 mai.');
   await click('Importer des fichiers');
   await page.locator('.card.row', { hasText: 'certificat-medical' }).getByText('Texte lu', { exact: false }).waitFor();
-  await click('Proposer un classement');
+  await click('Proposer des étiquettes');
   await page.getByRole('heading', { name: 'Classement proposé' }).waitFor();
   await page.locator('fieldset input[type=checkbox]').first().check();
   await audit('pièces et classement proposé');

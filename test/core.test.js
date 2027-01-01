@@ -1333,3 +1333,12 @@ test('un message Outlook sans texte brut donne le texte de son HTML', () => {
   const html = Buffer.from('<html><head><style>p{color:red}</style></head><body><!-- x --><p>R&eacute;union&nbsp;report&#233;e</p><p>à lundi.</p></body></html>');
   assert.strictEqual(htmlText({ html, internetCodepage: 65001 }), 'Réunion reportée\nà lundi.');
 });
+
+test('les quatre niveaux de titre de l’éditeur sont gardés', () => {
+  const markup = require('../src/core/markup');
+  const text = '## Un\n### Deux\n#### Trois\n##### Quatre';
+  assert.deepStrictEqual(markup.blocks(text).map((b) => b.level), [2, 3, 4, 5]);
+  assert.strictEqual(markup.toHtml(text), '<h2>Un</h2><h3>Deux</h3><h4>Trois</h4><h5>Quatre</h5>');
+  const node = (nodeName, value) => ({ nodeType: 1, nodeName, childNodes: [{ nodeType: 3, nodeValue: value }], getAttribute: () => null });
+  assert.strictEqual(markup.fromDom({ childNodes: [node('H2', 'Un'), node('H3', 'Deux'), node('H4', 'Trois'), node('H5', 'Quatre')] }), text);
+});

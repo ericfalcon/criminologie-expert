@@ -35,7 +35,7 @@ const styles = (report) => `<?xml version="1.0" encoding="UTF-8"?>
 <style:default-style style:family="paragraph"><style:text-properties style:font-name="Calibri" fo:font-family="Calibri" fo:font-size="11pt" fo:language="fr" fo:country="FR"/></style:default-style>
 ${paragraph('Standard', '', 'fo:margin-bottom="4pt"', '')}
 ${paragraph('Titre', 'fo:font-size="18pt" fo:font-weight="bold"', 'fo:text-align="center" fo:margin-bottom="10pt"', 'Standard', ' style:class="chapter"')}
-${[1, 2, 3].map((n) => paragraph(`Heading_20_${n}`, `fo:font-size="${[14, 12, 11][n - 1]}pt" fo:font-weight="bold"`, 'fo:margin-top="12pt" fo:margin-bottom="6pt" fo:keep-with-next="always"', 'Standard', ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`)).join('')}
+${[1, 2, 3, 4, 5, 6].map((n) => paragraph(`Heading_20_${n}`, `fo:font-size="${[14, 12, 11, 11, 11, 11][n - 1]}pt" fo:font-weight="bold"`, 'fo:margin-top="12pt" fo:margin-bottom="6pt" fo:keep-with-next="always"', 'Standard', ` style:display-name="Heading ${n}" style:default-outline-level="${n}"`)).join('')}
 ${paragraph('Droite', '', 'fo:text-align="end" fo:margin-bottom="0pt"')}
 ${paragraph('Centre', '', 'fo:text-align="center"')}
 ${paragraph('Bandeau', 'fo:font-weight="bold"', `fo:text-align="center" fo:margin-bottom="10pt" ${BORDER}`)}

@@ -13,7 +13,8 @@ function h(tag, attrs = {}, ...children) {
     else if (k === 'class') el.className = v;
     else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
   }
-  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false));
+  // Les marques de mise en forme de l'éditeur (gras, couleur…) ne s'affichent jamais telles quelles.
+  el.append(...children.flat(Infinity).filter((c) => c != null && c !== false).map((c) => (typeof c === 'string' ? Markup.strip(c) : c)));
   return el;
 }
 
@@ -80,8 +81,10 @@ function suggestions(field, label) {
 
 function input([name, label, type = 'text', options], value) {
   let el;
-  if (type === 'textarea' || type === 'large') {
-    el = h('textarea', { name, class: type });
+  // Tout texte long se rédige dans l'éditeur ; une adresse reste un simple cadre.
+  const riche = type === 'large' || (type === 'textarea' && name !== 'adresse');
+  if (riche || type === 'textarea') {
+    el = h('textarea', { name, class: type === 'large' ? 'large' : riche ? 'large court' : 'textarea' });
     el.value = value ?? '';
   } else if (type === 'select') {
     el = h('select', { name }, options.map((o) => {
@@ -99,7 +102,7 @@ function input([name, label, type = 'text', options], value) {
     el.value = value ?? '';
   }
   if (options === 'required') el.required = true;
-  if (type === 'large') {
+  if (riche) {
     el.id = `champ-${++champs}`;
     // Le navigateur ne peut pas signaler un champ masqué par l'éditeur : le logiciel vérifie.
     el.required = false;

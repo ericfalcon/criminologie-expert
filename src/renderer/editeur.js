@@ -13,9 +13,9 @@ const EDITEUR = {
   promotion: false,
   plugins: 'lists table searchreplace wordcount charmap visualblocks fullscreen autoresize',
   toolbar: 'undo redo | blocks | bold italic forecolor backcolor | bullist numlist blockquote | table charmap searchreplace | visualblocks fullscreen',
-  block_formats: 'Paragraphe=p; Titre=h2; Sous-titre=h3',
+  block_formats: 'Normal=p; Titre 1=h2; Titre 2=h3; Titre 3=h4; Titre 4=h5',
   // Seul ce que le rapport sait reprendre est permis.
-  valid_elements: 'p,br,h2,h3,strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
+  valid_elements: 'p,br,h2,h3,h4,h5,strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
   valid_styles: { span: 'color,background-color' },
   // Les couleurs de la palette seulement : elles sont reprises dans Word, ODT et PDF.
   color_map_foreground: Object.entries(Markup.PALETTE.c).flatMap(([nom, code]) => [code, nom]),
@@ -49,7 +49,7 @@ function enrichir(area) {
     ...EDITEUR,
     target: area,
     // Les rubriques d'une trame sont plus basses : la page reste courte.
-    min_height: area.name.startsWith('rubrique') ? 150 : EDITEUR.min_height,
+    min_height: area.name.startsWith('rubrique') || area.classList.contains('court') ? 150 : EDITEUR.min_height,
     iframe_aria_text: `${label}. Alt F10 pour la barre d’outils.`,
     setup: (editor) => {
       editor.on('init', () => {

@@ -411,7 +411,10 @@ function textPage(missionId, pieceId, p, notes, subjects) {
     for (const { n, at } of found) {
       const end = at + n.texte.length;
       if (end <= done) continue;
-      parts.push(full.slice(done, Math.max(done, at)), h('mark', { class: n.couleur || 'jaune', title: subjects[n.couleur || 'jaune'] }, full.slice(Math.max(done, at), end)));
+      // Le texte d'une pièce reste tel quel : il n'est pas passé par `h`.
+      const mark = h('mark', { class: n.couleur || 'jaune', title: subjects[n.couleur || 'jaune'] });
+      mark.textContent = full.slice(Math.max(done, at), end);
+      parts.push(full.slice(done, Math.max(done, at)), mark);
       done = end;
     }
     parts.push(full.slice(done));

@@ -274,7 +274,7 @@ function classification(missionId, done) {
   const propose = async () => {
     const found = await call('classer:list', missionId);
     if (!found.length) {
-      box.replaceChildren(button('Proposer un classement', propose));
+      box.replaceChildren(button('Proposer des étiquettes', propose));
       toast('Aucune proposition : les pièces ont une étiquette, ou rien ne permet de la deviner.');
       return;
     }
@@ -287,13 +287,13 @@ function classification(missionId, done) {
       h('div', { class: 'row' },
         button('Appliquer les propositions cochées', async () => {
           const n = await call('classer:apply', missionId, found.filter((p, i) => boxes[i].checked));
-          box.replaceChildren(button('Proposer un classement', propose));
+          box.replaceChildren(button('Proposer des étiquettes', propose));
           done();
           toast(`${n} pièce(s) classée(s).`);
         }, 'primary'),
-        button('Annuler', async () => box.replaceChildren(button('Proposer un classement', propose))))));
+        button('Annuler', async () => box.replaceChildren(button('Proposer des étiquettes', propose))))));
     focusStart(box);
   };
-  box.replaceChildren(button('Proposer un classement', propose));
+  box.replaceChildren(button('Proposer des étiquettes', propose));
   return box;
 }

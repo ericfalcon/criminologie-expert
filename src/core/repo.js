@@ -1,5 +1,6 @@
 'use strict';
 
+const markup = require('./markup');
 const fs = require('fs');
 const path = require('path');
 const { SECTIONS, typeDe } = require('./types');
@@ -547,7 +548,8 @@ function dashboard(db) {
 function questionsFromMission(db, missionId) {
   const m = get(db, 'mission', missionId);
   const known = new Set(list(db, 'reponse', missionId).map((x) => x.question));
-  const lines = String(m?.questions || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !known.has(l));
+  // Le champ vient de l'éditeur : puces, numéros et mise en valeur ne font pas partie de la question.
+  const lines = String(m?.questions || '').split(/\r?\n/).map((l) => markup.strip(l.replace(/^\s*(?:[->]|#{2,5}|\d{1,2}\.) /, '')).trim()).filter((l) => l && !known.has(l));
   return db.transaction(() => lines.map((question) => save(db, 'reponse', { mission_id: missionId, question })))().length;
 }
 

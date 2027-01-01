@@ -99,7 +99,7 @@ function content(db, missionId) {
     if (!text) return [line(empty, { italics: true })];
     return markup.blocks(fill(text)).map((b) => {
       if (b.type === 'table') return { kind: 'table', head: b.rows[0].map(markup.strip), rows: b.rows.slice(1).map((row) => row.map(markup.strip)) };
-      if (b.type === 'h') return title(markup.strip(b.text), 3);
+      if (b.type === 'h') return title(markup.strip(b.text), b.level + 1);
       if (b.type === 'ul') return formatted(bullet(''), b.text);
       if (b.type === 'quote') return formatted(line('', { italics: true }), b.text);
       return formatted(line(''), b.type === 'ol' ? `${b.number}. ${b.text}` : b.text);
@@ -446,7 +446,7 @@ function content(db, missionId) {
 }
 
 // ── Word ──
-const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
+const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3, 4: HeadingLevel.HEADING_4, 5: HeadingLevel.HEADING_5, 6: HeadingLevel.HEADING_6 };
 
 const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics, color: r.color, shading: r.highlight ? { fill: r.highlight, type: ShadingType.CLEAR, color: 'auto' } : undefined }));
 
@@ -521,7 +521,7 @@ function html(b) {
   switch (b.kind) {
     case 'letterhead': return `<p class="right">${t}</p>`;
     case 'title': return `<h1>${t}</h1>`;
-    case 'heading': return `<h${b.level + 1}>${t}</h${b.level + 1}>`;
+    case 'heading': return `<h${Math.min(6, b.level + 1)}>${t}</h${Math.min(6, b.level + 1)}>`;
     case 'text': return `<p>${b.italics ? `<em>${rich(b)}</em>` : rich(b)}</p>`;
     case 'field': return `<p><strong>${escape(b.label)} :</strong> ${t}</p>`;
     case 'bullet': return `<li>${rich(b)}</li>`;

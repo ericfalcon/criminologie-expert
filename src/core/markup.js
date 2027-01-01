@@ -2,7 +2,7 @@
 
 // Mise en forme des textes rédigés, écrite en texte simple : la recherche, la comparaison de
 // versions et la pseudonymisation restent possibles, et aucun HTML n'est conservé.
-//   ## Titre    ### Sous-titre    - puce    1. numéro    > citation    | cellule | cellule |
+//   ## Titre 1 … ##### Titre 4    - puce    1. numéro    > citation    | cellule | cellule |
 //   **gras**    __italique__    ⟦c=rouge|texte en couleur⟧    ⟦s=jaune|texte surligné⟧
 (function (root) {
   const INLINE = /\*\*(?=\S)(.*?[^\s*])\*\*|__(?=[^_\s])(.*?[^_\s])__/;
@@ -48,7 +48,7 @@
     const out = [];
     for (const line of String(text ?? '').split(/\r?\n/)) {
       let m;
-      if ((m = line.match(/^(#{2,3}) (.*)$/))) out.push({ type: 'h', level: m[1].length, text: m[2] });
+      if ((m = line.match(/^(#{2,5}) (.*)$/))) out.push({ type: 'h', level: m[1].length, text: m[2] });
       else if ((m = line.match(/^- (.*)$/))) out.push({ type: 'ul', text: m[1] });
       else if ((m = line.match(/^([1-9]\d?)\. (.*)$/))) out.push({ type: 'ol', number: Number(m[1]), text: m[2] });
       else if ((m = line.match(/^> ?(.*)$/))) out.push({ type: 'quote', text: m[1] });
@@ -141,7 +141,7 @@
     const walk = (node) => {
       const tag = name(node);
       if (tag === 'ul' || tag === 'ol') items(node, tag);
-      else if (/^h[1-6]$/.test(tag)) out.push(`${tag <= 'h2' ? '##' : '###'} ${linesOf(node).join(' ')}`);
+      else if (/^h[1-6]$/.test(tag)) out.push(`${'#'.repeat(Math.min(5, Math.max(2, Number(tag[1]))))} ${linesOf(node).join(' ')}`);
       else if (tag === 'blockquote') {
         const parts = children(node).some((c) => BLOCKS.has(name(c))) ? children(node).filter((c) => c.nodeType === 1) : [node];
         for (const p of parts) for (const l of linesOf(p)) out.push(`> ${l}`);
