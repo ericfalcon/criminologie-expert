@@ -142,6 +142,46 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [ ] Dictée vocale ; extraction automatique depuis les ordonnances et documents.
 - [ ] Bibliothèque de référentiels et de grilles.
 
+## Compléments des analyses précédentes
+
+Relevés en relisant toutes les analyses reçues, et absents jusqu'ici de cette feuille de route.
+
+### Tableau de bord et organisation
+
+- [ ] Audiences à venir, factures impayées et relances ; encaissé et en attente ; date de la dernière sauvegarde bien visible ; derniers dossiers consultés.
+- [ ] Choix de l'emplacement du coffre au premier lancement.
+- [ ] Interface regroupée en cinq espaces (cabinet, dossiers, analyse, rapports, sécurité), à valider aux essais.
+- [ ] Règle de conception : une information saisie une fois se réutilise partout (dossier, analyse, rapport, annexes, documents administratifs).
+
+### Analyse, audience et terrain
+
+- [ ] Signaler les références manquantes (affirmation sans source) et les dates qui se contredisent.
+- [ ] Fiches thématiques pour l'audience (complète le lot H).
+- [ ] Journal de vacations : vérifier la présence du lieu, des horaires et de la météo, et rattacher les photos et vidéos à la minute.
+
+### Sécurité et conservation
+
+- [ ] Protection contre les rançongiciels : au moins une sauvegarde hors de portée du poste, copies anciennes conservées.
+- [ ] Durées de conservation propres à chaque catégorie de données (les pièces comptables suivent leurs propres délais, à vérifier).
+
+### Facturation et mémoires de frais
+
+- [ ] Indemnités kilométriques selon la puissance fiscale du véhicule, tarifs réglementés et sur devis (textes officiels à vérifier).
+- [ ] Justificatifs joints au XML Chorus Pro.
+
+### À faire valider par un juriste ou un praticien
+
+- [ ] Modèles de rapports et mentions obligatoires (aucun modèle ne garantit la recevabilité).
+- [ ] Qualification des données de santé : le fonctionnement local ne dispense pas de toutes les obligations.
+- [ ] Obligations de facturation électronique et leur calendrier.
+
+### Commercialisation
+
+- [ ] Lancer d'abord un seul profil métier abouti, puis élargir.
+- [ ] Vérifier les chiffres de marché reçus et fixer le prix (repère à vérifier : 180 à 360 € par an pour des logiciels de cabinet).
+
+Choix technique conservé : Electron, et non Tauri ou .NET comme proposé au départ. À revoir seulement sur des mesures (performances, sécurité, entretien).
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.
