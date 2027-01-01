@@ -12,25 +12,27 @@ const EDITEUR = {
   elementpath: false, // ce fil des balises n'est pas accessible
   promotion: false,
   plugins: 'lists table searchreplace wordcount charmap visualblocks visualchars nonbreaking insertdatetime quickbars help fullscreen autoresize',
-  toolbar: 'undo redo | blocks | bold italic forecolor backcolor | bullist numlist blockquote | table charmap nonbreaking insertdatetime searchreplace | visualblocks visualchars fullscreen help',
+  toolbar: 'undo redo | couper copier coller | blocks fontsize | bold italic underline forecolor backcolor | alignleft aligncenter alignright alignjustify | outdent indent bullist numlist blockquote | table charmap nonbreaking insertdatetime searchreplace | visualblocks visualchars fullscreen help',
   toolbar_mode: 'wrap',
   // La barre qui paraît sur un passage sélectionné ; pas d'insertion d'images ni de liens.
-  quickbars_selection_toolbar: 'bold italic forecolor backcolor blocks',
+  quickbars_selection_toolbar: 'bold italic underline forecolor backcolor blocks',
   quickbars_insert_toolbar: false,
   quickbars_image_toolbar: false,
   insertdatetime_formats: ['%d/%m/%Y', '%H:%M', '%d/%m/%Y à %H:%M', '%A %d %B %Y'],
   block_formats: 'Normal=p; Titre 1=h2; Titre 2=h3; Titre 3=h4; Titre 4=h5',
+  font_size_formats: 'Petit=10pt Normal=12pt Grand=14pt Énorme=18pt',
   // Seul ce que le rapport sait reprendre est permis.
-  valid_elements: 'p,br,h2,h3,h4,h5,strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
-  valid_styles: { span: 'color,background-color' },
+  valid_elements: 'p[style],br,h2[style],h3[style],h4[style],h5[style],strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
+  valid_styles: { span: 'color,background-color,font-size,text-decoration', p: 'text-align,padding-left', h2: 'text-align,padding-left', h3: 'text-align,padding-left', h4: 'text-align,padding-left', h5: 'text-align,padding-left' },
   // Les couleurs de la palette seulement : elles sont reprises dans Word, ODT et PDF.
   color_map_foreground: Object.entries(Markup.PALETTE.c).flatMap(([nom, code]) => [code, nom]),
   color_map_background: Object.entries(Markup.PALETTE.s).flatMap(([nom, code]) => [code, nom]),
   custom_colors: false,
-  formats: { underline: { inline: 'span' }, strikethrough: { inline: 'span' } },
+  formats: { underline: { inline: 'span', styles: { textDecoration: 'underline' } }, strikethrough: { inline: 'span' } },
   // Le collage perd sa mise en forme : rien d'inconnu n'entre dans le document.
   paste_as_text: true,
   browser_spellcheck: true,
+  help_accessibility: false, // sa mention d'aide n'existe qu'en anglais et chevauchait le compteur
   contextmenu: false,
   convert_urls: false,
   entity_encoding: 'raw',
@@ -39,7 +41,7 @@ const EDITEUR = {
   table_appearance_options: false,
   min_height: 240,
   max_height: 640,
-  content_style: 'body { font-family: system-ui, "Segoe UI", sans-serif; font-size: 15px; line-height: 1.5; } table { border-collapse: collapse; } td, th { border: 1px solid #666; padding: 3px 6px; }',
+  content_style: 'body { font-family: system-ui, "Segoe UI", sans-serif; font-size: 12pt; line-height: 1.5; } table { border-collapse: collapse; } td, th { border: 1px solid #666; padding: 3px 6px; }',
 };
 
 const actif = () => {
@@ -58,6 +60,10 @@ function enrichir(area) {
     min_height: area.name.startsWith('rubrique') || area.classList.contains('court') ? 150 : EDITEUR.min_height,
     iframe_aria_text: `${label}. Alt F10 pour la barre d’outils.`,
     setup: (editor) => {
+      // Le presse-papiers passe par le logiciel : le navigateur ne laisse pas la page coller seule.
+      for (const [key, icon, text, call] of [['couper', 'cut', 'Couper', 'edit:cut'], ['copier', 'copy', 'Copier', 'edit:copy'], ['coller', 'paste', 'Coller', 'edit:paste']]) {
+        editor.ui.registry.addButton(key, { icon, tooltip: text, onAction: () => { editor.focus(); window.api.call(call); } });
+      }
       editor.on('init', () => {
         // Le contenu est posé sans marquer le formulaire comme modifié.
         editor.setContent(Markup.toHtml(area.value));

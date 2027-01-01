@@ -94,17 +94,18 @@ function content(db, missionId) {
   const formatted = (block, source) => {
     const parts = markup.runs(source);
     const plain = parts.map((p) => p.text).join('');
-    return { ...block, text: plain, ...(parts.some((p) => p.bold || p.italics || p.color || p.highlight) ? { runs: parts } : {}) };
+    return { ...block, text: plain, ...(parts.some((p) => p.bold || p.italics || p.color || p.highlight || p.size || p.underline) ? { runs: parts } : {}) };
   };
   // Un texte rédigé : titres, listes, citations, tableaux et mise en valeur.
   const prose = (text, empty = 'À compléter.') => {
     if (!text) return [line(empty, { italics: true })];
     return markup.blocks(fill(text)).map((b) => {
       if (b.type === 'table') return { kind: 'table', head: b.rows[0].map(markup.strip), rows: b.rows.slice(1).map((row) => row.map(markup.strip)) };
-      if (b.type === 'h') return title(markup.strip(b.text), b.level + 1);
-      if (b.type === 'ul') return formatted(bullet(''), b.text);
+      const place = { ...(b.align ? { align: b.align } : {}), ...(b.indent ? { indent: b.indent } : {}) };
+      if (b.type === 'h') return { ...title(markup.strip(b.text), b.level + 1), ...place };
+      if (b.type === 'ul') return formatted({ ...bullet(''), ...(b.depth ? { depth: b.depth } : {}) }, b.text);
       if (b.type === 'quote') return formatted(line('', { italics: true }), b.text);
-      return formatted(line(''), b.type === 'ol' ? `${b.number}. ${b.text}` : b.text);
+      return formatted({ ...line(''), ...place, ...(b.depth ? { indent: b.depth } : {}) }, b.type === 'ol' ? `${b.number}. ${b.text}` : b.text);
     });
   };
   const h2 = (text) => out.push(title(text, 2));
@@ -450,7 +451,7 @@ function content(db, missionId) {
 // ── Word ──
 const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3, 4: HeadingLevel.HEADING_4, 5: HeadingLevel.HEADING_5, 6: HeadingLevel.HEADING_6 };
 
-const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics, color: r.color, shading: r.highlight ? { fill: r.highlight, type: ShadingType.CLEAR, color: 'auto' } : undefined }));
+const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics, color: r.color, size: r.size ? parseInt(r.size, 10) * 2 : undefined, underline: r.underline ? {} : undefined, shading: r.highlight ? { fill: r.highlight, type: ShadingType.CLEAR, color: 'auto' } : undefined }));
 
 const frame = () => Object.fromEntries(['top', 'bottom', 'left', 'right'].map((side) => [side, { style: BorderStyle.SINGLE, size: 6, space: 4 }]));
 
@@ -468,15 +469,18 @@ function fit({ width, height }) {
   return { width: Math.round((width || 1) * scale), height: Math.round((height || 1) * scale) };
 }
 
+const ALIGNMENTS = { centre: AlignmentType.CENTER, droite: AlignmentType.RIGHT, justifie: AlignmentType.JUSTIFIED };
+const placement = (b) => ({ ...(b.align ? { alignment: ALIGNMENTS[b.align] } : {}), ...(b.indent ? { indent: { left: b.indent * 720 } } : {}) });
+
 function paragraphs(b) {
   const spaced = { after: 80 };
   switch (b.kind) {
     case 'letterhead': return [new Paragraph({ text: b.text, alignment: AlignmentType.RIGHT })];
     case 'title': return [new Paragraph({ text: b.text, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER })];
-    case 'heading': return [new Paragraph({ text: b.text, heading: HEADINGS[b.level], spacing: { before: 280, after: 140 } })];
-    case 'text': return [new Paragraph({ children: textRuns(b), spacing: spaced })];
+    case 'heading': return [new Paragraph({ text: b.text, heading: HEADINGS[b.level], spacing: { before: 280, after: 140 }, ...placement(b) })];
+    case 'text': return [new Paragraph({ children: textRuns(b), spacing: spaced, ...placement(b) })];
     case 'field': return [new Paragraph({ children: [new TextRun({ text: `${b.label} : `, bold: true }), new TextRun(b.text)], spacing: spaced })];
-    case 'bullet': return [new Paragraph({ children: textRuns(b), bullet: { level: 0 } })];
+    case 'bullet': return [new Paragraph({ children: textRuns(b), bullet: { level: b.depth || 0 } })];
     case 'band': return [new Paragraph({ alignment: AlignmentType.CENTER, border: frame(), children: [new TextRun({ text: b.text, bold: true })], spacing: { after: 200 } })];
     case 'table': return [new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -512,21 +516,26 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<':
 // Le texte d'un bloc, avec ses passages en gras ou en italique.
 const rich = (b) => (b.runs || [{ text: b.text ?? '' }]).map((r) => {
   let out = escape(r.text);
-  const style = [r.color && `color:#${r.color}`, r.highlight && `background:#${r.highlight};print-color-adjust:exact`].filter(Boolean).join(';');
+  const style = [r.color && `color:#${r.color}`, r.size && `font-size:${r.size.toLowerCase()}`, r.underline && 'text-decoration:underline', r.highlight && `background:#${r.highlight};print-color-adjust:exact`].filter(Boolean).join(';');
   if (style) out = `<span style="${style}">${out}</span>`;
   if (r.italics) out = `<em>${out}</em>`;
   return r.bold ? `<strong>${out}</strong>` : out;
 }).join('');
+
+const placed = (b) => {
+  const css = [b.align && `text-align:${{ centre: 'center', droite: 'right', justifie: 'justify' }[b.align]}`, b.indent && `margin-left:${b.indent * 30}pt`, b.depth && `margin-left:${b.depth * 18}pt`].filter(Boolean).join(';');
+  return css ? ` style="${css}"` : '';
+};
 
 function html(b) {
   const t = escape(b.text ?? '');
   switch (b.kind) {
     case 'letterhead': return `<p class="right">${t}</p>`;
     case 'title': return `<h1>${t}</h1>`;
-    case 'heading': return `<h${Math.min(6, b.level + 1)}>${t}</h${Math.min(6, b.level + 1)}>`;
-    case 'text': return `<p>${b.italics ? `<em>${rich(b)}</em>` : rich(b)}</p>`;
+    case 'heading': return `<h${Math.min(6, b.level + 1)}${placed(b)}>${t}</h${Math.min(6, b.level + 1)}>`;
+    case 'text': return `<p${placed(b)}>${b.italics ? `<em>${rich(b)}</em>` : rich(b)}</p>`;
     case 'field': return `<p><strong>${escape(b.label)} :</strong> ${t}</p>`;
-    case 'bullet': return `<li>${rich(b)}</li>`;
+    case 'bullet': return `<li${placed(b)}>${rich(b)}</li>`;
     case 'band': return `<p class="band">${t}</p>`;
     case 'table': return `<table><thead><tr>${b.head.map((c) => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'box': return `<div class="box">${t}</div>`;

@@ -1153,7 +1153,7 @@ test('texte balisé : aller-retour avec l’éditeur, reprise dans les documents
   const txt = (nodeValue) => ({ nodeType: 3, nodeValue });
   const body = el('BODY', el('H2', txt('Titre')), el('P', txt('Un '), el('STRONG', txt('nom ')), txt('ici')), el('UL', el('LI', txt('a'), el('UL', el('LI', txt('b'))))),
     el('OL', el('LI', txt('x')), el('LI', txt('y'))), el('BLOCKQUOTE', el('P', txt('dit'))), el('TABLE', el('TBODY', el('TR', el('TD', txt('A')), el('TD', txt('B|C'))))), el('P', txt('\u00a0')), el('P', txt('l1'), el('BR'), txt('l2')));
-  assert.strictEqual(markup.fromDom(body), '## Titre\nUn **nom** ici\n- a\n- b\n1. x\n2. y\n> dit\n| A | B/C |\n\nl1\nl2');
+  assert.strictEqual(markup.fromDom(body), '## Titre\nUn **nom** ici\n- a\n  - b\n1. x\n2. y\n> dit\n| A | B/C |\n\nl1\nl2');
 
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);
@@ -1352,4 +1352,14 @@ test('une espace insécable de ponctuation est gardée, les autres redeviennent 
   const markup = require('../src/core/markup');
   const node = { nodeType: 1, nodeName: 'P', childNodes: [{ nodeType: 3, nodeValue: 'Dit\u00a0: «\u00a0oui\u00a0»\u00a0\u00a0puis' }], getAttribute: () => null };
   assert.strictEqual(markup.fromDom({ childNodes: [node] }), 'Dit\u00a0: «\u00a0oui\u00a0»  puis');
+});
+
+test('alignement, retrait, taille et listes imbriquées sont gardés', () => {
+  const markup = require('../src/core/markup');
+  assert.strictEqual(markup.toHtml('⟦u=souligne|ici⟧'), '<p><span style="text-decoration: underline;">ici</span></p>');
+  assert.strictEqual(markup.fromDom({ childNodes: [{ nodeType: 1, nodeName: 'P', getAttribute: () => null, childNodes: [{ nodeType: 1, nodeName: 'SPAN', getAttribute: () => 'text-decoration: underline;', childNodes: [{ nodeType: 3, nodeValue: 'ici' }] }] }] }), '⟦u=souligne|ici⟧');
+  const text = '⟦p=centre:0⟧Au milieu\n⟦p=:2⟧En retrait ⟦t=grand|plus grand⟧\n- un\n  - deux\n- trois';
+  assert.strictEqual(markup.toHtml(text), '<p style="text-align: center;">Au milieu</p><p style="padding-left: 80px;">En retrait <span style="font-size: 14pt;">plus grand</span></p><ul><li>un<ul><li>deux</li></ul></li><li>trois</li></ul>');
+  assert.strictEqual(markup.strip(text), 'Au milieu\nEn retrait plus grand\n- un\n  - deux\n- trois');
+  assert.deepStrictEqual(markup.blocks(text).map((b) => [b.align, b.indent, b.depth]), [['centre', undefined, undefined], [undefined, 2, undefined], [undefined, undefined, undefined], [undefined, undefined, 1], [undefined, undefined, undefined]]);
 });

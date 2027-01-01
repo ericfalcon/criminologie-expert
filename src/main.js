@@ -387,6 +387,9 @@ handle('note:zone-text', (pieceId, page, zone) => {
   if (!Array.isArray(zone) || zone.length !== 4 || !zone.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) || !(zone[2] > 0 && zone[3] > 0)) throw new Error('Zone incorrecte.');
   return renderPage(pieceId, page, zone);
 });
+handle('edit:cut', () => win.webContents.cut());
+handle('edit:copy', () => win.webContents.copy());
+handle('edit:paste', () => win.webContents.paste());
 handle('note:list', (pieceId) => notes.list(opened(), pieceId));
 handle('note:add', (pieceId, data) => notes.add(opened(), pieceId, data));
 handle('note:colors', () => notes.colors(opened()));
@@ -666,6 +669,12 @@ function createWindow() {
     win.webContents.setZoomLevel(next);
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Correcteur en français. Sous Windows, c'est celui du système : rien n'est téléchargé.
+  if (process.platform === 'win32') {
+    const session = win.webContents.session;
+    const french = session.availableSpellCheckerLanguages.filter((l) => l === 'fr' || l === 'fr-FR');
+    if (french.length) session.setSpellCheckerLanguages(french.slice(0, 1));
+  }
   // Menu du clic droit, avec les corrections proposées par le correcteur du système.
   win.webContents.on('context-menu', (e, params) => {
     if (!params.isEditable && !params.selectionText) return;

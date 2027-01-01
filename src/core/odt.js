@@ -17,11 +17,16 @@ const wrapped = (style, body) => `<text:span text:style-name="${style}">${body}<
 const span = (r, italics) => {
   const style = r.bold && (r.italics || italics) ? 'GrasItalique' : r.bold ? 'Gras' : r.italics || italics ? 'Italique' : '';
   let out = style ? wrapped(style, inline(r.text)) : inline(r.text);
+  if (r.underline) out = wrapped('Souligne', out);
+  if (r.size) out = wrapped(`T${parseInt(r.size, 10)}`, out);
   if (r.color) out = wrapped(`C${r.color}`, out);
   return r.highlight ? wrapped(`S${r.highlight}`, out) : out;
 };
 const content = (b) => (b.runs || [{ text: b.text }]).map((r) => span(r, b.italics)).join('');
 const p = (body, style = 'Standard') => `<text:p text:style-name="${style}">${body}</text:p>`;
+// Alignement et retrait : un style par combinaison, dérivé du style de base.
+const ALIGNMENTS = { '': '', centre: 'center', droite: 'end', justifie: 'justify' };
+const placedName = (b, base) => (b.align || b.indent ? `${base}_${b.align || ''}_${b.indent || 0}` : base);
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.2"';
 
@@ -45,11 +50,17 @@ ${paragraph('Entete', 'fo:font-size="9pt"', 'fo:text-align="end"')}
 ${paragraph('Pied', 'fo:font-size="9pt"', 'fo:text-align="center"')}
 ${paragraph('Cellule', '', 'fo:margin-bottom="0pt"')}
 ${paragraph('CelluleTitre', 'fo:font-weight="bold"', 'fo:margin-bottom="0pt"')}
+${['Standard', 1, 2, 3, 4, 5, 6].flatMap((base) => Object.entries(ALIGNMENTS).flatMap(([a, css]) => [0, 1, 2, 3, 4].filter((n) => a || n).map((n) => {
+  const parent = base === 'Standard' ? base : `Heading_20_${base}`;
+  return paragraph(`${parent}_${a}_${n}`, '', `${css ? `fo:text-align="${css}" ` : ''}fo:margin-left="${n * 0.5}in"`, parent);
+}))).join('')}
+${[10, 14, 18].map((n) => character(`T${n}`, `fo:font-size="${n}pt"`)).join('')}
+${character('Souligne', 'style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"')}
 ${character('Gras', 'fo:font-weight="bold"')}
 ${character('Italique', 'fo:font-style="italic"')}
 ${character('GrasItalique', 'fo:font-weight="bold" fo:font-style="italic"')}
 ${COLORS.map((c) => character(`C${c}`, `fo:color="#${c}"`)).join('')}${MARKERS.map((c) => character(`S${c}`, `fo:background-color="#${c}"`)).join('')}
-<text:list-style style:name="Puces"><text:list-level-style-bullet text:level="1" text:bullet-char="•"><style:list-level-properties text:space-before="0.25in" text:min-label-width="0.2in"/></text:list-level-style-bullet></text:list-style>
+<text:list-style style:name="Puces">${[1, 2, 3, 4].map((n) => `<text:list-level-style-bullet text:level="${n}" text:bullet-char="•"><style:list-level-properties text:space-before="${n * 0.25}in" text:min-label-width="0.2in"/></text:list-level-style-bullet>`).join('')}</text:list-style>
 </office:styles>
 <office:automatic-styles><style:page-layout style:name="A4"><style:page-layout-properties fo:page-width="210mm" fo:page-height="297mm" fo:margin="20mm"/><style:header-style/><style:footer-style/></style:page-layout></office:automatic-styles>
 <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="A4">${report.header ? `<style:header>${p(inline(report.header), 'Entete')}</style:header>` : ''}<style:footer>${p(`${inline(report.footer)} – page <text:page-number text:select-page="current">1</text:page-number>`, 'Pied')}</style:footer></style:master-page></office:master-styles>
@@ -75,14 +86,16 @@ function body(report, pictures) {
   };
   for (const b of report.blocks) {
     if (b.kind === 'bullet') {
-      items.push(`<text:list-item>${p(content(b))}</text:list-item>`);
+      let item = p(content(b));
+      for (let i = 0; i < (b.depth || 0); i++) item = `<text:list><text:list-item>${item}</text:list-item></text:list>`;
+      items.push(`<text:list-item>${item}</text:list-item>`);
       continue;
     }
     flush();
     if (b.kind === 'letterhead') out.push(p(inline(b.text), 'Droite'));
     else if (b.kind === 'title') out.push(p(inline(b.text), 'Titre'));
-    else if (b.kind === 'heading') out.push(`<text:h text:style-name="Heading_20_${b.level}" text:outline-level="${b.level}">${inline(b.text)}</text:h>`);
-    else if (b.kind === 'text') out.push(p(content(b)));
+    else if (b.kind === 'heading') out.push(`<text:h text:style-name="${placedName(b, `Heading_20_${b.level}`)}" text:outline-level="${b.level}">${inline(b.text)}</text:h>`);
+    else if (b.kind === 'text') out.push(p(content(b), placedName(b, 'Standard')));
     else if (b.kind === 'field') out.push(p(`<text:span text:style-name="Gras">${inline(b.label)} : </text:span>${inline(b.text)}`));
     else if (b.kind === 'band') out.push(p(inline(b.text), 'Bandeau'));
     else if (b.kind === 'box') out.push(p(inline(b.text), 'Cadre'));
