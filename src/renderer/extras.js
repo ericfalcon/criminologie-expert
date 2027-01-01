@@ -24,6 +24,28 @@ function snippetPicker([name, label]) {
   return box;
 }
 
+// ── Fiche d'une personne ───────────────────────────────
+// Ce que le dossier sait d'elle : ses renseignements, ses propos relevés, ses liens.
+async function personSheet(missionId, person) {
+  const [quotes, noeuds, liens] = await Promise.all(['extrait', 'noeud', 'lien'].map((t) => call('data:list', t, missionId)));
+  const rows = [['Rôle', person.role], ['Personne concernée par la mission', person.concernee === 'oui' ? 'oui' : null],
+    ['Date de naissance', frDate(person.naissance)], ['Lieu de naissance', person.lieu_naissance], ['Profession ou fonction', person.profession],
+    ['Coordonnées ou adresses connues', person.coordonnees], ['Renseignements', person.note], ['Véhicules', person.vehicules]];
+  const story = h('div');
+  // Markup échappe tout le texte : seules ses propres balises existent.
+  story.innerHTML = Markup.toHtml(person.parcours);
+  const said = quotes.filter((q) => (q.auteur || '').startsWith(person.nom));
+  const names = new Map(noeuds.map((n) => [n.id, n.nom]));
+  const links = liens.filter((l) => [names.get(l.source_id), names.get(l.cible_id)].includes(person.nom));
+  return h('div', { class: 'card' },
+    h('dl', {}, rows.filter(([, v]) => v).map(([k, v]) => [h('dt', {}, k), h('dd', { class: 'texte' }, v)])),
+    person.parcours ? [h('h3', {}, 'Parcours de vie et éléments d’analyse'), story] : null,
+    h('h3', {}, 'Propos relevés'),
+    said.length ? h('ul', {}, said.map((q) => h('li', {}, `${quoted(q)} (${q.statut})`))) : h('p', { class: 'muted' }, 'Aucun extrait à son nom.'),
+    h('h3', {}, 'Liens'),
+    links.length ? h('ul', {}, links.map((l) => h('li', {}, `${names.get(l.source_id)} – ${l.libelle} – ${names.get(l.cible_id)}`))) : h('p', { class: 'muted' }, 'Aucun lien enregistré.'));
+}
+
 // ── Entretiens ─────────────────────────────────────────
 // Le compte rendu reste un seul texte : chaque rubrique y commence par « ## titre ».
 function splitSections(text) {

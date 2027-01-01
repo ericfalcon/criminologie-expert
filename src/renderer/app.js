@@ -144,7 +144,7 @@ document.addEventListener('click', (e) => {
 });
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, add = 'Ajouter', canAdd = true, canRemove = true }) {
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
@@ -162,10 +162,20 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
         return describeCard(h('div', { class: 'card row' },
           h('div', { class: 'grow' }, line(r)),
           extra ? extra(r, refresh) : null,
+          view && button('Voir la fiche', () => consult(r)),
           button('Modifier', () => edit(r)),
           more ? actionMenu(more(r, refresh), remove) : remove));
       })) : h('p', { class: 'muted' }, empty),
     );
+  }
+  // Lecture seule d'une fiche, avec le passage à la modification.
+  async function consult(row) {
+    if (!leave()) return;
+    const heading = h('h2', { tabindex: '-1' }, row.nom);
+    box.replaceChildren(heading, await view(row), h('div', { class: 'row' },
+      button('Modifier', () => edit(row), 'primary'),
+      button('Retour à la liste', async () => { await refresh(); focusStart(box); })));
+    heading.focus();
   }
   async function edit(row) {
     if (!leave()) return;
@@ -180,6 +190,7 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
   }
   refresh().catch((err) => toast(err.message, true));
   box.ouvrir = edit; // ouvre une fiche (ou une fiche vide) depuis ailleurs dans la page
+  box.voir = consult;
   return box;
 }
 
@@ -544,6 +555,7 @@ async function showMission(id, tab = 'mission') {
   // Une fiche par personne, sur l'onglet « Personne » ou, à défaut, sur celui de la mission.
   const peopleList = (changed) => collection({
     changed,
+    view: (r) => personSheet(id, r),
     table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
     fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['concernee', 'Personne concernée par la mission', 'select', ['non', 'oui']], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)'], ['parcours', 'Parcours de vie et éléments d’analyse (personne concernée)', 'large']],
     line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
@@ -560,7 +572,7 @@ async function showMission(id, tab = 'mission') {
       await fill();
       if (key === 'principale') return;
       const row = key === 'nouvelle' ? { concernee: 'oui', role: 'Mis en cause' } : (await call('data:list', 'acteur', id)).find((r) => String(r.id) === key);
-      await list.ouvrir(row);
+      await (key === 'nouvelle' ? list.ouvrir(row) : list.voir(row));
       list.scrollIntoView({ block: 'start' });
     };
     const choice = (key, text) => {
