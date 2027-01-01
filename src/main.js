@@ -34,6 +34,7 @@ let db = null;
 // Lecture du texte des pièces, une à la fois, dans un processus séparé.
 let reader = null;
 let reading = null;
+let readerIsNode = false;
 
 function notify(id) {
   if (win && !win.isDestroyed()) win.webContents.send('text:changed', repo.get(db, 'piece', id));
@@ -58,14 +59,23 @@ function readNext() {
   if (!db || reading !== null) return;
   const job = repo.nextToRead(db);
   if (!job) return;
+  // Un très gros PDF est confié au Node livré avec le logiciel, qui n'a pas la limite de mémoire d'Electron.
+  const large = !!job.coffre && job.coffre.size > vault.LIMITS.electron && /\.pdf$/i.test(job.name);
+  if (reader && readerIsNode !== large) stopReading();
   if (!reader) {
-    const child = utilityProcess.fork(path.join(__dirname, 'core', 'reader.js'), [], { serviceName: 'Lecture des pièces' });
+    const child = large ? forkNode() : utilityProcess.fork(path.join(__dirname, 'core', 'reader.js'), [], { serviceName: 'Lecture des pièces' });
+    readerIsNode = large;
+    let since = 0;
     child.on('message', (message) => {
       // Un message d'un processus arrêté (verrouillage, fichier remplacé) est ignoré.
       if (child !== reader || !db || message.id !== reading) return;
       if (message.page) {
         repo.savePage(db, message.id, message.page);
-        notify(message.id);
+        // Au début puis de temps en temps : des milliers de pages n'inondent pas l'interface.
+        if (++since <= 5 || since % 25 === 0) notify(message.id);
+        const ack = { ack: true };
+        if (large) child.send(ack);
+        else child.postMessage(ack);
       } else if (message.error) finish(message.id, `échec : ${message.error}`);
       else finish(message.id, message.supported ? 'lu' : 'format non lu');
     });
@@ -77,7 +87,17 @@ function readNext() {
     reader = child;
   }
   reading = job.id;
-  reader.postMessage(job);
+  if (large) reader.send(job);
+  else reader.postMessage(job);
+}
+
+// Node est livré à côté du logiciel ; ses scripts sont hors de l'archive, qu'il ne sait pas lire.
+function forkNode() {
+  const script = path.join(__dirname, 'core', 'reader.js').replace('app.asar', 'app.asar.unpacked');
+  const execPath = app.isPackaged ? path.join(process.resourcesPath, process.platform === 'win32' ? 'node.exe' : 'node') : process.env.CRIMINOLOGIE_NODE || 'node';
+  const child = require('child_process').fork(script, [], { execPath, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
+  child.on('error', () => child.emit('exit'));
+  return child;
 }
 
 // Fenêtre flottante de saisie sur le portail Chorus Pro.
@@ -154,7 +174,7 @@ handle('session:create', (password) => {
 });
 handle('text:start', () => readNext());
 handle('text:pending', () => repo.unread(opened()));
-handle('text:get', (id) => repo.pieceText(opened(), id));
+handle('text:get', (id, target, start) => repo.pieceText(opened(), id, target, start));
 handle('text:retry', (id, force) => {
   if (reading === id) stopReading();
   repo.retryText(opened(), id, force);

@@ -76,8 +76,9 @@ function synthesis(db, missionId, { sujet = '', evenement = null }) {
     }
   }
   if (!evenement) {
-    const pages = db.prepare('SELECT p.id, p.cote, p.titre, t.page, t.texte FROM texte_piece t JOIN piece p ON p.id = t.piece_id WHERE p.mission_id = ? ORDER BY p.cote, p.id, t.page').all(missionId);
+    const pages = db.prepare('SELECT p.id, p.cote, p.titre, t.page, t.texte FROM texte_piece t JOIN piece p ON p.id = t.piece_id WHERE p.mission_id = ? ORDER BY p.cote, p.id, t.page').iterate(missionId);
     for (const p of pages) {
+      if (results.length >= 200) break;
       if (!matches(p.texte)) continue;
       const at = Math.max(0, fold(p.texte).indexOf(words[0]) - 80);
       results.push({ libelle: 'Texte d’une pièce', onglet: 'pieces', texte: `${[p.cote, p.titre].filter(Boolean).join(' – ')}, page ${p.page} : …${p.texte.slice(at, at + 200)}…`, piece_id: p.id, page: p.page });

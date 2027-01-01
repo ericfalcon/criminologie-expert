@@ -59,10 +59,12 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 ## Grands fichiers
 
-- Un fichier joint va jusqu'à **10 Go**. Les PDF sont lus en entier, sans découpage ; le texte s'affiche par tranches de 2 000 pages.
+- Un fichier joint va jusqu'à **10 Go**. Les PDF sont lus en entier, sans découpage ; un long texte s'affiche par tranches.
 - Jusqu'à 200 Mo, le fichier est dans la base. Au-delà, il est chiffré (AES-256-GCM, une clé par fichier, gardée dans la base) dans `dossiers.db.fichiers`, à côté d'elle.
 - **Copier la base seule ne suffit plus** : utilisez les sauvegardes du logiciel, qui emportent ces fichiers (`fichiers/` pour l'automatique, copié une fois ; `<sauvegarde>.db.fichiers/` pour la manuelle). Déplacez toujours ces dossiers avec la sauvegarde.
-- Le texte n'est pas lu au-delà de 1 Go par fichier (il faudrait le charger en mémoire) : la pièce est conservée et vérifiable, mais non cherchable.
+- Le texte est cherchable dans les **PDF et fichiers texte de toute taille** jusqu'à 10 Go, lus en arrière-plan, morceau par morceau. Les images et documents Word de plus de 1 Go ne sont pas lus ; l'audio et la vidéo n'ont pas de texte.
+- Au-delà de 1,5 Go, un PDF est lu par le Node livré avec le logiciel. Il faut alors une mémoire confortable (de l'ordre de la taille du fichier).
+- Le texte lu est rangé dans la base : un très gros fichier texte l'alourdit à peu près d'autant, voire davantage avec l'index, et chaque sauvegarde avec.
 - Les imports de courriels restent limités à 200 Mo, comme les pièces jointes à un brouillon.
 - Prévoyez la place sur le disque et sur le support de sauvegarde.
 

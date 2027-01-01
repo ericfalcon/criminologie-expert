@@ -178,7 +178,9 @@ Reste à faire :
 
 ## Grands fichiers
 
-- [x] PDF lus en entier, sans découpage, texte affiché par tranches de 2 000 pages.
+- [x] PDF lus en entier, sans découpage, texte affiché par tranches.
+- [x] Recherche dans les PDF et fichiers texte jusqu'à 10 Go.
+- [ ] Essai sous Windows d'un PDF de plusieurs gigaoctets (mémoire nécessaire).
 - [x] Fichiers jusqu'à 10 Go, chiffrés à côté de la base, inclus dans les sauvegardes, la vérification et l'export.
 - [ ] Essai sous Windows avec de vrais fichiers de plusieurs gigaoctets et une clé USB (format exFAT ou NTFS : FAT32 s'arrête à 4 Go).
 - [ ] Vérification, sauvegarde et export en arrière-plan, avec avancement (l'écran peut se figer sur de très gros fichiers).

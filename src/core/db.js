@@ -209,7 +209,7 @@ function autoBackup(db, file, now = new Date()) {
   vault.copy(file, vault.referenced(db), path.join(folder, 'fichiers'));
   fs.copyFileSync(file, `${target}.partiel`);
   // Relue sur le support et comparée à l'original : une copie abîmée n'est pas gardée.
-  if (integrity.sha256(fs.readFileSync(`${target}.partiel`)) !== integrity.sha256(fs.readFileSync(file))) {
+  if (integrity.fileHash(`${target}.partiel`) !== integrity.fileHash(file)) {
     fs.rmSync(`${target}.partiel`);
     throw new Error('La copie diffère de l’original. Vérifiez le support de sauvegarde.');
   }

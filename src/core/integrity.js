@@ -1,9 +1,23 @@
 'use strict';
 
 const crypto = require('crypto');
+const fs = require('fs');
 const vault = require('./vault');
 
 const sha256 = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+// Empreinte d'un fichier de toute taille, lu par morceaux.
+function fileHash(file) {
+  const hash = crypto.createHash('sha256');
+  const buffer = Buffer.alloc(4 * 1024 * 1024);
+  const descriptor = fs.openSync(file, 'r');
+  try {
+    for (let n = fs.readSync(descriptor, buffer); n; n = fs.readSync(descriptor, buffer)) hash.update(buffer.subarray(0, n));
+  } finally {
+    fs.closeSync(descriptor);
+  }
+  return hash.digest('hex');
+}
 
 // Contrôle la base puis relit chaque fichier joint et le compare à l'empreinte notée à l'import.
 function check(db) {
@@ -35,4 +49,4 @@ function check(db) {
   return { missions: db.prepare('SELECT count(*) AS n FROM mission').get().n, pieces, problems };
 }
 
-module.exports = { sha256, check };
+module.exports = { sha256, fileHash, check };

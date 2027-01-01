@@ -6,6 +6,10 @@ const path = require('path');
 
 // Aucune limite de pages ; les essais peuvent en fixer une.
 const MAX_PAGES = Infinity;
+// Un long fichier texte est découpé en pages de cette taille, coupées à une fin de ligne.
+const TEXT_PAGE = 20000;
+// Au-delà de ce volume chargé, le PDF est rouvert pour rendre la mémoire.
+const RELOAD = 1024 * 1024 * 1024;
 const MAX_PIXELS = 4000;
 // Taille maximale du texte d'un document Word une fois décompressé.
 const MAX_XML = 50 * 1024 * 1024;
@@ -48,20 +52,46 @@ async function prepare(data) {
   return canvas.toBuffer('image/png');
 }
 
-async function pdf(data, from, emit, ocr, force, maxPages) {
+async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = require('@napi-rs/canvas');
   // pdfjs exige des chemins terminés par « / », y compris sous Windows.
   const root = `${dirOf('pdfjs-dist').split(path.sep).join('/')}/`;
-  const task = pdfjs.getDocument({
-    data: new Uint8Array(data), verbosity: 0, isEvalSupported: false, disableFontFace: true,
+  const options = {
+    verbosity: 0, isEvalSupported: false, disableFontFace: true,
     standardFontDataUrl: `${root}standard_fonts/`, cMapUrl: `${root}cmaps/`, wasmUrl: `${root}wasm/`,
-  });
-  const doc = await task.promise;
+  };
+  let loaded = 0;
+  let failure = null;
+  // Un grand fichier n'est pas chargé en entier : le moteur demande les morceaux dont il a besoin.
+  const open = () => {
+    if (Buffer.isBuffer(input)) return pdfjs.getDocument({ ...options, data: new Uint8Array(input) });
+    class Ranges extends pdfjs.PDFDataRangeTransport {
+      requestDataRange(begin, end) {
+        try {
+          const chunk = input.read(begin, end);
+          loaded += chunk.length;
+          queueMicrotask(() => this.onDataRange(begin, chunk));
+        } catch (err) {
+          failure = err;
+          task.destroy();
+        }
+      }
+    }
+    return pdfjs.getDocument({ ...options, range: new Ranges(input.size, null), length: input.size, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1024 * 1024 });
+  };
+  let task = open();
   try {
+    let doc = await task.promise;
     // `total` reste le nombre réel : une lecture plafonnée doit se voir.
     const total = doc.numPages;
     for (let n = from; n <= Math.min(total, maxPages); n++) {
+      if (loaded > reload) {
+        await task.destroy();
+        loaded = 0;
+        task = open();
+        doc = await task.promise;
+      }
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       let text = tidy(content.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join(''));
@@ -81,8 +111,10 @@ async function pdf(data, from, emit, ocr, force, maxPages) {
         }
       }
       page.cleanup();
-      emit({ page: n, total, texte: text, ocr: recognized });
+      await emit({ page: n, total, texte: text, ocr: recognized });
     }
+  } catch (err) {
+    throw failure || err;
   } finally {
     await task.destroy();
   }
@@ -117,11 +149,43 @@ async function docx(data, maxXml) {
     .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
 }
 
+// Fichier texte de toute taille, lu par morceaux : la mémoire ne dépend pas de sa longueur.
+// UTF-8, ou UTF-16 tel que l'écrivent certains exports sous Windows.
+async function text(chunks, emit, from, size) {
+  let decoder = null;
+  let rest = '';
+  let page = 0;
+  let done = 0;
+  const send = async (content) => {
+    page++;
+    // Le nombre de pages n'est connu qu'à la fin : il est estimé d'après ce qui reste à lire.
+    if (page >= from) await emit({ page, total: done >= size ? page : Math.max(page + 1, Math.ceil((page * size) / Math.max(done, 1))), texte: tidy(content), ocr: false });
+  };
+  for (const chunk of chunks) {
+    decoder ||= new TextDecoder(chunk[0] === 0xff && chunk[1] === 0xfe ? 'utf-16le' : chunk[0] === 0xfe && chunk[1] === 0xff ? 'utf-16be' : 'utf-8');
+    for (let at = 0; at < chunk.length; at += TEXT_PAGE) {
+      const part = chunk.subarray(at, at + TEXT_PAGE);
+      done += part.length;
+      rest += decoder.decode(part, { stream: done < size });
+      while (rest.length > TEXT_PAGE || (done >= size && rest.length === TEXT_PAGE)) {
+        const line = rest.lastIndexOf('\n', TEXT_PAGE);
+        const space = line > TEXT_PAGE / 2 ? line : rest.lastIndexOf(' ', TEXT_PAGE);
+        const cut = space > TEXT_PAGE / 2 ? space + 1 : TEXT_PAGE;
+        await send(rest.slice(0, cut));
+        rest = rest.slice(cut);
+      }
+    }
+  }
+  if (rest || !page) await send(rest);
+}
+
+// `input` : le contenu, ou une source qui le déchiffre à la demande ({ size, head, read, chunks }).
 // `emit` reçoit chaque page ; `from` permet de reprendre une lecture interrompue ;
 // `force` ignore le texte déjà présent dans un PDF.
 // Renvoie false si le format n'est pas pris en charge.
-async function extract(data, name, emit, from = 1, force = false, { maxPages = MAX_PAGES, maxXml = MAX_XML } = {}) {
-  const type = kind(data, name);
+async function extract(input, name, emit, from = 1, force = false, { maxPages = MAX_PAGES, maxXml = MAX_XML, reload = RELOAD } = {}) {
+  const whole = Buffer.isBuffer(input);
+  const type = kind(whole ? input : input.head, name);
   if (!type) return false;
   let worker = null;
   const ocr = async (image) => {
@@ -129,10 +193,12 @@ async function extract(data, name, emit, from = 1, force = false, { maxPages = M
     return (await worker.recognize(image)).data.text;
   };
   try {
-    if (type === 'pdf') await pdf(data, from, emit, ocr, force, maxPages);
+    if (type === 'pdf') await pdf(input, from, emit, ocr, force, { maxPages, reload });
+    else if (type === 'texte') await text(whole ? [input] : input.chunks(), emit, from, whole ? input.length : input.size);
     else {
-      const text = type === 'image' ? await ocr(await prepare(data)) : type === 'docx' ? await docx(data, maxXml) : data.toString('utf8');
-      emit({ page: 1, total: 1, texte: tidy(text), ocr: type === 'image' });
+      const data = whole ? input : input.read(0, input.size);
+      const content = type === 'image' ? await ocr(await prepare(data)) : await docx(data, maxXml);
+      await emit({ page: 1, total: 1, texte: tidy(content), ocr: type === 'image' });
     }
   } finally {
     await worker?.terminate();
@@ -140,4 +206,4 @@ async function extract(data, name, emit, from = 1, force = false, { maxPages = M
   return true;
 }
 
-module.exports = { extract };
+module.exports = { extract, kind };

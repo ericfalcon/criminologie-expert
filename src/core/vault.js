@@ -10,7 +10,9 @@ const crypto = require('crypto');
 const CHUNK = 4 * 1024 * 1024;
 const TAG = 16;
 // Modifiables par les essais.
-const LIMITS = { inline: 200 * 1024 * 1024, max: 10 * 1024 * 1024 * 1024, read: 1024 * 1024 * 1024 };
+const LIMITS = { inline: 200 * 1024 * 1024, max: 10 * 1024 * 1024 * 1024, read: 1024 * 1024 * 1024,
+  // Au-delà, un PDF dépasse ce qu'Electron peut adresser : il est lu par un Node séparé.
+  electron: 1536 * 1024 * 1024 };
 // Fichiers écrits mais pas encore inscrits dans la base.
 const pending = new Set();
 
@@ -112,6 +114,52 @@ function each(file, keyHex, size, fn) {
   }
 }
 
+// Accès au contenu sans tout déchiffrer : seuls les blocs demandés le sont.
+function source(file, keyHex, size) {
+  const key = Buffer.from(keyHex, 'hex');
+  const total = count(size);
+  // Le dernier bloc est gardé : le moteur PDF en demande plusieurs morceaux de suite.
+  let last = { i: -1 };
+  const chunk = (i) => {
+    if (last.i === i) return last.clear;
+    const length = Math.min(CHUNK, size - i * CHUNK) + TAG;
+    const buffer = Buffer.alloc(length);
+    const descriptor = fs.openSync(file, 'r');
+    try {
+      let done = 0;
+      while (done < length) {
+        const n = fs.readSync(descriptor, buffer, done, length - done, i * (CHUNK + TAG) + done);
+        if (!n) throw new Error('Fichier chiffré altéré.');
+        done += n;
+      }
+    } finally {
+      fs.closeSync(descriptor);
+    }
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, nonce(i));
+    decipher.setAAD(context(i, total));
+    decipher.setAuthTag(buffer.subarray(length - TAG));
+    const clear = decipher.update(buffer.subarray(0, length - TAG));
+    decipher.final();
+    last = { i, clear };
+    return clear;
+  };
+  const read = (begin, end) => {
+    const stop = Math.min(end, size);
+    const out = Buffer.allocUnsafeSlow(stop - begin);
+    for (let at = begin; at < stop;) {
+      const i = Math.floor(at / CHUNK);
+      const part = chunk(i).subarray(at - i * CHUNK, Math.min(CHUNK, stop - i * CHUNK));
+      part.copy(out, at - begin);
+      at += part.length;
+    }
+    return out;
+  };
+  function* chunks() {
+    for (let i = 0; i < total; i++) yield chunk(i);
+  }
+  return { size, head: chunk(0).subarray(0, 16), read, chunks };
+}
+
 function hashOf(file, key, size) {
   const hash = crypto.createHash('sha256');
   each(file, key, size, (chunk) => hash.update(chunk));
@@ -170,4 +218,4 @@ function sweep(db) {
   }
 }
 
-module.exports = { LIMITS, pending, dirOf, locate, put, read, extract, hashOf, referenced, copy, sweep };
+module.exports = { LIMITS, pending, dirOf, locate, put, read, source, extract, hashOf, referenced, copy, sweep };

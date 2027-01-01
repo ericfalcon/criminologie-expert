@@ -258,25 +258,19 @@ async function showReportModels(typeName = TYPES[0].nom) {
     }));
 }
 
-// Les très longs documents sont affichés par tranches, pour que l'écran reste fluide.
-const TRANCHE = 2000;
-
 async function showPieceText(missionId, pieceId, target, start = null) {
-  const { piece, pages } = await call('text:get', pieceId);
+  const { piece, pages: shown, from, total } = await call('text:get', pieceId, target ?? null, start);
   const name = [piece.cote, piece.titre].filter(Boolean).join(' – ');
-  const found_at = pages.findIndex((p) => p.page === target);
-  const from = start ?? (found_at > 0 ? Math.floor(found_at / TRANCHE) * TRANCHE : 0);
-  const shown = pages.slice(from, from + TRANCHE);
-  const pager = () => pages.length > TRANCHE && h('p', { class: 'row' },
-    h('span', {}, `Pages ${shown[0].page} à ${shown[shown.length - 1].page} sur ${pages.length}`),
-    from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, from - TRANCHE)),
-    from + TRANCHE < pages.length && button('Pages suivantes', () => leave() && showPieceText(missionId, pieceId, null, from + TRANCHE)));
+  const pager = () => total > shown.length && h('p', { class: 'row' },
+    h('span', {}, `Pages ${shown[0]?.page} à ${shown[shown.length - 1]?.page} sur ${total}`),
+    from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, Math.max(0, from - 500))),
+    from + shown.length < total && button('Pages suivantes', () => leave() && showPieceText(missionId, pieceId, null, from + shown.length)));
   layout('missions', h('h1', {}, name),
     h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'))),
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
     pager(),
-    pages.length ? shown.map((p) => {
+    shown.length ? shown.map((p) => {
       const slot = h('div');
       const text = h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.');
       return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },

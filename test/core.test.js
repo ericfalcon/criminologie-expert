@@ -826,7 +826,7 @@ test('grands fichiers : chiffrés hors de la base, sauvegardés, restaurés, vé
       if (job.coffre) assert.ok(vault.read(job.coffre.file, job.coffre.key, job.coffre.size).includes('anticonstitutionnel'));
       repo.setTextState(db, job.id, 'lu');
     }
-    assert.match(repo.get(db, 'piece', piece.id).texte_etat, /plus de 1 Go/);
+    assert.match(repo.get(db, 'piece', piece.id).texte_etat, /au-delà de 1 Go/);
 
     const out = path.join(dir, 'sorti.bin');
     assert.ok(repo.extractLarge(db, piece.id, out));
@@ -873,6 +873,52 @@ test('grands fichiers : chiffrés hors de la base, sauvegardés, restaurés, vé
   } finally {
     Object.assign(vault.LIMITS, limits);
   }
+});
+
+test('gros fichiers : texte et PDF lus par morceaux depuis le dossier chiffré', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-morceaux-'));
+  // Texte plus long qu'un bloc chiffré, avec un mot accentué à cheval sur la frontière des 4 Mo.
+  const CHUNK = 4 * 1024 * 1024;
+  const line = 'ligne de relevé fictif numéro zéro\n';
+  const before = Buffer.from(line.repeat(Math.floor(CHUNK / Buffer.byteLength(line)) - 1));
+  const text = Buffer.concat([before, Buffer.alloc(CHUNK - before.length - 1, 'x'), Buffer.from('étrange fin '.repeat(3000))]);
+  const note = path.join(dir, 'releve.txt');
+  fs.writeFileSync(note, text);
+  const stored = await vault.put(path.join(dir, 'a.db'), note);
+  const source = vault.source(vault.locate(path.join(dir, 'a.db'), stored.id), stored.key, stored.size);
+  assert.ok(source.read(CHUNK - 5, CHUNK + 7).equals(text.subarray(CHUNK - 5, CHUNK + 7)));
+  const pages = [];
+  await readText(source, 'releve.txt', (p) => pages.push(p));
+  assert.ok(pages.length > 150 && pages.every((p) => p.texte.length <= 20000));
+  assert.strictEqual(pages.at(-1).total, pages.length);
+  assert.ok(pages.map((p) => p.texte).join(' ').includes('étrange fin'));
+  assert.ok(!pages.some((p) => p.texte.includes('\ufffd')));
+  const resumed = [];
+  await readText(source, 'releve.txt', (p) => resumed.push(p), pages.length);
+  assert.deepStrictEqual(resumed.map((p) => p.texte), [pages.at(-1).texte]);
+  const utf16 = [];
+  await readText(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Export Windows', 'utf16le')]), 'a.csv', (p) => utf16.push(p.texte));
+  assert.deepStrictEqual(utf16, ['Export Windows']);
+
+  const pdfFile = path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf');
+  const whole = [];
+  await readText(fs.readFileSync(pdfFile), 'a.pdf', (p) => whole.push(p.texte));
+  const kept = await vault.put(path.join(dir, 'a.db'), pdfFile);
+  const ranged = [];
+  // `reload: 0` : le document est rouvert à chaque page, comme pour un très gros fichier.
+  await readText(vault.source(vault.locate(path.join(dir, 'a.db'), kept.id), kept.key, kept.size), 'a.pdf', (p) => ranged.push(p.texte), 1, false, { reload: 0 });
+  assert.deepStrictEqual(ranged, whole);
+
+  // Affichage par tranches.
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.list(db, 'piece', m.id).find((p) => p.fichier_nom);
+  repo.retryText(db, piece.id);
+  for (let page = 1; page <= 1200; page++) repo.savePage(db, piece.id, { page, total: 1200, texte: `page ${page}`, ocr: false });
+  const view = repo.pieceText(db, piece.id, 1100);
+  assert.deepStrictEqual([view.from, view.total, view.pages[0].page, view.pages.some((p) => p.page === 1100)], [1000, 1200, 1001, true]);
+  assert.strictEqual(repo.pieceText(db, piece.id).pages.length, 500);
+  db.close();
 });
 
 test('pièce jointe et rapport Word', async () => {

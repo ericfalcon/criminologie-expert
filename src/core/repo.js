@@ -321,8 +321,9 @@ function nextToRead(db) {
     const { coffre, coffre_cle: key, taille: size, ...job } = row;
     const from = db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n;
     if (!coffre) return { ...job, from };
-    // La lecture du texte charge le fichier en mémoire : elle a sa propre limite.
-    let reason = size > vault.LIMITS.read && 'non lu : fichier de plus de 1 Go, conservé et vérifiable mais non cherchable';
+    // Les textes et les PDF se lisent par morceaux ; une image ou un Word doit tenir en mémoire.
+    let reason = size > vault.LIMITS.read && !/\.(pdf|txt|csv|md)$/i.test(job.name)
+      && 'non lu : ce format ne se lit pas au-delà de 1 Go (conservé et vérifiable, mais non cherchable)';
     let file;
     try {
       file = reason ? null : vault.locate(db.name, coffre);
@@ -359,10 +360,24 @@ function retryText(db, pieceId, force = false) {
   })();
 }
 
-function pieceText(db, pieceId) {
+// Une tranche de pages : un très long document ne tient pas en une fois à l'écran.
+const TRANCHE = { pages: 500, caracteres: 1000000 };
+
+function pieceText(db, pieceId, target = null, start = null) {
   const piece = get(db, 'piece', pieceId);
   if (!piece) throw new Error('Pièce introuvable.');
-  return { piece, pages: db.prepare('SELECT page, texte, ocr FROM texte_piece WHERE piece_id = ? ORDER BY page').all(pieceId) };
+  const total = db.prepare('SELECT count(*) AS n FROM texte_piece WHERE piece_id = ?').get(pieceId).n;
+  const before = target ? db.prepare('SELECT count(*) AS n FROM texte_piece WHERE piece_id = ? AND page < ?').get(pieceId, target).n : 0;
+  const from = Math.max(0, start ?? before - (before % TRANCHE.pages));
+  const pages = [];
+  let size = 0;
+  for (const p of db.prepare('SELECT page, texte, ocr FROM texte_piece WHERE piece_id = ? ORDER BY page LIMIT ? OFFSET ?').iterate(pieceId, TRANCHE.pages, from)) {
+    pages.push(p);
+    size += p.texte.length;
+    // On va toujours jusqu'à la page demandée.
+    if (size > TRANCHE.caracteres && (!target || p.page >= target)) break;
+  }
+  return { piece, pages, from, total };
 }
 
 // ── Réévaluations ──
