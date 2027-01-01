@@ -83,6 +83,65 @@ Un profil, choisi à la création du cabinet et modifiable, adapte vocabulaire, 
 
 - [x] Extraits sourcés avec statut, matrice des faits et des déclarations, reprise dans le rapport.
 
+## Cycle de vie du dossier (analyses de janvier 2027)
+
+Ne figurent ici que les besoins absents des autres sections. Les fonctions déjà listées plus haut (empreintes, journal chaîné, courriers types, facturation, audio, transcription, etc.) n'y sont pas répétées.
+
+### Priorité 1 — Ne rien perdre
+
+- [ ] Export complet du dossier, dans un format ouvert et documenté, lisible sans le logiciel, avec l'empreinte de chaque fichier (chiffrement de l'export au choix).
+- [ ] Empreinte SHA-256 dès l'import (lot F) et vérification périodique de l'intégrité des pièces et de la base.
+- [ ] Vérification automatique des sauvegardes (restauration à blanc) et alerte si elles sont anciennes ou défectueuses.
+- [ ] Clé de secours en cas de mot de passe perdu, et protection des clés de chiffrement.
+- [ ] Procédure de migration vers un autre ordinateur, et restauration documentée.
+- [ ] Assistant de clôture : pièces définitives, factures et règlements, échéances restantes, inventaire, durée de conservation, date de révision ou de suppression, réouverture contrôlée.
+
+### Priorité 2 — Piloter
+
+- [ ] Tâches par dossier (personne, échéance, priorité), alertes et relances.
+- [ ] Vue de tous les dossiers par stade : réception, acceptation, instruction, analyse, rédaction, contradictoire, dépôt, archivage ; statuts personnalisables.
+- [ ] Listes de contrôle par type de mission.
+- [ ] Historique des décisions prises sur le dossier et de leurs raisons.
+
+### Priorité 3 — Tracer les échanges et la preuve
+
+- [ ] Registre des appels, courriels, courriers et réunions ; pièces transmises et reçues ; accusés de réception ; convocations et présences ; demandes de pièces.
+- [ ] État du contradictoire : qui a reçu quoi, quand, par quel moyen, avec quelle réponse.
+- [ ] Registre des pièces attendues et manquantes ; bordereau automatique ; détection des doublons.
+- [ ] Identifiant unique par pièce ; original conservé à part des copies de travail ; historique des opérations et de leur auteur ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).
+- [ ] Versions des pièces et des rapports ; comparaison de deux versions (dont prérapport et rapport définitif).
+- [ ] Annotation des PDF : surlignage, commentaires, signets.
+- [ ] Classement proposé par nature, auteur, date et partie, à valider.
+
+### Priorité 4 — Analyser
+
+- [ ] Matrice des contradictions (dates, déclarations, pièces), sans départager les sources ; éléments qui corroborent et qui contredisent.
+- [ ] Registre des hypothèses : éléments favorables et défavorables, degré de vérification, évolution.
+- [ ] Questions sans réponse et éléments manquants pour conclure.
+- [ ] Statut « fait établi » à ajouter aux statuts des extraits, réservé à un élément vérifié.
+- [ ] Synthèse par personne, organisation, lieu, événement ou question.
+- [ ] Retour direct d'un extrait à la page de sa pièce.
+
+### Par métier
+
+- [ ] Criminologues et victimologues : consentements et informations remises ; distinction entre données cliniques, d'expertise et de recherche ; suivi de l'évolution d'une situation.
+- [ ] Enquêteurs privés : préparation de mission, carnet de terrain hors connexion, compte rendu vocal, registre des déplacements, missions à plusieurs enquêteurs et instructions données.
+- [ ] Experts judiciaires : import de l'ordonnance et extraction des chefs de mission à valider ; délais de dépôt et prorogations ; feuilles de présence ; archivage par juridiction et année.
+
+### Cabinet, confort et sécurité
+
+- [ ] Plusieurs profils ou cabinets séparés ; plusieurs collaborateurs, droits et attribution par dossier, partage de pièces, sans renoncer au local (architecture à étudier).
+- [ ] Mode confidentialité masquant les informations sensibles à l'écran ; authentification renforcée.
+- [ ] Mise à jour avec sauvegarde préalable et retour arrière.
+- [ ] Mode déplacement avec une sélection de dossiers, si la sécurité le permet.
+- [ ] Statistiques d'activité : temps, types de missions, charge, rentabilité.
+
+### Plus tard
+
+- [ ] IA et recherche sémantique sur le poste, avec références aux pièces et validation de chaque extraction.
+- [ ] Dictée vocale ; extraction automatique depuis les ordonnances et documents.
+- [ ] Bibliothèque de référentiels et de grilles.
+
 ## Étape 4 — Commercialisation
 
 - [ ] Nom définitif et icône.
