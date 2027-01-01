@@ -69,6 +69,10 @@ function input([name, label, type = 'text', options], value) {
       return h('option', { value: v }, text);
     }));
     el.value = value ?? el.options[0]?.value ?? '';
+  } else if (type === 'suggest') {
+    el = h('input', { name, type: 'text', autocomplete: 'off', list: `propositions-${++champs}` });
+    el.value = value ?? '';
+    return h('label', {}, label, el, h('datalist', { id: el.getAttribute('list') }));
   } else {
     el = h('input', { name, type, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null });
     el.value = value ?? '';
@@ -98,6 +102,12 @@ function form(fields, row, onSave, extra = []) {
   const el = h('form', { class: 'card', oninput: (e) => { if (!e.target.dataset.outil) edited.add(el); } },
     fields.map((f) => [input(f, row[f[0]]), (f[2] === 'textarea' || f[2] === 'large') && snippetPicker(f)]),
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'), extra));
+  for (const [name, , type, suggest] of fields) {
+    if (type !== 'suggest') continue;
+    const fill = () => el.elements[name].list.replaceChildren(...suggest(Object.fromEntries(new FormData(el))).map((v) => h('option', { value: v })));
+    el.addEventListener('change', (e) => { if (e.target.name !== name) fill(); });
+    fill();
+  }
   for (const [name, , , , onChange] of fields) {
     if (onChange) el.elements[name].addEventListener('change', (e) => onChange(e.target.value, el));
   }
@@ -114,14 +124,14 @@ function form(fields, row, onSave, extra = []) {
 }
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, more, changed, canAdd = true, canRemove = true }) {
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, add = 'Ajouter', canAdd = true, canRemove = true }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
     const rows = await call('data:list', table, parent?.[1]);
     if (changed) await changed();
     box.replaceChildren(
-      h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), canAdd && button('Ajouter', () => edit({}), 'primary')),
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), canAdd && button(add, () => edit({}), 'primary')),
       rows.length ? h('div', {}, rows.map((r) => {
         const remove = canRemove && button('Supprimer', async () => {
           if (!window.confirm('Supprimer définitivement cet élément ?')) return;
@@ -141,13 +151,15 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
     if (!leave()) return;
     const resolved = typeof fields === 'function' ? await fields(row) : fields;
     box.replaceChildren(h('h2', {}, title), form(resolved, row, async (data) => {
-      await call('data:save', table, { ...data, ...parentData, id: row.id });
+      const record = { ...data, ...parentData, id: row.id };
+      await (save ? save(record) : call('data:save', table, record));
       await refresh();
       focusStart(box);
     }, [button('Annuler', async () => { if (leave()) { await refresh(); focusStart(box); } })]));
     focusStart(box.querySelector('form'));
   }
   refresh().catch((err) => toast(err.message, true));
+  box.ouvrir = edit; // ouvre une fiche (ou une fiche vide) depuis ailleurs dans la page
   return box;
 }
 
@@ -482,11 +494,12 @@ function dossierMenu(tabs, active, open) {
   const known = RUBRIQUES.flatMap(([, keys]) => keys);
   // Un onglet oublié ci-dessus reste accessible.
   const groups = [...RUBRIQUES, ['Autres', tabs.filter((k) => !known.includes(k))]];
-  return h('nav', { class: 'rubriques', 'aria-label': 'Dossier' }, groups.map(([title, keys], i) => {
+  // Seule la rubrique de l'écran affiché est dépliée : le menu reste plus court que la page.
+  return h('nav', { class: 'rubriques', 'aria-label': 'Dossier' }, groups.map(([title, keys]) => {
     const shown = keys.filter((k) => tabs.includes(k));
-    return shown.length > 0 && h('div', {},
-      h('p', { class: 'rubrique', id: `rubrique-${i}` }, title),
-      h('ul', { 'aria-labelledby': `rubrique-${i}` }, shown.map((key) => {
+    return shown.length > 0 && h('details', { open: shown.includes(active) ? 'open' : null },
+      h('summary', { class: 'rubrique' }, title),
+      h('ul', {}, shown.map((key) => {
         const b = button(TABS[key], () => open(key), key === active ? 'active' : '');
         if (key === active) b.setAttribute('aria-current', 'page');
         return h('li', {}, b);
@@ -509,11 +522,39 @@ async function showMission(id, tab = 'mission') {
   }, extra);
 
   // Une fiche par personne, sur l'onglet « Personne » ou, à défaut, sur celui de la mission.
-  const people = () => collection({
+  const peopleList = (changed) => collection({
+    changed,
     table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
     fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)']],
     line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
   });
+
+  // En tête de page : choisir une fiche, ou en ajouter une, sans descendre jusqu'à la liste.
+  const people = (main) => {
+    const choix = h('select', { 'data-outil': 'oui' });
+    const fill = async () => {
+      const rows = await call('data:list', 'acteur', id);
+      const kept = choix.value;
+      choix.replaceChildren(
+        ...(main ? [h('option', { value: '' }, `Personne concernée : ${m.personne_nom || 'à renseigner'}`)] : []),
+        ...rows.map((r) => h('option', { value: String(r.id) }, [r.nom, r.role].filter(Boolean).join(' – '))),
+        h('option', { value: 'nouvelle' }, '+ Ajouter une personne…'));
+      if ([...choix.options].some((o) => o.value === kept)) choix.value = kept;
+    };
+    const list = peopleList(fill);
+    const open = button('Ouvrir la fiche', async () => {
+      if (!choix.value) {
+        main.scrollIntoView({ block: 'start' });
+        main.querySelector('input').focus();
+        return;
+      }
+      const row = choix.value === 'nouvelle' ? {} : (await call('data:list', 'acteur', id)).find((r) => String(r.id) === choix.value);
+      await list.ouvrir(row);
+      list.scrollIntoView({ block: 'start' });
+    });
+    const picker = h('div', { class: 'card row' }, h('label', { class: 'grow' }, 'Fiche d’une personne du dossier', choix), open);
+    return { picker, list };
+  };
 
   const views = {
     suivi: () => followUp(m),
@@ -576,9 +617,10 @@ async function showMission(id, tab = 'mission') {
       await call('data:remove', 'mission', id);
       await showMissions();
     }, 'danger')]),
-      !tabs.includes('personne') && people()),
+      !tabs.includes('personne') && (() => { const p = people(); return h('div', {}, p.picker, p.list); })()),
 
-    personne: () => h('div', {}, h('h2', {}, 'Personne concernée par la mission'), missionForm([
+    personne: () => {
+      const main = h('div', {}, h('h2', {}, 'Personne concernée par la mission'), missionForm([
       ['personne_nom', 'Nom et prénom'],
       ['personne_statut', 'Qualité', 'select', [['', 'Personne examinée'], 'Mis en cause', 'Victime', 'Partie civile']],
       ['personne_naissance', 'Date de naissance', 'date'],
@@ -588,7 +630,10 @@ async function showMission(id, tab = 'mission') {
       ['parcours', 'Parcours scolaire, professionnel et antécédents', 'large'],
       ['observations', 'Éléments cliniques observés', 'large'],
       ['evaluation_risque', 'Évaluation du risque de récidive et de la dangerosité', 'large'],
-    ]), people()),
+    ]));
+      const { picker, list } = people(main);
+      return h('div', {}, picker, main, list);
+    },
 
     pieces: () => {
       call('text:start').catch(() => {});

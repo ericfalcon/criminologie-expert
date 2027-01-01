@@ -47,6 +47,7 @@ function init(db) {
   // Colonnes ajoutées après la première version.
   const added = {
     mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT'], ['bandeau', 'TEXT'], ['personne_statut', 'TEXT'], ['anamnese', 'TEXT'], ['retentissement', 'TEXT'], ['acte_nature', 'TEXT'], ['acte_date', 'TEXT'], ['code_service', 'TEXT'], ['chorus_juridiction', 'TEXT'], ['autorite', 'TEXT'], ['texte_ref', 'TEXT'], ['date_prestation', 'TEXT'], ['parcours', 'TEXT'], ['observations', 'TEXT'], ['evaluation_risque', 'TEXT'], ['justification', 'TEXT'], ['type_procedure', 'TEXT'], ['date_mandat', 'TEXT'], ['minute', 'TEXT'], ['consignation_date', 'TEXT'], ['prerapport_date', 'TEXT'], ['dires_limite', 'TEXT'], ['developpement', 'TEXT'], ['analyse_risques', 'TEXT'], ['recommandations', 'TEXT'], ['consignation_montant', 'REAL'], ['consignation_complement', 'REAL'], ['cloture_le', 'TEXT'], ['conservation_jusqu', 'TEXT'], ['cloture_note', 'TEXT'], ['etape_id', 'INTEGER REFERENCES etape(id) ON DELETE SET NULL']],
+    texte_piece: [['corrige', 'INTEGER']],
     acteur: [['vehicules', 'TEXT'], ['naissance', 'TEXT'], ['lieu_naissance', 'TEXT'], ['profession', 'TEXT']],
     extrait: [['verification', 'TEXT']],
     rapprochement: [['retenu', 'TEXT']],

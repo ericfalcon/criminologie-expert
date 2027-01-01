@@ -1208,6 +1208,26 @@ test('démonstration : chaque reproduction livrée trouve sa pièce', () => {
   db.close();
 });
 
+test('texte lu : une page corrigée à la main est cherchable et survit à une relecture', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Coupure' });
+  const file = path.join(path.dirname(db.name), 'coupure.pdf');
+  fs.writeFileSync(file, '%PDF-1.4 essai');
+  repo.attachFile(db, piece.id, file);
+  for (const page of [1, 2, 3]) repo.savePage(db, piece.id, { page, total: 3, texte: `brouillé ${page}`, ocr: true });
+  repo.correctPage(db, piece.id, 2, 'Le pétunia est lisible.');
+  assert.ok(repo.search(db, 'petunia').length > 0);
+  repo.retryText(db, piece.id, true);
+  assert.strictEqual(repo.nextToRead(db).from, 1);
+  repo.savePage(db, piece.id, { page: 1, total: 3, texte: 'relu 1', ocr: true });
+  assert.strictEqual(repo.nextToRead(db).from, 3);
+  repo.savePage(db, piece.id, { page: 2, total: 3, texte: 'relu 2', ocr: true });
+  assert.deepStrictEqual(repo.pieceText(db, piece.id).pages.map((p) => p.texte), ['relu 1', 'Le pétunia est lisible.']);
+  assert.throws(() => repo.correctPage(db, piece.id, 9, 'x'), /introuvable/);
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

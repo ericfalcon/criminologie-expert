@@ -11,6 +11,9 @@ const TEXT_PAGE = 20000;
 // Au-delà de ce volume chargé, le PDF est rouvert pour rendre la mémoire.
 const RELOAD = 1024 * 1024 * 1024;
 const MAX_PIXELS = 4000;
+// Une page de journal numérisée à 300 points par pouce : la réduire fait perdre les petits caractères.
+const OCR_DPI = 300;
+const OCR_PIXELS = 5000;
 // Taille maximale du texte d'un document Word une fois décompressé.
 const MAX_XML = 50 * 1024 * 1024;
 const dirOf = (name) => path.dirname(require.resolve(`${name}/package.json`));
@@ -168,7 +171,7 @@ async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
       // Une page presque vide est sans doute une image : un simple tampon ne suffit pas à l'exclure.
       if (force || text.length < 200) {
         const base = page.getViewport({ scale: 1 });
-        const scale = Math.min(200 / 72, MAX_PIXELS / Math.max(base.width, base.height));
+        const scale = Math.min(OCR_DPI / 72, OCR_PIXELS / Math.max(base.width, base.height));
         const viewport = page.getViewport({ scale });
         const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
         await page.render({ canvas, viewport }).promise;

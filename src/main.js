@@ -236,6 +236,7 @@ handle('session:create', (password) => {
 handle('text:start', () => readNext());
 handle('text:pending', () => repo.unread(opened()));
 handle('text:get', (id, target, start) => repo.pieceText(opened(), id, target, start));
+handle('text:correct', (id, page, texte) => repo.correctPage(opened(), id, page, texte));
 handle('text:retry', (id, force) => {
   if (reading === id) stopReading();
   repo.retryText(opened(), id, force);

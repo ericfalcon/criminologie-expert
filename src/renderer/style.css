@@ -101,6 +101,10 @@ main:has(.dossier) { max-width: 1240px; }
 .rubriques button { display: block; width: 100%; text-align: left; border-color: transparent; background: transparent; }
 .rubriques button:hover { background: var(--card); border-color: var(--line); }
 .rubriques button.active { background: var(--accent); color: #fff; font-weight: 600; }
+.rubriques summary { cursor: pointer; padding: .45rem 0; margin: 0; }
+.rubriques ul { margin-bottom: .4rem; }
+nav.rubriques { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); overflow-y: auto; }
+@media (max-width: 820px) { nav.rubriques { position: static; max-height: none; } }
 @media (max-width: 820px) {
   .dossier { grid-template-columns: 1fr; }
   .rubriques ul { display: flex; flex-wrap: wrap; gap: .25rem; }
@@ -113,3 +117,6 @@ main:has(.dossier) { max-width: 1240px; }
 .champ > label { margin-bottom: 4px; }
 .lecteur audio, .lecteur video { width: 100%; max-height: 60vh; }
 .tox.tox-fullscreen { background: #fff; }
+.correction { width: 100%; font-family: inherit; line-height: 1.5; }
+.relations .card.row { padding: 6px 12px; margin-bottom: 4px; }
+.relations > details > summary { color: var(--accent); cursor: pointer; margin: 12px 0; }

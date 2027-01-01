@@ -369,7 +369,10 @@ function nextToRead(db) {
     const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data, coffre, coffre_cle, taille, texte_force AS force FROM piece WHERE (fichier IS NOT NULL OR coffre IS NOT NULL) AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
     if (!row) return null;
     const { coffre, coffre_cle: key, taille: size, ...job } = row;
-    const from = db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n;
+    // Reprise à la première page manquante : des pages corrigées peuvent subsister plus loin.
+    const from = db.prepare('SELECT 1 FROM texte_piece WHERE piece_id = ? AND page = 1').get(row.id)
+      ? db.prepare('SELECT min(page) + 1 AS n FROM texte_piece t WHERE piece_id = ? AND NOT EXISTS (SELECT 1 FROM texte_piece s WHERE s.piece_id = t.piece_id AND s.page = t.page + 1)').get(row.id).n
+      : 1;
     if (!coffre) return { ...job, from };
     // Les textes et les PDF se lisent par morceaux ; une image ou un Word doit tenir en mémoire.
     let reason = size > vault.LIMITS.read && !/\.(pdf|txt|csv|md)$/i.test(job.name)
@@ -387,7 +390,9 @@ function nextToRead(db) {
 
 function savePage(db, pieceId, { page, total, texte, ocr }) {
   db.transaction(() => {
-    db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr) VALUES (?, ?, ?, ?)').run(pieceId, page, texte, ocr ? 1 : 0);
+    if (!db.prepare('SELECT 1 FROM texte_piece WHERE piece_id = ? AND page = ?').get(pieceId, page)) {
+      db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr) VALUES (?, ?, ?, ?)').run(pieceId, page, texte, ocr ? 1 : 0);
+    }
     db.prepare('UPDATE piece SET texte_pages = ? WHERE id = ?').run(total, pieceId);
   })();
 }
@@ -402,10 +407,23 @@ function finishReading(db, pieceId) {
   setTextState(db, pieceId, row && row.total > row.done ? `lecture partielle : ${row.done} page(s) lues sur ${row.total}, les suivantes ne sont ni cherchées ni affichées` : 'lu');
 }
 
+// Une page corrigée à la main remplace le texte lu, et une relecture la conserve.
+function correctPage(db, pieceId, page, texte) {
+  db.transaction(() => {
+    const old = db.prepare('SELECT id, ocr FROM texte_piece WHERE piece_id = ? AND page = ?').get(pieceId, page);
+    if (!old) throw new Error('Page introuvable.');
+    // Retirer puis réinscrire : l'index de recherche suit les ajouts et les retraits.
+    db.prepare('DELETE FROM texte_piece WHERE id = ?').run(old.id);
+    db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr, corrige) VALUES (?, ?, ?, ?, 1)').run(pieceId, page, String(texte ?? '').slice(0, 2000000), old.ocr);
+    const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
+    log(db, piece.mission_id, `Texte de la page ${page} de la pièce « ${piece.titre} » corrigé à la main`, new Date(), pieceId);
+  })();
+}
+
 // `force` : reconnaître les pages d'un PDF même s'il porte déjà un texte.
 function retryText(db, pieceId, force = false) {
   db.transaction(() => {
-    db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
+    db.prepare('DELETE FROM texte_piece WHERE piece_id = ? AND corrige IS NOT 1').run(pieceId);
     db.prepare('UPDATE piece SET texte_etat = NULL, texte_pages = NULL, texte_force = ? WHERE id = ?').run(force ? 1 : 0, pieceId);
   })();
 }
@@ -421,7 +439,7 @@ function pieceText(db, pieceId, target = null, start = null) {
   const from = Math.max(0, start ?? before - (before % TRANCHE.pages));
   const pages = [];
   let size = 0;
-  for (const p of db.prepare('SELECT page, texte, ocr FROM texte_piece WHERE piece_id = ? ORDER BY page LIMIT ? OFFSET ?').iterate(pieceId, TRANCHE.pages, from)) {
+  for (const p of db.prepare('SELECT page, texte, ocr, corrige FROM texte_piece WHERE piece_id = ? ORDER BY page LIMIT ? OFFSET ?').iterate(pieceId, TRANCHE.pages, from)) {
     pages.push(p);
     size += p.texte.length;
     // On va toujours jusqu'à la page demandée.
@@ -546,4 +564,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { matchByCote, fileJob, pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { matchByCote, correctPage, fileJob, pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

@@ -98,34 +98,54 @@ function relationsView(missionId) {
   const links = h('div');
   const parent = ['mission_id', missionId];
   let names = new Map();
+  let known = [];
   async function redraw() {
-    const [noeuds, liens] = await Promise.all([call('data:list', 'noeud', missionId), call('data:list', 'lien', missionId)]);
+    const [noeuds, liens, acteurs] = await Promise.all(['noeud', 'lien', 'acteur'].map((t) => call('data:list', t, missionId)));
     names = new Map(noeuds.map((n) => [n.id, n.nom]));
+    known = [...new Set([...noeuds.map((n) => n.nom), ...acteurs.map((a) => a.nom)])];
     graph.replaceChildren(...(noeuds.length ? [drawing(noeuds, liens)] : []));
+    return liens;
+  }
+  // Un nom saisi qui n'existe pas encore devient un élément du schéma.
+  async function element(nom) {
+    const wanted = nom.trim();
+    const same = (n) => n.nom.localeCompare(wanted, 'fr', { sensitivity: 'accent' }) === 0;
+    const found = (await call('data:list', 'noeud', missionId)).find(same);
+    return found ? found.id : (await call('data:save', 'noeud', { mission_id: missionId, nom: wanted, categorie: 'Personne' })).id;
   }
   const linkList = () => collection({
-    table: 'lien', parent, title: 'Liens', empty: 'Aucun lien. Ajoutez au moins deux éléments, puis reliez-les.',
+    table: 'lien', parent, title: 'Relations', add: 'Ajouter une relation', empty: 'Aucune relation. Indiquez qui, quel lien, avec qui.',
     changed: redraw,
-    fields: async () => {
-      const [noeuds, pieces] = await Promise.all([call('data:list', 'noeud', missionId), call('data:list', 'piece', missionId)]);
-      if (noeuds.length < 2) throw new Error('Ajoutez d’abord deux éléments.');
-      const options = noeuds.map((n) => [n.id, `${n.nom} (${n.categorie.toLowerCase()})`]);
-      return [['source_id', 'De', 'select', options], ['libelle', 'Relation', 'text', 'required'], ['cible_id', 'Vers', 'select', options],
+    fields: async (row) => {
+      const [liens, pieces] = await Promise.all([redraw(), call('data:list', 'piece', missionId)]);
+      row.de = names.get(row.source_id);
+      row.vers = names.get(row.cible_id);
+      return [['de', 'Qui (choisissez ou saisissez un nom)', 'suggest', () => known],
+        ['libelle', 'Quel lien', 'suggest', () => [...new Set(liens.map((l) => l.libelle))]],
+        ['vers', 'Avec qui ou quoi', 'suggest', () => known],
         ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
     },
-    line: (l) => h('strong', {}, `${names.get(l.source_id)} – ${l.libelle} – ${names.get(l.cible_id)}`),
+    save: async ({ de, vers, ...link }) => {
+      if (![de, link.libelle, vers].every((v) => v.trim())) throw new Error('Remplissez « Qui », « Quel lien » et « Avec qui ou quoi ».');
+      await call('data:save', 'lien', { ...link, source_id: await element(de), cible_id: await element(vers) });
+      nodes.replaceChildren(nodeList());
+    },
+    line: (l) => h('span', {}, h('strong', {}, names.get(l.source_id)), ` – ${l.libelle} – `, h('strong', {}, names.get(l.cible_id))),
   });
-  const nodeList = collection({
-    table: 'noeud', parent, title: 'Personnes, lieux et faits', empty: 'Aucun élément.',
+  const nodes = h('div');
+  const nodeList = () => collection({
+    table: 'noeud', parent, title: 'Personnes, lieux et faits du schéma', empty: 'Aucun élément.',
     // Supprimer un élément supprime ses liens : la liste des liens est reconstruite.
     changed: async () => {
       await redraw();
       if (!links.querySelector('form')) links.replaceChildren(linkList()); // ne pas écraser une saisie en cours
     },
     fields: [['nom', 'Nom', 'text', 'required'], ['categorie', 'Catégorie', 'select', CATEGORIES_NOEUD], ['note', 'Notes', 'textarea']],
-    line: (n) => [h('strong', {}, n.nom), h('div', { class: 'muted' }, n.categorie)],
+    line: (n) => h('span', {}, h('strong', {}, n.nom), h('span', { class: 'muted' }, ` · ${n.categorie}`)),
   });
-  return h('div', {}, graph, nodeList, links);
+  nodes.append(nodeList());
+  return h('div', { class: 'relations' }, links, graph,
+    h('details', {}, h('summary', {}, 'Modifier les personnes, lieux et faits du schéma'), nodes));
 }
 
 // ── Comparaison de deux évaluations ────────────────────
@@ -273,9 +293,28 @@ async function showPieceText(missionId, pieceId, target, start = null) {
     shown.length ? shown.map((p) => {
       const slot = h('div');
       const text = h('p', { class: 'texte' }, p.texte || 'Aucun texte sur cette page.');
+      const body = h('div', {}, text);
+      const correct = () => {
+        if (!leave()) return;
+        const area = h('textarea', { name: 'texte', class: 'correction', rows: Math.min(30, p.texte.split('\n').length + 2) });
+        area.value = p.texte;
+        const editor = h('form', { oninput: () => edited.add(editor) },
+          h('label', {}, `Texte de la page ${p.page}`, area),
+          h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer la correction'),
+            button('Annuler', async () => { if (leave()) body.replaceChildren(text); })));
+        editor.addEventListener('submit', guard(async () => {
+          await call('text:correct', pieceId, p.page, area.value);
+          edited.delete(editor);
+          await showPieceText(missionId, pieceId, p.page);
+          toast('Texte corrigé. La recherche en tient compte.');
+        }));
+        body.replaceChildren(editor);
+        area.focus();
+      };
       return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
-        h('h2', {}, `Page ${p.page}${p.ocr ? ' (texte reconnu)' : ''}`),
-        text,
+        h('h2', {}, `Page ${p.page}${p.corrige ? ' (texte corrigé par vous)' : p.ocr ? ' (texte reconnu)' : ''}`),
+        body,
+        button(`Corriger le texte, page ${p.page}`, async () => correct()),
         button(`Relever un extrait, page ${p.page}`, async () => {
           if (!leave()) return;
           // Le passage sélectionné dans cette page préremplit l'extrait.
@@ -362,10 +401,18 @@ async function extractData(missionId) {
 
 async function extractFields(missionId) {
   const d = await extractData(missionId);
-  const people = [...new Set([...d.acteurs.map((a) => a.nom), ...d.extraits.map((y) => y.auteur).filter(Boolean)])];
+  // « Qui le dit » : d'abord ce que désigne la pièce choisie, puis les personnes du dossier.
+  const speakers = ({ piece_id: pieceId }) => {
+    const piece = d.pieces.find((p) => String(p.id) === String(pieceId));
+    const here = d.extraits.filter((y) => piece && y.piece_id === piece.id).map((y) => y.auteur);
+    // Le début de l'intitulé nomme le plus souvent la source : « Le Journal, 4 février 1933 ».
+    const source = piece?.titre.split(/,| «/)[0].trim();
+    const people = [d.personne, ...d.acteurs.map((a) => a.nom)];
+    return [...new Set([...here, source, ...people, ...d.extraits.map((y) => y.auteur)].filter(Boolean))];
+  };
   const fields = [
     ['texte', 'Passage relevé, mot pour mot', 'textarea', 'required'],
-    ['auteur', `Qui le dit ou l’écrit${people.length ? ` (par exemple ${people.slice(0, 3).join(', ')})` : ''}`],
+    ['auteur', 'Qui le dit ou l’écrit (choisissez une proposition ou saisissez)', 'suggest', speakers],
     ['statut', 'Statut de l’information', 'select', window.Missions.STATUTS_EXTRAIT],
     ['verification', 'Si « Fait établi » : comment a-t-il été vérifié ?', 'textarea'],
     ['evenement_id', 'Événement concerné', 'select', [['', 'Aucun'], ...d.events.map((e) => [e.id, d.eventName(e)])]],
@@ -381,7 +428,9 @@ async function extractFields(missionId) {
 // Un événement par ligne, une personne (ou une pièce) par colonne. La matrice ne départage personne.
 async function matrixView(missionId) {
   const d = await extractData(missionId);
-  if (!d.extraits.length) return h('p', {}, 'Aucun extrait pour le moment. Relevez des passages et rattachez-les aux événements de la chronologie.');
+  // La matrice ne se saisit pas : elle se déduit des extraits.
+  const how = h('p', {}, 'La matrice se remplit toute seule à partir de l’onglet « Extraits » : « Événement concerné » donne la ligne (les événements viennent de la « Chronologie »), « Qui le dit ou l’écrit » donne la colonne.');
+  if (!d.extraits.length) return h('div', {}, how, h('p', {}, 'Aucun extrait pour le moment.'));
   const column = (y) => (y.auteur || '').trim() || d.pieceName(y.piece_id) || 'Source non précisée';
   const columns = [...new Set(d.extraits.map(column))].sort((a, b) => a.localeCompare(b, 'fr'));
   const rows = d.events.filter((e) => d.extraits.some((y) => y.evenement_id === e.id)).map((e) => [d.eventName(e), d.extraits.filter((y) => y.evenement_id === e.id)]);
@@ -392,7 +441,7 @@ async function matrixView(missionId) {
     h('div', { class: 'texte' }, quoted(y)),
     y.piece_id ? h('button', { type: 'button', class: 'link', onclick: guard(() => showPieceText(missionId, y.piece_id, y.page)) }, d.sourceOf(y)) : h('div', { class: 'muted' }, 'sans pièce')))
     : h('span', { class: 'muted' }, 'Rien de relevé'));
-  return h('div', {},
+  return h('div', {}, how,
     h('p', { class: 'muted' }, 'La matrice met les versions côte à côte avec leurs sources. Elle ne dit pas qui dit vrai, et une case vide signifie seulement qu’aucun passage n’a été relevé.'),
     h('div', { class: 'defile', tabindex: '0', role: 'region', 'aria-label': 'Matrice des faits' },
       h('table', { class: 'matrice' },

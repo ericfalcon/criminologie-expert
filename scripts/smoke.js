@@ -30,7 +30,13 @@ let lastPage;
     await cadre(name).fill(text);
     await page.waitForFunction(([n, t]) => document.querySelector(`textarea[name="${n}"]`).value.includes(t), [name, text]);
   };
-  const click = (name) => page.getByRole('button', { name, exact: true }).first().click();
+  // Les boutons de la barre de l'éditeur (« Annuler »…) ne sont pas visés.
+  const click = (name) => page.getByRole('button', { name, exact: true }).and(page.locator(':not(.tox-tbtn)')).first().click();
+  // Les rubriques repliées du menu de dossier sont dépliées pour que le parcours atteigne leurs boutons.
+  await page.evaluate(() => {
+    const open = () => { for (const d of document.querySelectorAll('.rubriques details:not([open])')) d.open = true; };
+    new MutationObserver(open).observe(document.body, { childList: true, subtree: true });
+  });
   // Contrôle automatique d'accessibilité (WCAG 2.2 A et AA) de l'écran affiché.
   const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
   const violations = [];
@@ -149,6 +155,13 @@ let lastPage;
   await page.getByText('Christine Papin – travaille à – Maison Lancelin, Le Mans').waitFor();
   await page.screenshot({ path: path.join(shots, 'relations.png'), fullPage: true });
   await audit('relations');
+  await click('Ajouter une relation');
+  await page.locator('input[name="de"]').fill('Christine Papin');
+  await page.locator('input[name="libelle"]').fill('connaît');
+  await page.locator('input[name="vers"]').fill('Voisine');
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await page.getByText('Christine Papin – connaît – Voisine').waitFor();
+  await page.waitForFunction(() => document.querySelectorAll('svg.graph line').length === 11);
 
   await click('Chronologie');
   await page.locator('.frise li').nth(1).waitFor();
@@ -423,8 +436,18 @@ let lastPage;
   const numerise = page.locator('.card.row', { hasText: 'P12 –' });
   await numerise.getByText('Plus d’actions').click();
   await numerise.getByRole('button', { name: 'Relire en ignorant le texte du PDF' }).click();
-  await numerise.getByText(/Texte lu : 2 page|Texte : échec/).waitFor({ timeout: 90000 });
+  await numerise.getByText(/Texte lu : 2 page|Texte : échec/).waitFor({ timeout: 360000 });
   assert.match(await numerise.locator('[data-texte]').innerText(), /^Texte lu : 2 page/);
+
+  // Correction d'une page de texte lu.
+  await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Voir le texte' }).click();
+  await click('Corriger le texte, page 1');
+  await page.getByLabel('Texte de la page 1').fill('Coupure corrigée à la main.');
+  await click('Enregistrer la correction');
+  await toast('Texte corrigé.');
+  await page.getByRole('heading', { name: 'Page 1 (texte corrigé par vous)' }).waitFor();
+  await audit('texte corrigé');
+  await click('Retour aux pièces');
 
   // Classement proposé puis validé.
   await click('Pièces');
@@ -496,8 +519,26 @@ let lastPage;
   await toast('1 fichier(s) joint(s).');
   await click('Personnes');
   await page.getByRole('heading', { name: 'Fiches des personnes et intervenants' }).waitFor();
+  await page.getByLabel('Fiche d’une personne du dossier').selectOption('nouvelle');
+  await click('Ouvrir la fiche');
+  await page.getByLabel('Lieu de naissance').waitFor();
+  await click('Annuler');
+  await page.getByLabel('Fiche d’une personne du dossier').selectOption({ label: 'Léonie Lancelin – Victime' });
+  await click('Ouvrir la fiche');
+  assert.strictEqual(await page.locator('input[name="nom"]').inputValue(), 'Léonie Lancelin');
+  await click('Annuler');
   await audit('personnes');
   await page.screenshot({ path: path.join(shots, 'personnes.png') });
+  await click('Pièces');
+
+  // Propositions pour « Qui le dit ».
+  await click('Extraits');
+  await click('Ajouter');
+  await page.getByLabel('Pièce source').selectOption({ label: 'P9 – Le Journal, 30 septembre 1933, page 4' });
+  const propositions = await page.locator('input[name="auteur"] + datalist option').evaluateAll((list) => list.map((o) => o.value));
+  assert.ok(propositions.includes('Le Journal') && propositions.includes('Léa Papin'), propositions.join(', '));
+  // « Annuler » du formulaire, et non celui de la barre de l'éditeur.
+  await page.locator('button:not(.tox-tbtn)', { hasText: /^Annuler$/ }).first().click();
   await click('Pièces');
 
   // Vidéo : un court film fabriqué sur place, lu par le même lecteur.
@@ -550,7 +591,7 @@ let lastPage;
   await click('Ouvrir');
   await audit('dossier');
   await click('Personnes');
-  await page.getByText('Léonie Lancelin').first().waitFor();
+  await page.getByText('Léonie Lancelin').filter({ visible: true }).first().waitFor();
   await audit('dossier');
   await click('Pièces');
   const dropped = path.join(data, 'audition-deposee.txt');
