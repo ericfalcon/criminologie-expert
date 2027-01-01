@@ -11,6 +11,8 @@ const pilot = require('../src/core/pilot');
 const mail = require('../src/core/mail');
 const analyse = require('../src/core/analyse');
 const trace = require('../src/core/trace');
+const notes = require('../src/core/notes');
+const { render } = require('../src/core/extract');
 const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
 const crypto = require('crypto');
@@ -1029,6 +1031,37 @@ test('versions : fichier remplacé gardé, comparaison, rapport figé', async ()
 
   db.prepare("UPDATE rapport_version SET contenu = replace(contenu, 'Confidentiel', 'Public') WHERE id = ?").run(first);
   assert.match(integrity.check(db).problems.join(), /Prérapport/);
+  db.close();
+});
+
+test('annotations : page dessinée, lignes placées, surlignage lié au fichier', async () => {
+  const pdfFile = path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf');
+  const page = await render(fs.readFileSync(pdfFile), 99);
+  assert.deepStrictEqual([page.number, page.total], [2, 2]);
+  assert.strictEqual(Buffer.from(page.image, 'base64').subarray(1, 4).toString(), 'PNG');
+  assert.ok(page.lignes.length > 20 && page.lignes.every((l) => l.texte && l.zone.every((n) => n >= 0 && n <= 1)));
+
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Journal' });
+  repo.attachFile(db, piece.id, pdfFile);
+  const zones = [page.lignes[0].zone, page.lignes[1].zone];
+  assert.throws(() => notes.add(db, piece.id, { page: 2, genre: 'Surlignage' }), /ligne/);
+  assert.throws(() => notes.add(db, piece.id, { page: 2, genre: 'Commentaire' }), /commentaire/);
+  assert.throws(() => notes.add(db, piece.id, { page: 2, genre: 'Surlignage', zones: [[0, 0, 2, 1]] }), /Zone/);
+  notes.add(db, piece.id, { page: 2, genre: 'Surlignage', zones, texte: 'passage zèbre', commentaire: 'à vérifier' });
+  notes.add(db, piece.id, { page: 1, genre: 'Signet' });
+  assert.deepStrictEqual(notes.list(db, piece.id).map((n) => [n.page, n.genre, n.ancienne]), [[1, 'Signet', false], [2, 'Surlignage', false]]);
+  assert.ok(repo.search(db, 'zebre').some((r) => JSON.stringify(r).includes('Annotation')));
+  assert.ok(JSON.stringify(notes.summary(db, piece.id).blocks).includes('passage zèbre'));
+  assert.ok((await report.docxBuffer(notes.summary(db, piece.id))).length > 3000);
+
+  const other = path.join(path.dirname(db.name), 'autre.pdf');
+  fs.writeFileSync(other, Buffer.concat([fs.readFileSync(pdfFile), Buffer.from('\n% autre')]));
+  repo.attachFile(db, piece.id, other);
+  assert.ok(notes.list(db, piece.id).every((n) => n.ancienne));
+  repo.remove(db, 'piece', piece.id);
+  assert.strictEqual(db.prepare('SELECT count(*) AS n FROM piece_note').get().n, 0);
   db.close();
 });
 

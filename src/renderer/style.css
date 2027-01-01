@@ -79,3 +79,16 @@ summary { padding: .3rem 0; cursor: pointer; }
 .diff ins { background: #dff3e3; border-left: .3rem solid #1b6b34; text-decoration: none; }
 .diff del { background: #fbe3e3; border-left: .3rem solid #a11d1d; }
 .diff p.muted { color: #555; }
+
+.visionneuse { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
+.visionneuse .feuille { position: relative; flex: 3 1 30rem; min-width: 0; align-self: flex-start; border: 1px solid #777; background: #fff; }
+.visionneuse .feuille img { display: block; width: 100%; user-select: none; }
+.visionneuse .outils { flex: 1 1 18rem; min-width: 0; }
+.feuille .ligne, .feuille .marque, .feuille .trace { position: absolute; margin: 0; padding: 0; min-width: 0; min-height: 0; border-radius: 0; }
+.feuille .ligne { background: transparent; border: 1px solid transparent; cursor: pointer; }
+.feuille .ligne:hover { border-color: #2f4b7c; }
+.feuille .ligne[aria-pressed="true"] { background: rgba(47, 75, 124, .25); border: 2px solid #1d3257; }
+.feuille .marque { background: rgba(255, 214, 0, .35); border-bottom: 2px solid #8a6d00; pointer-events: none; }
+.feuille .trace { border: 2px dashed #1d3257; background: rgba(47, 75, 124, .15); pointer-events: none; }
+.feuille.dessin { cursor: crosshair; touch-action: none; }
+.feuille.dessin .ligne { pointer-events: none; }

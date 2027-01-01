@@ -97,6 +97,14 @@ Onglet « Transmissions » du dossier :
 - **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent au pilotage.
 - Chaque pièce a un identifiant fixe (PC-…), et un fichier importé deux fois dans un dossier est signalé.
 
+## Annoter un PDF
+
+Sur la fiche d'une pièce PDF, « Lire et annoter » affiche ses pages.
+
+- Cliquez des lignes (ou flèches et Entrée au clavier), puis **Surligner** ou **Commenter** ; **Signet** marque la page. Sur une page numérisée, tracez une zone à la souris (au clavier : commentaire de page).
+- Le PDF n'est **pas modifié** : les annotations sont rangées à part, son empreinte reste la même. Si vous remplacez le fichier, les anciennes annotations restent listées mais ne s'affichent plus sur la page.
+- « Relever un extrait » reprend les lignes choisies ; le **relevé** des annotations s'exporte en Word ou PDF. La recherche les trouve.
+
 ## Versions
 
 - **Pièces** : remplacer le fichier d'une pièce garde l'ancien (chiffré, avec son empreinte). On peut le comparer au fichier actuel, l'exporter ou le supprimer.

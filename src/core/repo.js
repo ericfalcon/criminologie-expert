@@ -287,6 +287,7 @@ const SEARCHED = [
   ['hypothese', 'analyse', 'Hypothèse', ['enonce', 'historique']],
   ['element', 'analyse', 'Élément d’hypothèse', ['texte']],
   ['lacune', 'analyse', 'Question ouverte', ['question', 'manque', 'demarche']],
+  ['piece_note', 'pieces', 'Annotation', ['texte', 'commentaire']],
   ['attendue', 'transmissions', 'Pièce attendue', ['libelle', 'demandee_a', 'note']],
   ['convocation', 'transmissions', 'Convocation', ['personne', 'qualite', 'objet', 'lieu', 'note']],
   ['echange', 'echanges', 'Échange', ['objet', 'expediteur', 'destinataires', 'resume', 'accuse']],
@@ -337,6 +338,14 @@ function searchPieces(db, words) {
     WHERE texte_fts MATCH ? ORDER BY m.id, p.cote, p.id, t.page LIMIT 200`).all(terms.map((w) => `"${w}"*`).join(' '))
     .map((x) => ({ mission_id: x.mission_id, reference: x.reference, titre: x.titre, onglet: 'pieces', piece_id: x.piece_id, page: x.page,
       libelle: `${[x.cote, x.piece].filter(Boolean).join(' – ')}, page ${x.page}${x.ocr ? ' (texte reconnu)' : ''}`, extrait: x.extrait }));
+}
+
+// Le contenu d'une pièce, sous la forme que comprend un processus séparé.
+function fileJob(db, pieceId) {
+  const row = db.prepare('SELECT fichier_nom AS name, fichier AS data, coffre, coffre_cle, taille FROM piece WHERE id = ? AND (fichier IS NOT NULL OR coffre IS NOT NULL)').get(pieceId);
+  if (!row) throw new Error('Aucun fichier joint.');
+  if (!row.coffre) return { name: row.name, data: row.data };
+  return { name: row.name, coffre: { file: vault.locate(db.name, row.coffre), key: row.coffre_cle, size: row.taille } };
 }
 
 // Prochaine pièce à lire, et la page où reprendre.
@@ -522,4 +531,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { fileJob, pieceUid, prepare, extractLarge, finishReading, MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };

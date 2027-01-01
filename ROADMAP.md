@@ -122,7 +122,8 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [ ] Original conservé à part des copies de travail ; auteur de chaque opération (logiciel à utilisateur unique aujourd'hui).
 - [x] Versions des pièces (fichiers remplacés) et des rapports figés ; comparaison du texte ligne à ligne, dont prérapport et rapport définitif.
 - [ ] Comparaison d'images ou de mise en page (seul le texte est comparé).
-- [ ] Annotation des PDF : surlignage, commentaires, signets.
+- [x] Annotation des PDF : surlignage par lignes ou par zone, commentaires, signets, relevé ; le fichier n'est pas modifié.
+- [ ] Exporter une copie du PDF portant les annotations.
 - [ ] Classement proposé par nature, auteur, date et partie, à valider.
 
 ### Priorité 4 — Analyser

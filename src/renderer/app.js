@@ -503,6 +503,7 @@ async function showMission(id, tab = 'mission') {
         r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
         r.fichier_nom && button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); }),
+        /\.pdf$/i.test(r.fichier_nom || '') && button('Lire et annoter', async () => { if (leave()) await showViewer(id, r); }),
         r.versions > 0 && button(`Versions précédentes (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
         r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
         /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),

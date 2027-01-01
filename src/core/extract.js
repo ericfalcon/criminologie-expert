@@ -52,44 +52,112 @@ async function prepare(data) {
   return canvas.toBuffer('image/png');
 }
 
-async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const { createCanvas } = require('@napi-rs/canvas');
+// Dans un processus séparé d'Electron, pdfjs se croit dans un navigateur et cherche `document` :
+// il ne peut alors plus dessiner de page. Le type du processus lui est caché le temps qu'il se charge.
+let library = null;
+function loadPdfjs() {
+  library ||= (async () => {
+    const type = process.versions.electron ? Object.getOwnPropertyDescriptor(process, 'type') : null;
+    if (type) Object.defineProperty(process, 'type', { value: undefined, configurable: true, writable: true });
+    try {
+      return await import('pdfjs-dist/legacy/build/pdf.mjs');
+    } finally {
+      if (type) Object.defineProperty(process, 'type', type);
+    }
+  })();
+  return library;
+}
+
+async function pdfEngine(input) {
+  const pdfjs = await loadPdfjs();
   // pdfjs exige des chemins terminés par « / », y compris sous Windows.
   const root = `${dirOf('pdfjs-dist').split(path.sep).join('/')}/`;
   const options = {
     verbosity: 0, isEvalSupported: false, disableFontFace: true,
     standardFontDataUrl: `${root}standard_fonts/`, cMapUrl: `${root}cmaps/`, wasmUrl: `${root}wasm/`,
   };
-  let loaded = 0;
-  let failure = null;
+  const engine = { pdfjs, loaded: 0, failure: null };
   // Un grand fichier n'est pas chargé en entier : le moteur demande les morceaux dont il a besoin.
-  const open = () => {
+  engine.open = () => {
     if (Buffer.isBuffer(input)) return pdfjs.getDocument({ ...options, data: new Uint8Array(input) });
+    let task = null;
     class Ranges extends pdfjs.PDFDataRangeTransport {
       requestDataRange(begin, end) {
         try {
           const chunk = input.read(begin, end);
-          loaded += chunk.length;
+          engine.loaded += chunk.length;
           queueMicrotask(() => this.onDataRange(begin, chunk));
         } catch (err) {
-          failure = err;
+          engine.failure = err;
           task.destroy();
         }
       }
     }
-    return pdfjs.getDocument({ ...options, range: new Ranges(input.size, null), length: input.size, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1024 * 1024 });
+    task = pdfjs.getDocument({ ...options, range: new Ranges(input.size, null), length: input.size, disableAutoFetch: true, disableStream: true, rangeChunkSize: 1024 * 1024 });
+    return task;
   };
-  let task = open();
+  return engine;
+}
+
+// Lignes de la couche texte, avec leur emplacement en fractions de la page : on surligne par ligne.
+function textLines(pdfjs, items, viewport) {
+  const lines = [];
+  for (const item of items) {
+    if (!item.str?.trim()) continue;
+    const m = pdfjs.Util.transform(viewport.transform, item.transform);
+    const height = Math.hypot(m[2], m[3]);
+    const box = { x: m[4], y: m[5] - height, right: m[4] + item.width * viewport.scale, bottom: m[5] + height * 0.25, texte: item.str };
+    const last = lines[lines.length - 1];
+    // Même ligne : même hauteur et pas de grand blanc (deux colonnes restent séparées).
+    if (last && Math.abs(last.bottom - box.bottom) < height * 0.5 && box.x - last.right < height * 2 && box.x >= last.x) {
+      last.texte += (box.x - last.right > height * 0.15 && !last.texte.endsWith(' ') ? ' ' : '') + item.str;
+      last.y = Math.min(last.y, box.y);
+      last.right = Math.max(last.right, box.right);
+    } else lines.push(box);
+  }
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  return lines.slice(0, 2000).map((l) => {
+    const x = clamp(l.x / viewport.width);
+    const y = clamp(l.y / viewport.height);
+    return { texte: l.texte.trim(), zone: [x, y, clamp(l.right / viewport.width - x), clamp(l.bottom / viewport.height - y)] };
+  });
+}
+
+// Image d'une page et emplacement de ses lignes.
+async function render(input, number) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const engine = await pdfEngine(input);
+  const task = engine.open();
+  try {
+    const doc = await task.promise;
+    const total = doc.numPages;
+    const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), total));
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(1400 / base.width, 2400 / base.height) });
+    const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    await page.render({ canvas, viewport }).promise;
+    const content = await page.getTextContent();
+    return { number: page.pageNumber, total, image: canvas.toBuffer('image/png').toString('base64'), lignes: textLines(engine.pdfjs, content.items, viewport) };
+  } catch (err) {
+    throw engine.failure || err;
+  } finally {
+    await task.destroy();
+  }
+}
+
+async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const engine = await pdfEngine(input);
+  let task = engine.open();
   try {
     let doc = await task.promise;
     // `total` reste le nombre réel : une lecture plafonnée doit se voir.
     const total = doc.numPages;
     for (let n = from; n <= Math.min(total, maxPages); n++) {
-      if (loaded > reload) {
+      if (engine.loaded > reload) {
         await task.destroy();
-        loaded = 0;
-        task = open();
+        engine.loaded = 0;
+        task = engine.open();
         doc = await task.promise;
       }
       const page = await doc.getPage(n);
@@ -114,7 +182,7 @@ async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
       await emit({ page: n, total, texte: text, ocr: recognized });
     }
   } catch (err) {
-    throw failure || err;
+    throw engine.failure || err;
   } finally {
     await task.destroy();
   }
@@ -206,4 +274,4 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   return true;
 }
 
-module.exports = { extract, kind };
+module.exports = { extract, kind, render };

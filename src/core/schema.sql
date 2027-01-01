@@ -495,3 +495,18 @@ CREATE TABLE IF NOT EXISTS rapport_version (
   contenu TEXT NOT NULL,
   empreinte TEXT NOT NULL
 );
+
+-- Annotations d'un PDF. Le fichier n'est jamais modifié : elles sont rangées à part et liées
+-- à son empreinte. `zones` : rectangles [x, y, largeur, hauteur] en fractions de la page.
+CREATE TABLE IF NOT EXISTS piece_note (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  piece_id INTEGER NOT NULL REFERENCES piece(id) ON DELETE CASCADE,
+  page INTEGER NOT NULL,
+  genre TEXT NOT NULL,
+  zones TEXT,
+  texte TEXT,
+  commentaire TEXT,
+  empreinte TEXT,
+  date TEXT NOT NULL
+);

@@ -67,6 +67,8 @@ function init(db) {
   }
   db.exec("UPDATE mission SET statut = 'En attente de pièces' WHERE statut = 'En attente'; UPDATE mission SET statut = 'Rapport rendu' WHERE statut = 'Rendue'");
   db.openedAt = db.prepare('SELECT total_changes() AS n').get().n;
+  // Lecture des PDF numérisés qui échouait dans le logiciel : ces pièces sont relues.
+  db.prepare("UPDATE piece SET texte_etat = NULL WHERE texte_etat = 'échec : document is not defined'").run();
   // Identifiant stable des pièces qui n'en ont pas encore.
   const name = db.prepare('UPDATE piece SET uid = ? WHERE id = ?');
   for (const { id } of db.prepare('SELECT id FROM piece WHERE uid IS NULL').all()) name.run(require('./repo').pieceUid(), id);

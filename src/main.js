@@ -18,6 +18,7 @@ const pilot = require('./core/pilot');
 const mail = require('./core/mail');
 const trace = require('./core/trace');
 const versions = require('./core/versions');
+const notes = require('./core/notes');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -40,6 +41,48 @@ let readerIsNode = false;
 
 function notify(id) {
   if (win && !win.isDestroyed()) win.webContents.send('text:changed', repo.get(db, 'piece', id));
+}
+
+let viewer = null;
+let viewerIsNode = false;
+let ticket = 0;
+const waiting = new Map();
+
+function stopViewer() {
+  const child = viewer;
+  viewer = null;
+  for (const w of waiting.values()) w.reject(new Error('L’affichage a été interrompu.'));
+  waiting.clear();
+  child?.kill();
+}
+
+// Une page d'un PDF, dessinée par un processus séparé.
+function renderPage(pieceId, page) {
+  const job = repo.fileJob(opened(), pieceId);
+  if (!/\.pdf$/i.test(job.name)) throw new Error('Seuls les PDF s’annotent.');
+  const large = !!job.coffre && job.coffre.size > vault.LIMITS.electron;
+  if (viewer && viewerIsNode !== large) stopViewer();
+  if (!viewer) {
+    const child = large ? forkNode('viewer.js') : utilityProcess.fork(path.join(__dirname, 'core', 'viewer.js'), [], { serviceName: 'Affichage des pièces' });
+    viewerIsNode = large;
+    child.on('message', (message) => {
+      const w = waiting.get(message.ticket);
+      if (!w) return;
+      waiting.delete(message.ticket);
+      if (message.error) w.reject(new Error(message.error));
+      else w.resolve(message.page);
+    });
+    child.on('exit', () => { if (child === viewer) stopViewer(); });
+    viewer = child;
+  }
+  return new Promise((resolve, reject) => {
+    const number = ++ticket;
+    const timer = setTimeout(stopViewer, 90000);
+    waiting.set(number, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    const request = { ...job, ticket: number, page };
+    if (large) viewer.send(request);
+    else viewer.postMessage(request);
+  });
 }
 
 function stopReading() {
@@ -94,8 +137,8 @@ function readNext() {
 }
 
 // Node est livré à côté du logiciel ; ses scripts sont hors de l'archive, qu'il ne sait pas lire.
-function forkNode() {
-  const script = path.join(__dirname, 'core', 'reader.js').replace('app.asar', 'app.asar.unpacked');
+function forkNode(name = 'reader.js') {
+  const script = path.join(__dirname, 'core', name).replace('app.asar', 'app.asar.unpacked');
   const execPath = app.isPackaged ? path.join(process.resourcesPath, process.platform === 'win32' ? 'node.exe' : 'node') : process.env.CRIMINOLOGIE_NODE || 'node';
   const child = require('child_process').fork(script, [], { execPath, execArgv: [], stdio: ['ignore', 'ignore', 'ignore', 'ipc'] });
   child.on('error', () => child.emit('exit'));
@@ -128,6 +171,7 @@ const dbFile = () => path.join(app.getPath('userData'), 'dossiers.db');
 function lock() {
   closeGuide();
   stopReading();
+  stopViewer();
   if (!db) return null;
   let warning = null;
   try {
@@ -315,6 +359,21 @@ handle('frozen:export', async (id, format) => {
     const doc = versions.document(opened(), id);
     fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, 'Confidentiel')));
     repo.log(opened(), version.mission_id, `Rapport figé « ${version.nom} » exporté`);
+  }
+  return target;
+});
+handle('note:page', (pieceId, page) => renderPage(pieceId, page));
+handle('note:list', (pieceId) => notes.list(opened(), pieceId));
+handle('note:add', (pieceId, data) => notes.add(opened(), pieceId, data));
+handle('note:remove', (id) => notes.remove(opened(), id));
+handle('note:export', async (pieceId, format) => {
+  const piece = repo.get(opened(), 'piece', pieceId);
+  const word = format === 'docx';
+  const target = await chooseSave(`annotations-${safeName(piece.titre)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  if (target) {
+    const doc = notes.summary(opened(), pieceId);
+    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, 'Confidentiel')));
+    repo.log(opened(), piece.mission_id, `Annotations de la pièce « ${piece.titre} » exportées`, new Date(), pieceId);
   }
   return target;
 });

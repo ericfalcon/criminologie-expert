@@ -362,6 +362,32 @@ let lastPage;
   await page.locator('del', { hasText: '20 h' }).waitFor();
   await page.locator('ins', { hasText: '22 h' }).waitFor();
 
+  // Annotation d'un PDF : lignes surlignées au clavier et à la souris, relevé.
+  await click('Missions');
+  await click('Ouvrir');
+  await page.getByRole('button', { name: 'Pièces', exact: true }).click();
+  await page.locator('.card.row', { hasText: 'Petit Parisien' }).getByRole('button', { name: 'Lire et annoter' }).click();
+  await page.locator('.feuille img').waitFor();
+  const premiere = page.locator('.feuille .ligne').first();
+  await premiere.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.getByText('2 ligne(s) choisie(s).').waitFor();
+  await page.getByLabel('Commentaire').fill('Passage à recouper.');
+  await click('Surligner');
+  await toast('Surlignage enregistré.');
+  assert.strictEqual(await page.locator('.feuille .marque').count(), 2);
+  await audit('lecture et annotation');
+  await page.screenshot({ path: path.join(shots, 'annotation.png') });
+
+  // Reconnaissance d'un PDF numérisé dans le logiciel lui-même, pas seulement sous Node.
+  await click('Retour aux pièces');
+  const numerise = page.locator('.card.row', { hasText: 'Petit Parisien' });
+  await numerise.getByRole('button', { name: 'Relire en ignorant le texte du PDF' }).click();
+  await numerise.getByText(/Texte lu : 2 page|Texte : échec/).waitFor({ timeout: 90000 });
+  assert.match(await numerise.locator('[data-texte]').innerText(), /^Texte lu : 2 page/);
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);
