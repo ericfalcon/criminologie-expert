@@ -80,6 +80,8 @@ function suggestions(field, label) {
 }
 
 function input([name, label, type = 'text', options], value) {
+  // Un intertitre range les champs qui le suivent.
+  if (type === 'groupe') return h('h3', { class: 'groupe' }, label);
   let el;
   // Tout texte long se rédige dans l'éditeur ; une adresse reste un simple cadre.
   const riche = type === 'large' || (type === 'textarea' && name !== 'adresse');
@@ -168,7 +170,34 @@ document.addEventListener('click', (e) => {
 });
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true, sort, tone, summary }) {
+// La fiche d'une pièce : les renseignements à saisir, le document sous les yeux.
+function pieceSheet(missionId, editor, r) {
+  const name = [r.cote, r.titre].filter(Boolean).join(' – ');
+  const heading = h('h2', {}, r.id ? `Modifier la pièce : ${name}` : 'Nouvelle pièce');
+  const file = r.fichier_nom || '';
+  const image = /\.(pdf|jpe?g|png|webp)$/i.test(file);
+  const preview = image && h('div', { class: 'apercu', tabindex: '0', role: 'region', 'aria-label': 'Aperçu de la première page' }, h('p', { class: 'muted' }, 'Aperçu en préparation…'));
+  if (preview) {
+    call('note:page', r.id, 1)
+      .then((page) => preview.replaceChildren(h('img', { src: `data:image/jpeg;base64,${page.image}`, alt: `Première page de ${name}` })))
+      .catch(() => preview.replaceChildren(h('p', { class: 'muted' }, 'Aperçu indisponible.')));
+  }
+  const open = (label, show) => button(label, async () => { if (leave()) await show(); });
+  const side = h('aside', { class: 'card fiche-fichier', 'aria-label': 'Fichier de la pièce' },
+    h('h3', {}, 'Le fichier'),
+    file ? [
+      h('p', {}, h('span', { class: 'format', 'aria-hidden': 'true' }, (/\.([a-z0-9]{1,4})$/i.exec(file)?.[1] || '?').toUpperCase()), ' ', file),
+      h('p', { class: 'muted', 'data-texte': r.id }, textState(r)),
+      h('div', { class: 'row' },
+        image && open(/\.pdf$/i.test(file) ? 'Lire et annoter' : 'Voir l’image', () => showViewer(missionId, r)),
+        open('Voir le texte', () => showPieceText(missionId, r.id))),
+      preview,
+      r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`)),
+    ] : h('p', { class: 'muted' }, r.id ? 'Aucun fichier joint. Le bouton « Joindre un fichier » est dans la liste des pièces.' : 'Enregistrez la fiche : le fichier se joint ensuite depuis la liste.'));
+  return [heading, h('div', { class: 'fiche-piece' }, editor, side)];
+}
+
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true, sort, tone, summary, sheet }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
@@ -206,12 +235,14 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
   async function edit(row) {
     if (!leave()) return;
     const resolved = typeof fields === 'function' ? await fields(row) : fields;
-    box.replaceChildren(h('h2', {}, title), form(resolved, row, async (data) => {
+    const back = async () => { await refresh(); focusStart(box); };
+    const editor = form(resolved, row, async (data) => {
       const record = { ...data, ...parentData, id: row.id };
       await (save ? save(record) : call('data:save', table, record));
-      await refresh();
-      focusStart(box);
-    }, [button('Annuler', async () => { if (leave()) { await refresh(); focusStart(box); } })]));
+      await back();
+    }, [button('Annuler', async () => { if (leave()) await back(); })]);
+    // Une nature de fiche peut présenter son propre habillage autour du formulaire.
+    box.replaceChildren(...(sheet ? sheet(editor, row) : [h('h2', {}, title), editor]));
     focusStart(box.querySelector('form'));
   }
   refresh().catch((err) => toast(err.message, true));
@@ -758,18 +789,44 @@ async function showMission(id, tab = 'mission') {
         for (const [key, b] of Object.entries(vues)) {
           b.textContent = `${RANGEMENTS[key]} (${rows.filter((r) => r.rangement === key).length})`;
           b.setAttribute('aria-pressed', String(key === vue));
-          b.className = key === vue ? 'primary' : '';
+          b.className = 'choix';
         }
         return rows.filter((r) => r.rangement === vue);
       },
-      fields: [['rangement', 'Rangement', 'select', [['dossier', 'Pièce du dossier'], ['echange', 'Reçue par les échanges']]], ['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [r.fichier_nom && h('span', { class: 'format', 'aria-hidden': 'true' }, (/\.([a-z0-9]{1,4})$/i.exec(r.fichier_nom)?.[1] || '?').toUpperCase()), h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
-      extra: (r) => [
-        ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
-        /\.(pdf|jpe?g|png|webp)$/i.test(r.fichier_nom || '') && button(/\.pdf$/i.test(r.fichier_nom) ? 'Lire et annoter' : 'Voir l’image', async () => { if (leave()) await showViewer(id, r); }),
-        r.fichier_nom ? button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); })
-          : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
-      ],
+      fields: [['', 'Identifier la pièce', 'groupe'], ['titre', 'Intitulé', 'text', 'required'], ['cote', 'Cote'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]],
+        ['', 'D’où elle vient', 'groupe'], ['origine', 'Transmise par'], ['date_reception', 'Date de réception', 'date'], ['lien', 'Lien vers la source en ligne (https)'],
+        ['', 'Classer et annoter', 'groupe'], ['rangement', 'Rangement', 'select', [['dossier', 'Pièce du dossier'], ['echange', 'Reçue par les échanges']]], ['note', 'Notes de lecture', 'textarea']],
+      sheet: (editor, r) => pieceSheet(id, editor, r),
+      summary: () => {
+        const field = h('input', { type: 'search', 'data-outil': 'oui', placeholder: 'Intitulé, cote, étiquette, nom du fichier…' });
+        const found = h('p', { class: 'muted', role: 'status' });
+        field.addEventListener('input', () => {
+          const words = field.value.trim().toLocaleLowerCase('fr');
+          const cards = [...field.closest('.filtre-pieces').parentElement.querySelectorAll('.liste-piece > .card')];
+          for (const card of cards) card.hidden = !card.querySelector('.grow').textContent.toLocaleLowerCase('fr').includes(words);
+          found.textContent = words ? `${cards.filter((c) => !c.hidden).length} pièce(s) affichée(s)` : '';
+        });
+        return h('div', { class: 'filtre-pieces' }, h('label', {}, 'Filtrer les pièces', field), found);
+      },
+      line: (r) => [
+        h('span', { class: `format ${r.fichier_nom ? '' : 'sans'}`, 'aria-hidden': 'true' }, r.fichier_nom ? (/\.([a-z0-9]{1,4})$/i.exec(r.fichier_nom)?.[1] || '?').toUpperCase() : '—'),
+        h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')),
+        h('div', { class: 'reperes' },
+          r.etiquette && h('span', { class: 'puce type' }, r.etiquette),
+          h('span', {}, [r.origine, frDate(r.date_reception)].filter(Boolean).join(' · ')),
+          r.fichier_nom ? h('span', { class: 'etat-texte', 'data-texte': r.id }, textState(r)) : h('span', {}, 'Sans fichier')),
+        h('div', { class: 'muted reference' }, [r.uid, r.fichier_nom].filter(Boolean).join(' · '))],
+      extra: (r) => {
+        const actions = [
+          ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
+          /\.(pdf|jpe?g|png|webp)$/i.test(r.fichier_nom || '') && button(/\.pdf$/i.test(r.fichier_nom) ? 'Lire et annoter' : 'Voir l’image', async () => { if (leave()) await showViewer(id, r); }),
+          r.fichier_nom ? button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); })
+            : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
+        ].filter(Boolean);
+        // La première action est celle qu'on attend pour ce fichier.
+        actions[0].classList.add('tonal');
+        return actions;
+      },
       more: (r, refresh) => [
         ['Fichier', [
           r.fichier_nom && button('Enregistrer une copie sur l’ordinateur', async () => {
@@ -801,7 +858,7 @@ async function showMission(id, tab = 'mission') {
         toast(notes.length ? `${res.added} importé(s). ${notes.join(' ; ')}` : `${res.added} fichier(s) importé(s).`, notes.length > 0);
       };
       const zone = h('div', { class: 'card drop' },
-        h('p', {}, 'Glissez vos fichiers ici : chacun devient une pièce, chiffrée dans la base. Son texte est ensuite lu sur votre ordinateur pour la recherche, y compris dans les documents numérisés.'),
+        h('p', {}, h('strong', {}, 'Glissez vos fichiers ici.'), ' Chacun devient une pièce chiffrée, dont le texte est lu sur votre ordinateur, numérisations comprises.'),
         h('div', { class: 'row' },
           button('Importer des fichiers', async () => { if (leave()) done(await call('piece:choose', id)); }),
           button('Joindre aux pièces déjà inscrites (d’après la cote)', async () => {
@@ -820,7 +877,8 @@ async function showMission(id, tab = 'mission') {
         if (e.dataTransfer.files.length && leave()) done(await window.api.importDropped(id, Array.from(e.dataTransfer.files)));
       }));
       holder.append(list());
-      return h('div', {}, zone, classification(id, () => holder.replaceChildren(list())), holder);
+      return h('div', {}, zone, h('div', { class: 'row vues' }, h('div', { class: 'row', role: 'group', 'aria-label': 'Rangement des pièces' }, Object.values(vues)),
+          classification(id, () => holder.replaceChildren(list()))), holder);
     },
 
     chrono: () => {

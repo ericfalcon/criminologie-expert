@@ -396,3 +396,48 @@ form.card:not(.lock) > button { justify-self: start; margin-top: 4px; }
 /* Éditeur : la barre d'outils seulement sur le champ en cours de saisie. */
 .tox-tinymce:not(.actif):not(.tox-fullscreen) .tox-editor-header { display: none !important; }
 .tox-tinymce.actif { border-color: var(--accent) !important; }
+
+/* ── Fiche d'une pièce ── */
+.fiche-piece { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.fiche-piece > form { flex: 3 1 28rem; min-width: 0; margin: 0; }
+.fiche-fichier { flex: 2 1 18rem; min-width: 0; margin: 0; position: sticky; top: .75rem; }
+.fiche-fichier h3 { margin-top: 0; }
+.fiche-fichier p { overflow-wrap: anywhere; }
+.apercu { margin-top: 12px; max-height: 60vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.apercu img { display: block; width: 100%; }
+.apercu p { padding: 12px; }
+h3.groupe { margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 2px solid var(--voile); font-size: 15px; color: var(--accent-fort); }
+form.card > h3.groupe:first-child { margin-top: 0; }
+
+/* ── Texte lu d'une pièce : une feuille à relire ── */
+.feuille-texte .texte, .feuille-texte .correction { box-sizing: border-box; max-width: 82ch; margin: 12px auto; }
+.feuille-texte .texte { padding: 28px 36px; border: 1px solid var(--line); border-radius: 6px; background: #fff; box-shadow: var(--ombre); font-size: 15.5px; line-height: 1.75; }
+.feuille-texte form { display: block; padding: 0; border: 0; box-shadow: none; background: none; }
+.feuille-texte label { display: block; }
+.feuille-texte .correction { display: block; width: 100%; padding: 28px 36px; font-size: 15.5px; line-height: 1.75; }
+
+/* ── La liste des pièces ── */
+.card.drop strong { color: var(--accent-fort); }
+.vues { margin: 14px 0 6px; }
+.filtre-pieces { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 10px; }
+.filtre-pieces label { flex: 1 1 18rem; margin: 0; }
+.filtre-pieces p { margin: 0 0 8px; }
+.liste-piece > .card[hidden] { display: none; }
+.liste-piece > .card { padding-top: 13px; padding-bottom: 13px; }
+.liste-piece > .card .grow { flex: 1 1 22rem; display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+.liste-piece .grow > * { grid-column: 2; }
+.liste-piece .grow > .format { grid-column: 1; grid-row: 1 / span 3; display: flex; align-items: center; justify-content: center; width: 46px; height: 54px; margin: 0; border-radius: 6px 14px 6px 6px; font-size: 11px; }
+.liste-piece .format.sans { background: none; border: 2px dashed #b9b3d1; color: var(--muted); }
+.reperes { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 3px 0; font-size: 13.5px; color: var(--muted); }
+.reperes > span:empty { display: none; }
+.reference { font-size: 12px; overflow-wrap: anywhere; }
+button.tonal, .liste > .card > button.tonal { background: var(--voile); border-color: #b9addc; color: var(--accent-fort); font-weight: 600; }
+
+/* ── Écoute et visionnage ── */
+.ecoute { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.ecoute > * { flex: 1 1 24rem; min-width: 0; margin-top: 0; }
+.ecoute audio, .ecoute video { width: 100%; max-height: 55vh; }
+
+.vues { justify-content: space-between; align-items: center; }
+.vues > .row { margin: 0; }
+.vues > div:has(> .card) { flex: 1 1 100%; order: 2; }

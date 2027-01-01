@@ -542,7 +542,23 @@ let lastPage;
   // Page lue par reconnaissance : le texte d'une zone tracée est reconnu à la demande.
   await page.getByRole('heading', { name: 'Page 1 (texte corrigé par vous)' }).waitFor();
   await audit('texte corrigé');
+  await page.screenshot({ path: path.join(shots, 'texte-corrige.png') });
   await click('Retour aux pièces');
+  // Les deux rangements se choisissent, et la liste se filtre.
+  await page.getByRole('button', { name: /^Reçues par les échanges \(\d+\)$/ }).click();
+  await page.getByRole('heading', { name: 'Reçues par les échanges' }).waitFor();
+  await page.getByRole('button', { name: /^Pièces du dossier \(\d+\)$/ }).click();
+  await page.getByLabel('Filtrer les pièces').fill('parisien');
+  await page.getByText(/^\d+ pièce\(s\) affichée\(s\)$/).waitFor();
+  assert.equal(await page.locator('.card.row:visible', { hasText: 'P9 –' }).count(), 0);
+  await page.getByLabel('Filtrer les pièces').fill('');
+  await audit('liste des pièces');
+  // La fiche d'une pièce montre le document à côté de la saisie.
+  await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Modifier' }).click();
+  await page.locator('.apercu img').waitFor({ timeout: 120000 });
+  await audit('fiche d’une pièce');
+  await page.screenshot({ path: path.join(shots, 'fiche-piece.png') });
+  await click('Annuler');
   await page.locator('.card.row', { hasText: 'P12 –' }).getByRole('button', { name: 'Lire et annoter' }).click();
   await page.locator('.feuille img').waitFor();
   assert.strictEqual(await page.locator('.feuille .ligne').count(), 0, 'Aucune ligne proposée sur une page reconnue.');

@@ -399,7 +399,7 @@ function textPage(missionId, pieceId, p, notes, subjects) {
   const text = h('p', { class: 'texte' });
   const highlights = h('div');
   const slot = h('div');
-  const body = h('div', {}, text);
+  const body = h('div', { class: 'feuille-texte' }, text);
   let marks = notes.filter((n) => n.genre === 'Surlignage' && n.page === p.page && n.texte && !n.ancienne);
 
   // Les passages surlignés : à leur place d'origine, ou là où on les retrouve après une correction.
@@ -503,7 +503,7 @@ function textPage(missionId, pieceId, p, notes, subjects) {
   function tools(open) {
     const actions = [
       button(`Corriger le texte, page ${p.page}`, correct),
-      button(`Relever un extrait, page ${p.page}`, quote),
+      button(`Relever un extrait, page ${p.page}`, quote, open ? '' : 'primary'),
       open && open !== true ? open : null,
       open ? button('Annuler', cancel) : null,
       !open && full ? button('Surligner la sélection', highlight) : null,
@@ -527,7 +527,8 @@ async function showPieceText(missionId, pieceId, target, start = null) {
     h('span', {}, `Pages ${shown[0]?.page} à ${shown[shown.length - 1]?.page} sur ${total}`),
     from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, Math.max(0, from - 500))),
     from + shown.length < total && button('Pages suivantes', () => leave() && showPieceText(missionId, pieceId, null, from + shown.length)));
-  ecranDossier(missionId, 'Lecture des pièces', h('p', {}, button('Retour aux pièces', () => showMission(missionId, 'pieces'), 'retour')), h('h1', {}, name),
+  ecranDossier(missionId, 'Lecture des pièces', h('div', { class: 'titre-lecture' }, button('Retour aux pièces', () => showMission(missionId, 'pieces'), 'retour'), h('h1', {}, name),
+    /\.(pdf|jpe?g|png|webp)$/i.test(piece.fichier_nom || '') && button(/\.pdf$/i.test(piece.fichier_nom) ? 'Lire et annoter' : 'Voir l’image', async () => { if (leave()) await showViewer(missionId, piece); })),
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
     pager(),

@@ -38,12 +38,12 @@ async function showPlayer(missionId, pieceId) {
     toast('Transcription enregistrée : elle est cherchable.');
   }));
 
-  ecranDossier(missionId, 'Entretiens', h('h1', {}, name),
-    h('p', {}, button('Retour aux pièces', async () => { if (leave()) await showMission(missionId, 'pieces'); })),
-    h('div', { class: 'card lecteur' }, media, problem, position,
+  // L'enregistrement et ses repères d'un côté, la transcription de l'autre.
+  ecranDossier(missionId, 'Entretiens', h('div', { class: 'titre-lecture' }, button('Retour aux pièces', async () => { if (leave()) await showMission(missionId, 'pieces'); }, 'retour'), h('h1', {}, name)),
+    h('div', { class: 'ecoute' }, h('div', {}, h('div', { class: 'card lecteur' }, media, problem, position,
       h('div', { class: 'row' },
         button('Reculer de 5 s', async () => jump(-5)),
-        button('Lecture ou pause', async () => { if (media.paused) await media.play(); else media.pause(); }),
+        button('Lecture ou pause', async () => { if (media.paused) await media.play(); else media.pause(); }, 'primary'),
         button('Avancer de 5 s', async () => jump(5)),
         h('label', {}, 'Vitesse', speed)),
       h('div', { class: 'row' },
@@ -64,6 +64,6 @@ async function showPlayer(missionId, pieceId) {
         if (!window.confirm('Supprimer ce repère ?') || !leave()) return;
         await call('note:remove', n.id);
         await showPlayer(missionId, pieceId);
-      }))) : h('p', { class: 'muted' }, 'Aucun repère.'),
-    editor);
+      }, 'danger'))) : h('p', { class: 'vide' }, 'Aucun repère.')),
+    editor));
 }

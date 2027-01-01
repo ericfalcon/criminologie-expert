@@ -27,21 +27,20 @@ async function showVersions(missionId, piece) {
       r.lisible && !r.complet && 'Le texte d’au moins un des deux fichiers est incomplet : des différences peuvent manquer ou être trompeuses.',
     ]);
   };
-  ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, `Versions précédentes – ${name}`),
-    h('div', { class: 'row' }, button('Retour aux pièces', back)),
+  ecranDossier(missionId, 'Lecture des pièces', h('div', { class: 'titre-lecture' }, button('Retour aux pièces', back, 'retour'), h('h1', {}, `Versions précédentes – ${name}`)),
     h('p', { class: 'muted' }, 'Quand vous remplacez le fichier d’une pièce, l’ancien est gardé ici, chiffré comme le reste.'),
     rows.length ? rows.map((v) => h('div', { class: 'card' },
       h('strong', {}, `Version ${v.numero} : ${v.fichier_nom}`),
       h('div', { class: 'muted' }, `Remplacée le ${new Date(v.remplacee_le).toLocaleString('fr-FR')}`),
       h('code', {}, `SHA-256 : ${v.empreinte}`),
       h('div', { class: 'row' },
-        button('Comparer au fichier actuel', () => compare(v)),
+        button('Comparer au fichier actuel', () => compare(v), 'tonal'),
         button('Exporter cette version', async () => { if (await call('version:export', v.id)) toast('Fichier exporté. La copie n’est pas chiffrée.'); }),
         button('Supprimer cette version', async () => {
           if (!window.confirm('Supprimer définitivement cette ancienne version ?')) return;
           await call('version:forget', v.id);
           await again();
-        }))))
+        }, 'danger'))))
       : h('p', { class: 'muted' }, 'Aucune version précédente.'));
 }
 
