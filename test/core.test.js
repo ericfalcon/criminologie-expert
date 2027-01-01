@@ -26,6 +26,9 @@ const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
 const demo = require('../src/core/demo');
+// Les essais chargent l'exemple sans ses 80 Mo de reproductions ; un test dédié les vérifie.
+const loadWithDocuments = demo.load;
+demo.load = (db, options = { documents: '' }) => loadWithDocuments(db, options);
 const money = require('../src/core/money');
 const memoire = require('../src/core/memoire');
 const chorus = require('../src/core/chorus');
@@ -1194,6 +1197,14 @@ test('démonstration : les documents livrés avec le logiciel sont joints à leu
   const p4 = repo.list(db, 'piece', m.id).find((p) => p.cote === 'P4');
   assert.strictEqual(p4.fichier_nom, 'P4 - coupure.pdf');
   assert.ok(p4.note.startsWith('Reproduction jointe'));
+  db.close();
+});
+
+test('démonstration : chaque reproduction livrée trouve sa pièce', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = loadWithDocuments(db);
+  const sans = repo.list(db, 'piece', m.id).filter((p) => !p.fichier_nom).map((p) => p.cote);
+  assert.deepStrictEqual(sans, ['P1', 'P2', 'P3']);
   db.close();
 });
 
