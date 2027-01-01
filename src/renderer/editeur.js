@@ -11,8 +11,14 @@ const EDITEUR = {
   branding: false,
   elementpath: false, // ce fil des balises n'est pas accessible
   promotion: false,
-  plugins: 'lists table searchreplace wordcount charmap visualblocks fullscreen autoresize',
-  toolbar: 'undo redo | blocks | bold italic forecolor backcolor | bullist numlist blockquote | table charmap searchreplace | visualblocks fullscreen',
+  plugins: 'lists table searchreplace wordcount charmap visualblocks visualchars nonbreaking insertdatetime quickbars help fullscreen autoresize',
+  toolbar: 'undo redo | blocks | bold italic forecolor backcolor | bullist numlist blockquote | table charmap nonbreaking insertdatetime searchreplace | visualblocks visualchars fullscreen help',
+  toolbar_mode: 'wrap',
+  // La barre qui paraît sur un passage sélectionné ; pas d'insertion d'images ni de liens.
+  quickbars_selection_toolbar: 'bold italic forecolor backcolor blocks',
+  quickbars_insert_toolbar: false,
+  quickbars_image_toolbar: false,
+  insertdatetime_formats: ['%d/%m/%Y', '%H:%M', '%d/%m/%Y à %H:%M', '%A %d %B %Y'],
   block_formats: 'Normal=p; Titre 1=h2; Titre 2=h3; Titre 3=h4; Titre 4=h5',
   // Seul ce que le rapport sait reprendre est permis.
   valid_elements: 'p,br,h2,h3,h4,h5,strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',

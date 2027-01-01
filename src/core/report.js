@@ -40,6 +40,8 @@ function content(db, missionId) {
   const m = repo.get(db, 'mission', missionId);
   if (!m) throw new Error('Mission introuvable.');
   const pieces = repo.list(db, 'piece', missionId);
+  // Ce qui est arrivé par les échanges n'est listé dans le rapport que si l'expert l'a versé au dossier.
+  const versees = pieces.filter((p) => p.rangement !== 'echange');
   const entretiens = repo.list(db, 'entretien', missionId);
   const pieceName = (id) => {
     const p = pieces.find((x) => x.id === id);
@@ -64,7 +66,7 @@ function content(db, missionId) {
     'dossier.magistrat': m.magistrat,
     'expert.nom': cabinet.nom,
     'personne.nom': m.personne_nom,
-    'pieces.liste': pieces.map((p) => [p.cote, p.titre].filter(Boolean).join(' – ')).join(' ; '),
+    'pieces.liste': versees.map((p) => [p.cote, p.titre].filter(Boolean).join(' – ')).join(' ; '),
   };
   // Les noms de variables des modèles de documents sont aussi acceptés.
   const today = new Date().toLocaleDateString('fr-FR');
@@ -202,7 +204,7 @@ function content(db, missionId) {
       out.push(...prose(m.methodologie || plan.methodologie));
       if (type.onglets.includes('pieces')) {
         h2('Pièces consultées');
-        list(pieces, (p) => [p.cote, p.titre, p.origine, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
+        list(versees, (p) => [p.cote, p.titre, p.origine, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
       }
       if (type.onglets.includes('entretiens')) {
         h2('Entretiens réalisés');
@@ -333,7 +335,7 @@ function content(db, missionId) {
       out.push(line(`Versée le ${frDate(m.consignation_date) || '____________'} pour un montant de ${euros(m.consignation_montant) || '____________'}.`));
       if (m.consignation_complement) out.push(field('Consignation complémentaire demandée', euros(m.consignation_complement)));
       h2('Pièces communiquées');
-      list(pieces, (p) => [p.cote, p.titre, p.origine && `communiquée par ${p.origine}`, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
+      list(versees, (p) => [p.cote, p.titre, p.origine && `communiquée par ${p.origine}`, p.date_reception && `reçue le ${frDate(p.date_reception)}`].filter(Boolean).join(' – '), 'Aucune pièce enregistrée.');
       h2('Réunions d’expertise');
       list(repo.list(db, 'reunion', missionId), (x) => `${[frDate(x.date), x.lieu, x.objet].filter(Boolean).join(' – ')}${x.presents ? `. Présents : ${x.presents}` : ''}`, 'Aucune réunion enregistrée.');
       const scelles = repo.list(db, 'scelle', missionId);
@@ -360,7 +362,7 @@ function content(db, missionId) {
       const ttc = ht + Math.round(ht * (cabinet.tva_taux || 0) / 100);
       out.push(line(lines.length ? `Montant total des frais et honoraires soumis à la taxe : ${(ttc / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2 })} € TTC.` : 'Aucune ligne de frais enregistrée.'));
     },
-    sources: () => list(pieces, (p) => [p.cote, p.titre, p.origine].filter(Boolean).join(' – '), 'Aucune source enregistrée.'),
+    sources: () => list(versees, (p) => [p.cote, p.titre, p.origine].filter(Boolean).join(' – '), 'Aucune source enregistrée.'),
     risques: () => {
       out.push(...prose(m.analyse_risques));
       list(repo.list(db, 'constat', missionId), (c) => `${c.categorie} : ${c.description} (priorité ${c.priorite.toLowerCase()})`, '');

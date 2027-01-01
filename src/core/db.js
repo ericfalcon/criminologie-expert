@@ -52,7 +52,7 @@ function init(db) {
     extrait: [['verification', 'TEXT']],
     rapprochement: [['retenu', 'TEXT']],
     hypothese: [['retenu', 'TEXT']],
-    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER'], ['uid', 'TEXT'], ['transcription', 'TEXT']],
+    piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER'], ['uid', 'TEXT'], ['transcription', 'TEXT'], ['rangement', 'TEXT']],
     journal: [['piece_id', 'INTEGER']],
     echange: [['piece_ids', 'TEXT'], ['repond_a', 'INTEGER']],
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT'], ['suivi_auto', 'INTEGER'], ['suivi_delai', 'INTEGER'], ['surligneurs', 'TEXT'], ['trames_proposees', 'INTEGER']],

@@ -99,7 +99,7 @@ function importMail(db, missionId, mail, { sens, keep }) {
   if (known(db, missionId, mail.empreinte)) throw new Error('Ce message est déjà dans le dossier.');
   return db.transaction(() => {
     const add = (titre, fileName, data, note) => {
-      const piece = repo.save(db, 'piece', { mission_id: missionId, titre, etiquette: 'Courriel', origine: mail.expediteur, date_reception: mail.date, note });
+      const piece = repo.save(db, 'piece', { mission_id: missionId, titre, etiquette: 'Courriel', origine: mail.expediteur, date_reception: mail.date, note, rangement: 'echange' });
       repo.attachContent(db, piece.id, fileName, data);
       return piece.id;
     };

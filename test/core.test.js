@@ -651,6 +651,11 @@ test('courriels : aperçu, import avec empreintes, brouillon et envoi déclaré'
   mail.importMail(db, m.id, msg, { sens: 'Reçu', keep: [0] });
   const pieces = repo.list(db, 'piece', m.id);
   assert.strictEqual(pieces.length, before + 2);
+  // Ce qui arrive par courriel est rangé à part des pièces du dossier, jusqu'à ce qu'on l'y verse.
+  assert.strictEqual(pieces.filter((p) => p.rangement === 'echange').length, 2);
+  const jointe = pieces.find((p) => p.fichier_nom === 'certificat.txt');
+  repo.save(db, 'piece', { id: jointe.id, rangement: 'dossier' });
+  assert.strictEqual(repo.get(db, 'piece', jointe.id).rangement, 'dossier');
   assert.strictEqual(pieces.find((p) => p.fichier_nom === 'reponse.eml').empreinte, integrity.sha256(fs.readFileSync(eml)));
   const [received] = repo.list(db, 'echange', m.id);
   assert.match(received.jointes, /^certificat\.txt — SHA-256 [0-9a-f]{64}$/);
@@ -1341,4 +1346,10 @@ test('les quatre niveaux de titre de l’éditeur sont gardés', () => {
   assert.strictEqual(markup.toHtml(text), '<h2>Un</h2><h3>Deux</h3><h4>Trois</h4><h5>Quatre</h5>');
   const node = (nodeName, value) => ({ nodeType: 1, nodeName, childNodes: [{ nodeType: 3, nodeValue: value }], getAttribute: () => null });
   assert.strictEqual(markup.fromDom({ childNodes: [node('H2', 'Un'), node('H3', 'Deux'), node('H4', 'Trois'), node('H5', 'Quatre')] }), text);
+});
+
+test('une espace insécable de ponctuation est gardée, les autres redeviennent des espaces', () => {
+  const markup = require('../src/core/markup');
+  const node = { nodeType: 1, nodeName: 'P', childNodes: [{ nodeType: 3, nodeValue: 'Dit\u00a0: «\u00a0oui\u00a0»\u00a0\u00a0puis' }], getAttribute: () => null };
+  assert.strictEqual(markup.fromDom({ childNodes: [node] }), 'Dit\u00a0: «\u00a0oui\u00a0»  puis');
 });

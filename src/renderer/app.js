@@ -714,9 +714,25 @@ async function showMission(id, tab = 'mission') {
     pieces: () => {
       call('text:start').catch(() => {});
       const holder = h('div');
+      // Les pièces du dossier d'un côté, ce qui est arrivé par les échanges de l'autre.
+      const RANGEMENTS = { dossier: 'Pièces du dossier', echange: 'Reçues par les échanges' };
+      let vue = 'dossier';
+      const vues = Object.fromEntries(Object.entries(RANGEMENTS).map(([key, text]) => [key, button(text, async () => {
+        if (!leave()) return;
+        vue = key;
+        holder.replaceChildren(list());
+      })]));
       const list = () => collection({
-      table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
-      fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
+      table: 'piece', parent, title: vue === 'dossier' ? 'Pièces du dossier' : 'Reçues par les échanges', empty: vue === 'dossier' ? 'Aucune pièce au dossier.' : 'Rien n’est arrivé par les échanges.',
+      sort: (rows) => {
+        for (const [key, b] of Object.entries(vues)) {
+          b.textContent = `${RANGEMENTS[key]} (${rows.filter((r) => r.rangement === key).length})`;
+          b.setAttribute('aria-pressed', String(key === vue));
+          b.className = key === vue ? 'primary' : '';
+        }
+        return rows.filter((r) => r.rangement === vue);
+      },
+      fields: [['rangement', 'Rangement', 'select', [['dossier', 'Pièce du dossier'], ['echange', 'Reçue par les échanges']]], ['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
       line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r) => [
         ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
@@ -735,6 +751,13 @@ async function showMission(id, tab = 'mission') {
         ['Texte utilisé par la recherche', [
           r.fichier_nom && button('Relire le fichier', async () => { await call('text:retry', r.id); await refresh(); }),
           /\.pdf$/i.test(r.fichier_nom || '') && button('Relire l’image des pages (OCR)', async () => { await call('text:retry', r.id, true); await refresh(); }),
+        ]],
+        ['Rangement', [
+          button(r.rangement === 'echange' ? 'Verser aux pièces du dossier' : 'Ranger avec les échanges', async () => {
+            await call('data:save', 'piece', { ...r, rangement: r.rangement === 'echange' ? 'dossier' : 'echange' });
+            await refresh();
+            toast(r.rangement === 'echange' ? 'Versée aux pièces du dossier.' : 'Rangée avec les échanges.');
+          }),
         ]],
         ['Source', [
           r.lien && button('Ouvrir la page d’origine sur Internet', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),

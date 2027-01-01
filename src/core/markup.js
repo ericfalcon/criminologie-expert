@@ -113,7 +113,7 @@
     .map((line) => line.replace(/^(\s*)([\s\S]*?)(\s*)$/, (all, a, core, b) => (core ? `${a}${before}${core}${after}${b}` : all))).join('\n');
 
   function text(node) {
-    if (node.nodeType === 3) return node.nodeValue.replace(/\u00a0/g, ' ').replace(/[\r\n\t]+/g, ' ');
+    if (node.nodeType === 3) return node.nodeValue.replace(/(?<!«)\u00a0(?![;:!?»%€])/g, ' ').replace(/[\r\n\t]+/g, ' ');
     if (node.nodeType !== 1) return '';
     if (name(node) === 'br') return '\n';
     let inner = children(node).filter((c) => !['ul', 'ol'].includes(name(c))).map(text).join('');

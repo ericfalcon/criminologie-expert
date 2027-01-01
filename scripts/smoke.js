@@ -300,7 +300,7 @@ let lastPage;
   await click('Missions');
   await click('Ouvrir');
   await click('Pièces');
-  await page.getByText('Pièces reçues').waitFor();
+  await page.getByRole('heading', { name: 'Pièces du dossier' }).waitFor();
   await page.evaluate(() => minuteur.compter(125));
   await click('Journal');
   await page.getByRole('heading', { name: /^Journal du dossier/ }).waitFor();
