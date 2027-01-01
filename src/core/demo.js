@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 const repo = require('./repo');
 
@@ -19,7 +20,21 @@ const PROFESSIONS = {
 // Exemple pédagogique tiré d'une affaire ancienne et très étudiée : les sœurs Papin (Le Mans, 1933).
 // Les faits sont résumés de sources publiques ; l'analyse est une illustration, pas une expertise.
 // Le commanditaire, la mission, l'entretien et la grille sont inventés.
-function load(db) {
+// Autres documents livrés avec le logiciel, nommés d'après la cote de leur pièce (« P4 - … .pdf »).
+const DOCUMENTS = path.join(__dirname, '..', 'assets', 'demo', 'documents');
+
+function joinDocuments(db, missionId, folder) {
+  if (!fs.existsSync(folder)) return;
+  const files = fs.readdirSync(folder).filter((f) => /\.(pdf|jpe?g|png)$/i.test(f)).map((f) => path.join(folder, f));
+  for (const { file, id } of repo.matchByCote(db, missionId, files).found) {
+    repo.attachFile(db, id, file);
+    const piece = repo.get(db, 'piece', id);
+    // La consigne de téléchargement n'a plus d'objet.
+    repo.save(db, 'piece', { ...piece, note: 'Reproduction jointe pour les essais. Les conditions du site d’origine s’appliquent (« Ouvrir le site source »).' });
+  }
+}
+
+function load(db, { documents = DOCUMENTS } = {}) {
   return db.transaction(() => {
     const grille = repo.save(db, 'grille', { nom: 'Grille de démonstration', description: 'Exemple libre, sans valeur scientifique. À remplacer par votre propre grille.' });
     for (const [nature, libelle] of [['Risque', 'Antécédents de faits similaires'], ['Risque', 'Isolement social'], ['Risque', 'Relation exclusive avec un co-auteur'], ['Protection', 'Soutien familial'], ['Protection', 'Accès à une aide extérieure']]) {
@@ -243,6 +258,7 @@ function load(db) {
 
     repo.save(db, 'temps', { mission_id: m.id, date: '2027-01-20', activite: 'Étude des pièces', minutes: 90 });
     repo.createEvaluation(db, m.id, grille.id, '2027-01-25');
+    joinDocuments(db, m.id, documents);
     return m;
   })();
 }

@@ -1186,6 +1186,17 @@ test('documents d’essai : chaque fichier rejoint la pièce de sa cote, sans ri
   db.close();
 });
 
+test('démonstration : les documents livrés avec le logiciel sont joints à leur pièce', () => {
+  const folder = path.dirname(tmp());
+  fs.writeFileSync(path.join(folder, 'P4 - coupure.pdf'), '%PDF-1.4 essai');
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db, { documents: folder });
+  const p4 = repo.list(db, 'piece', m.id).find((p) => p.cote === 'P4');
+  assert.strictEqual(p4.fichier_nom, 'P4 - coupure.pdf');
+  assert.ok(p4.note.startsWith('Reproduction jointe'));
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);
