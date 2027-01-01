@@ -440,6 +440,10 @@ let lastPage;
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.getByText('2 ligne(s) choisie(s).').waitFor();
+  // Changer de surligneur ne recolore pas les lignes déjà choisies.
+  await page.getByRole('radio', { name: 'Les faits' }).check();
+  assert.strictEqual(await premiere.getAttribute('data-couleur'), 'jaune');
+  await page.getByRole('radio', { name: 'Général' }).check();
   await page.getByLabel('Commentaire').fill('Passage à recouper.');
   await click('Surligner');
   await toast('Surlignage enregistré.');

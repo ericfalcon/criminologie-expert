@@ -19,13 +19,16 @@ const MAX_XML = 50 * 1024 * 1024;
 const dirOf = (name) => path.dirname(require.resolve(`${name}/package.json`));
 
 async function recognizer() {
-  const { createWorker } = require('tesseract.js');
-  return createWorker('fra', 1, {
+  const { createWorker, PSM } = require('tesseract.js');
+  const worker = await createWorker('fra', 1, {
     langPath: path.join(dirOf('@tesseract.js-data/fra'), '4.0.0_best_int'),
     gzip: true,
     cacheMethod: 'none',
     errorHandler: () => {},
   });
+  // Par défaut, la page est lue comme un seul bloc : les colonnes d'un journal s'entremêlent.
+  await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+  return worker;
 }
 
 const tidy = (text) => String(text || '').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -106,18 +109,45 @@ async function pdfEngine(input) {
 // Lignes de la couche texte, avec leur emplacement en fractions de la page : on surligne par ligne.
 function textLines(pdfjs, items, viewport) {
   const lines = [];
-  for (const item of items) {
-    if (!item.str?.trim()) continue;
+  const boxes = items.filter((item) => item.str?.trim()).map((item) => {
     const m = pdfjs.Util.transform(viewport.transform, item.transform);
     const height = Math.hypot(m[2], m[3]);
-    const box = { x: m[4], y: m[5] - height, right: m[4] + item.width * viewport.scale, bottom: m[5] + height * 0.25, texte: item.str };
+    return { x: m[4], y: m[5] - height, right: m[4] + item.width * viewport.scale, bottom: m[5] + height * 0.25, height, texte: item.str };
+  });
+  // Les morceaux de texte rangés par bande horizontale, pour interroger vite le voisinage.
+  const band = Math.max(1, viewport.height / 200);
+  const bands = [];
+  // Un filet imprimé entre deux colonnes est souvent reconnu comme de la ponctuation : il ne compte pas.
+  const word = (b) => /[\p{L}\p{N}]/u.test(b.texte);
+  for (const b of boxes.filter(word)) (bands[Math.max(0, Math.floor(b.bottom / band))] ||= []).push(b);
+  // Une gouttière entre colonnes est un blanc qui se prolonge : dans les lignes voisines, aucun texte
+  // ne le traverse. Un simple espace entre deux mots est, lui, recouvert par les lignes d'à côté.
+  const gutter = (from, to, bottom, height) => {
+    const middle = (from + to) / 2;
+    let near = 0;
+    let across = 0;
+    for (let i = Math.max(0, Math.floor((bottom - 8 * height) / band)); i <= Math.floor((bottom + 8 * height) / band); i++) {
+      for (const b of bands[i] || []) {
+        const away = Math.abs(b.bottom - bottom);
+        if (away < height * 0.5 || away > height * 8 || b.right < from - 8 * height || b.x > to + 8 * height) continue;
+        near++;
+        if (b.x < middle && b.right > middle) across++;
+      }
+    }
+    return near >= 6 && across <= near * 0.03;
+  };
+  for (const box of boxes) {
+    const { height } = box;
     const last = lines[lines.length - 1];
     // Même ligne : même hauteur et pas de grand blanc (deux colonnes restent séparées).
-    if (last && Math.abs(last.bottom - box.bottom) < height * 0.5 && box.x - last.right < height * 2 && box.x >= last.x) {
-      last.texte += (box.x - last.right > height * 0.15 && !last.texte.endsWith(' ') ? ' ' : '') + item.str;
+    if (last && Math.abs(last.bottom - box.bottom) < height * 0.5 && box.x - last.right < height * 2 && box.x >= last.x
+      && !(box.x - last.end > height * 0.6 && gutter(last.end, box.x, box.bottom, height))) {
+      last.texte += (box.x - last.right > height * 0.15 && !last.texte.endsWith(' ') ? ' ' : '') + box.texte;
       last.y = Math.min(last.y, box.y);
       last.right = Math.max(last.right, box.right);
-    } else lines.push(box);
+      // Fin du dernier mot de la ligne : c'est de là que se mesure le blanc suivant.
+      if (word(box)) last.end = Math.max(last.end, box.right);
+    } else lines.push({ ...box, end: box.right });
   }
   const clamp = (n) => Math.min(1, Math.max(0, n));
   return lines.slice(0, 2000).map((l) => {

@@ -1042,6 +1042,16 @@ test('versions : fichier remplacé gardé, comparaison, rapport figé', async ()
   db.close();
 });
 
+test('journal en colonnes : une ligne proposée ne traverse pas la gouttière', async () => {
+  const data = fs.readFileSync(path.join(__dirname, '../src/assets/demo/documents/P14 - Police Magazine, février 1933.pdf'));
+  const { lignes } = await render(data, 2);
+  assert.ok(lignes.some((l) => l.texte.includes('sœurs,')));
+  assert.ok(!lignes.some((l) => l.texte.includes('sœurs,') && l.texte.includes('femme et sa')));
+  // Les colonnes font un cinquième de page : presque aucune ligne de texte ne dépasse un quart.
+  const wide = lignes.filter((l) => l.zone[2] > 0.28 && l.zone[3] < 0.016);
+  assert.ok(wide.length <= 3, wide.map((l) => l.texte).join(' | '));
+});
+
 test('zone tracée : seul son texte est reconnu', async () => {
   const data = fs.readFileSync(path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf'));
   const { lignes } = await render(data, 2);

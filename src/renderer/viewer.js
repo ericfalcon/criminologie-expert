@@ -14,7 +14,8 @@ async function showViewer(missionId, piece, number = 1) {
     layout('missions', h('h1', {}, name), h('p', {}, button('Retour aux pièces', back)), h('p', { class: 'late' }, err.message));
     return;
   }
-  const chosen = new Set();
+  // Lignes choisies : chacune garde la couleur prise au moment du clic.
+  const chosen = new Map();
   let area = null;
   const place = (el, [x, y, w, hh]) => {
     Object.assign(el.style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${hh * 100}%` });
@@ -27,6 +28,9 @@ async function showViewer(missionId, piece, number = 1) {
   const describe = () => { status.textContent = area ? 'Une zone est tracée.' : chosen.size ? `${chosen.size} ligne(s) choisie(s).` : 'Aucune ligne choisie.'; };
   // Le texte de ce qui est choisi est relevé aussitôt, et reste modifiable avant d'être enregistré.
   const quote = h('textarea', { rows: '6' });
+  const picked = (only) => [...chosen.keys()].filter((i) => !only || chosen.get(i) === only).sort((a, b) => a - b);
+  const passage = (only) => picked(only).map((i) => page.lignes[i].texte).join(' ');
+  const zones = (only) => (area ? [area] : picked(only).map((i) => page.lignes[i].zone));
   let reading = 0;
   const collect = async () => {
     const turn = ++reading;
@@ -58,8 +62,12 @@ async function showViewer(missionId, piece, number = 1) {
     const b = place(h('button', { type: 'button', class: 'ligne', 'aria-pressed': 'false', 'aria-label': line.texte, tabindex: i ? '-1' : '0' }), line.zone);
     b.addEventListener('click', () => {
       if (dragged) return;
-      if (chosen.has(i)) chosen.delete(i);
-      else chosen.add(i);
+      // Un second clic retire la ligne ; avec un autre surligneur, il change sa couleur.
+      if (chosen.get(i) === color) chosen.delete(i);
+      else {
+        chosen.set(i, color);
+        b.dataset.couleur = color;
+      }
       b.setAttribute('aria-pressed', String(chosen.has(i)));
       describe();
       collect();
@@ -162,10 +170,15 @@ async function showViewer(missionId, piece, number = 1) {
     }));
 
   const comment = h('textarea', {});
-  const passage = () => [...chosen].sort((a, b) => a - b).map((i) => page.lignes[i].texte).join(' ');
-  const zones = () => (area ? [area] : [...chosen].sort((a, b) => a - b).map((i) => page.lignes[i].zone));
+  
   const save = (genre) => async () => {
-    await call('note:add', piece.id, { page: page.number, genre, zones: zones(), texte: quote.value, commentaire: comment.value, couleur: color });
+    // Des lignes de couleurs différentes font une annotation par couleur.
+    const colours = genre === 'Surlignage' && !area ? [...new Set(chosen.values())] : [];
+    if (colours.length > 1) {
+      for (const [n, own] of colours.entries()) {
+        await call('note:add', piece.id, { page: page.number, genre, zones: zones(own), texte: passage(own), commentaire: n ? '' : comment.value, couleur: own });
+      }
+    } else await call('note:add', piece.id, { page: page.number, genre, zones: zones(), texte: quote.value, commentaire: comment.value, couleur: colours[0] || color });
     await showViewer(missionId, piece, page.number);
     toast(`${genre} enregistré.`);
   };
@@ -184,7 +197,7 @@ async function showViewer(missionId, piece, number = 1) {
   ecranDossier(missionId, 'Lecture des pièces', h('h1', {}, name),
     h('p', {}, button('Retour aux pièces', back)),
     pager,
-    h('p', { class: 'muted' }, page.lignes.length ? 'Cliquez des lignes, ou glissez la souris sur l’image pour tracer une zone, puis « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
+    h('p', { class: 'muted' }, page.lignes.length ? 'Choisissez un surligneur, puis cliquez des lignes ou glissez la souris pour tracer une zone, et « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
       : 'Page numérisée : glissez la souris sur l’image pour tracer une zone, son texte est relevé. Tracez une seule colonne à la fois.'),
     zoomBar,
     h('div', { class: 'visionneuse' }, frame,
