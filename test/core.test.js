@@ -244,7 +244,7 @@ test('mémoire de frais : totaux, mentions, manques', () => {
   assert.throws(() => memoire.content(db, m.id), /au moins une ligne/);
   repo.save(db, 'frais', { mission_id: m.id, categorie: 'Honoraires sur devis accepté', libelle: 'Vacations', quantite: 10, prix_unitaire: 90 });
   repo.save(db, 'frais', { mission_id: m.id, categorie: 'Indemnité kilométrique', libelle: 'Aller-retour', quantite: 123, prix_unitaire: 0.453 });
-  assert.ok(memoire.missing(db, m.id).includes('SIRET (Modèles de rapport)'));
+  assert.ok(memoire.missing(db, m.id).includes('SIRET (Paramètres, Modèles de rapport)'));
   const text = JSON.stringify(memoire.content(db, m.id));
   assert.ok(text.includes('neuf cent cinquante-cinq euros et soixante-douze centimes'), text);
   assert.ok(text.includes('n’avoir reçu aucune avance'));

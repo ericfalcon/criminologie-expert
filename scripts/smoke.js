@@ -80,9 +80,11 @@ let lastPage;
   await click('Commanditaires');
   await page.getByText('Me Exemple').waitFor();
   await audit('commanditaires');
+  await click('Paramètres');
   await click('Grilles et trames');
   await page.getByText('Premier entretien').waitFor();
   await audit('grilles');
+  await click('Paramètres');
   await click('Sécurité');
   await audit('sécurité');
   await click('Missions');
@@ -109,6 +111,7 @@ let lastPage;
   await page.getByText('DEMO-PAPIN').first().waitFor();
 
   // Modèles de rapport, paragraphes types, recherche, relations, frise et comparaison.
+  await click('Paramètres');
   await click('Modèles de rapport');
   await page.getByLabel(/^Nom du cabinet/).fill('Cabinet fictif');
   await click('Enregistrer');
@@ -172,6 +175,7 @@ let lastPage;
   // Sauvegarde automatique : choix du dossier, puis copie au verrouillage après une modification.
   const saves = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-sauv-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, saves);
+  await click('Paramètres');
   await click('Sécurité');
   await click('Choisir un dossier');
   await toast('Sauvegarde automatique activée');
@@ -184,6 +188,7 @@ let lastPage;
   assert.strictEqual(fs.readdirSync(saves).length, 2);
 
   // Ne rien perdre : vérification, essai de sauvegarde, clé de secours, mot de passe oublié.
+  await click('Paramètres');
   await click('Sécurité');
   await click('Vérifier la base et les fichiers');
   await page.getByText(/Base en cours : .* aucune anomalie/).waitFor();
@@ -234,6 +239,7 @@ let lastPage;
   await page.screenshot({ path: path.join(shots, 'pilotage.png'), fullPage: true });
   await click('Marquer faite');
   await page.getByText('En retard ou à relancer (0)').waitFor();
+  await click('Paramètres');
   await click('Grilles et trames');
   await page.getByText('Listes de contrôle types').waitFor();
   await audit('modèles de pilotage');

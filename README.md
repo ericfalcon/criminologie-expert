@@ -43,7 +43,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 ## Ne rien perdre
 
-- **Empreintes** : SHA-256 de chaque fichier à l'import. « Sécurité » relit la base et les fichiers et signale tout écart. Une empreinte montre qu'un fichier n'a pas changé depuis son calcul, pas d'où il vient.
+- **Empreintes** : SHA-256 de chaque fichier à l'import. « Paramètres › Sécurité » relit la base et les fichiers et signale tout écart. Une empreinte montre qu'un fichier n'a pas changé depuis son calcul, pas d'où il vient.
 - **Sauvegardes** : chaque copie automatique est comparée à l'original. « Tester une sauvegarde » l'ouvre et la relit sans rien remplacer.
 - **Clé de secours** : 32 caractères montrés une seule fois, jamais enregistrés. Le mot de passe est chiffré pour cette clé (X25519, AES-256-GCM) dans `dossiers.db.secours`, copié avec les sauvegardes. Qui a la clé et ces fichiers peut tout lire.
 - **Export complet** (onglet « Clôture et export ») : pièces, texte lu, rapport Word, `index.html`, `donnees.json`, `empreintes.txt`. Non chiffré.
@@ -54,7 +54,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 - **Suivi** (onglet d'un dossier) : étape, tâches (personne, échéance, priorité, relance), liste de contrôle, décisions et leurs raisons.
 - **Pilotage** : les tâches en retard ou à relancer de tous les dossiers ouverts, les tâches à venir, les dossiers par étape.
-- Étapes et listes types se règlent dans « Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
+- Étapes et listes types se règlent dans « Paramètres › Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 
 ## Grands fichiers

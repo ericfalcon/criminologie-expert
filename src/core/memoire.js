@@ -26,10 +26,10 @@ function missing(db, missionId) {
   const { m, expert, lines } = load(db, missionId);
   return [
     ['Au moins une ligne de frais', lines.length],
-    ['Nom de l’expert (Modèles de rapport)', expert.nom],
-    ['SIRET (Modèles de rapport)', expert.siret],
-    ['Adresse (Modèles de rapport)', expert.adresse],
-    ['IBAN (Modèles de rapport)', expert.iban],
+    ['Nom de l’expert (Paramètres, Modèles de rapport)', expert.nom],
+    ['SIRET (Paramètres, Modèles de rapport)', expert.siret],
+    ['Adresse (Paramètres, Modèles de rapport)', expert.adresse],
+    ['IBAN (Paramètres, Modèles de rapport)', expert.iban],
     ['Mention de TVA ou taux', expert.tva_mention || expert.tva_taux],
     ['Juridiction', m.juridiction],
     ['Numéro de parquet ou d’instruction', m.numero],

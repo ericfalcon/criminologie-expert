@@ -200,13 +200,27 @@ function showRecovery() {
 }
 
 // ── Mise en page ───────────────────────────────────────
+const PARAMETRES = {
+  modeles: ['Grilles et trames', () => showModels()],
+  rapports: ['Modèles de rapport', () => showReportModels()],
+  reglages: ['Sécurité', () => showSettings()],
+};
+
 function layout(active, ...content) {
   const nav = (id, text, fn) => {
-    const b = button(text, async () => { if (leave()) await fn(); }, active === id ? 'active' : '');
-    if (active === id) b.setAttribute('aria-current', 'page');
+    const here = active === id || (id === 'parametres' && active in PARAMETRES);
+    const b = button(text, async () => { if (leave()) await fn(); }, here ? 'active' : '');
+    if (here) b.setAttribute('aria-current', active === id ? 'page' : 'true');
     return b;
   };
-  const main = h('main', { id: 'contenu', tabindex: '-1' }, content);
+  // Les trois écrans de réglage partagent « Paramètres » et son menu latéral.
+  const setting = active in PARAMETRES;
+  const menu = setting && h('nav', { class: 'rubriques', 'aria-label': 'Paramètres' }, h('ul', {}, Object.entries(PARAMETRES).map(([key, [text, fn]]) => {
+    const b = button(text, async () => { if (leave()) await fn(); }, key === active ? 'active' : '');
+    if (key === active) b.setAttribute('aria-current', 'page');
+    return h('li', {}, b);
+  })));
+  const main = h('main', { id: 'contenu', tabindex: '-1' }, setting ? h('div', { class: 'dossier' }, menu, h('div', { class: 'contenu-dossier' }, content)) : content);
   root.replaceChildren(
     h('button', { type: 'button', class: 'skip', onclick: () => main.focus() }, 'Aller au contenu'),
     h('header', {},
@@ -216,9 +230,7 @@ function layout(active, ...content) {
       nav('pilotage', 'Pilotage', () => showPilot()),
       nav('recherche', 'Recherche', showSearch),
       nav('contacts', 'Commanditaires', showContacts),
-      nav('modeles', 'Grilles et trames', showModels),
-      nav('rapports', 'Modèles de rapport', showReportModels),
-      nav('reglages', 'Sécurité', showSettings),
+      nav('parametres', 'Paramètres', showModels),
       button('Verrouiller', async () => { if (leave()) await lockNow(); }))),
     main);
   window.scrollTo(0, 0);
@@ -870,7 +882,7 @@ function evaluationsView(missionId) {
           const ev = await call('data:evaluate', missionId, Number(choice.value), today());
           await open(ev.id);
         }, 'primary'))
-        : h('p', { class: 'muted' }, 'Créez d’abord une grille dans « Grilles et trames ».'),
+        : h('p', { class: 'muted' }, 'Créez d’abord une grille dans « Paramètres », « Grilles et trames ».'),
       h('div', {}, rows.map((r) => describeCard(h('div', { class: 'card row' },
         h('div', { class: 'grow' }, h('strong', {}, r.grille_nom), h('div', { class: 'muted' }, frDate(r.date))),
         button('Ouvrir', () => open(r.id)),
