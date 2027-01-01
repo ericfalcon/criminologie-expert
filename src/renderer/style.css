@@ -170,3 +170,6 @@ header strong.marque-nom { display: flex; align-items: center; gap: 8px; }
 .propose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
 .propose label { flex: 1 1 16rem; }
 .propose select { flex: 0 1 16rem; margin-bottom: .5rem; }
+
+.journal { overflow-wrap: anywhere; }
+summary { cursor: pointer; }

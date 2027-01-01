@@ -284,6 +284,7 @@ const GROUPES = {
   Paramètres: {
     modeles: ['Grilles et trames', () => showModels()],
     rapports: ['Modèles de rapport', () => showReportModels()],
+    comptage: ['Comptage du temps', () => showTimeSettings()],
     reglages: ['Sécurité', () => showSettings()],
   },
 };
@@ -535,7 +536,7 @@ function showContacts() {
     }));
 }
 
-const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personnes', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', journal: 'Journal', mission: 'Mission', personne: 'Personnes', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 // Le menu d'un dossier suit le travail : on reçoit, on lit, on analyse, on échange, on rend.
@@ -544,7 +545,7 @@ const RUBRIQUES = [
   ['La matière', ['pieces', 'chrono', 'entretiens', 'seances', 'enquete']],
   ['L’analyse', ['extraits', 'matrice', 'analyse', 'constats', 'acte', 'evaluations', 'relations', 'contradictoire', 'conseil']],
   ['Les échanges', ['echanges', 'transmissions']],
-  ['Les livrables', ['rapport', 'temps', 'memoire', 'cloture']],
+  ['Les livrables', ['rapport', 'temps', 'memoire', 'cloture', 'journal']],
 ];
 
 function dossierMenu(tabs, active, open) {
@@ -568,7 +569,7 @@ async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
   const parent = ['mission_id', id];
-  const tabs = ['mission', 'suivi', 'echanges', 'transmissions', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
+  const tabs = ['mission', 'suivi', 'echanges', 'transmissions', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture', 'journal'];
   if (!tabs.includes(tab)) tab = 'mission';
   const fields = await missionFields();
   const missionForm = (list, extra) => form(list, m, async (data) => {
@@ -836,15 +837,17 @@ async function showMission(id, tab = 'mission') {
 
     evaluations: () => evaluationsView(id),
 
+    journal: () => {
+      const box = h('div', { class: 'card' }, h('p', {}, 'Chargement…'));
+      call('journal:list', id).then((rows) => box.replaceChildren(
+        h('h2', {}, `Journal du dossier (${rows.length} action${rows.length > 1 ? 's' : ''})`),
+        rows.length
+          ? h('ul', { class: 'journal' }, rows.map((r) => h('li', {}, `${new Date(r.date).toLocaleString('fr-FR')} · ${r.action}`)))
+          : h('p', { class: 'muted' }, 'Rien pour le moment.'))).catch((err) => toast(err.message, true));
+      return box;
+    },
+
     rapport: () => {
-      const history = h('div');
-      const refreshHistory = async () => {
-        const rows = await call('journal:list', id);
-        history.replaceChildren(h('h2', {}, 'Journal des exports'), rows.length
-          ? h('ul', {}, rows.map((r) => h('li', {}, `${new Date(r.date).toLocaleString('fr-FR')} · ${r.action}`)))
-          : h('p', { class: 'muted' }, 'Aucun export.'));
-      };
-      refreshHistory().catch((err) => toast(err.message, true));
       const answers = h('div');
       const answerList = () => collection({
         table: 'reponse', parent, title: 'Réponses aux questions de la mission', empty: 'Aucune question reprise.',
@@ -867,19 +870,18 @@ async function showMission(id, tab = 'mission') {
       missionForm([['contexte', 'Contexte', 'large'], ['methodologie', 'Méthodologie', 'large'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
       button('Exporter le rapport Word', async () => {
         if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
-        if (await call('report:export', id)) { await refreshHistory(); toast('Rapport exporté. Le fichier Word n’est pas chiffré.'); }
+        if (await call('report:export', id)) { toast('Rapport exporté. Le fichier Word n’est pas chiffré.'); }
       }, 'primary'),
       button('Exporter le rapport OpenDocument (.odt)', async () => {
         if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
-        if (await call('report:export', id, 'odt')) { await refreshHistory(); toast('Rapport exporté. Le fichier n’est pas chiffré.'); }
+        if (await call('report:export', id, 'odt')) { toast('Rapport exporté. Le fichier n’est pas chiffré.'); }
       }),
       h('div', { class: 'card' },
         h('label', {}, 'Filigrane du PDF (laisser vide pour aucun)', h('input', { type: 'text', id: 'filigrane', value: 'Confidentiel' })),
         button('Exporter le rapport PDF', async () => {
           if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
-          if (await call('report:pdf', id, document.getElementById('filigrane').value)) { await refreshHistory(); toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.'); }
-        }, 'primary')),
-      history);
+          if (await call('report:pdf', id, document.getElementById('filigrane').value)) { toast('PDF exporté. Il n’est ni chiffré ni protégé par mot de passe.'); }
+        }, 'primary')));
     },
 
     extraits: () => {
@@ -947,31 +949,14 @@ async function showMission(id, tab = 'mission') {
         const amount = m.taux_horaire ? ` · honoraires indicatifs : ${(min / 60 * m.taux_horaire).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}` : '';
         total.textContent = `Total : ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}${amount}`;
       };
-      const automatic = () => {
-        const box = h('input', { type: 'checkbox' });
-        const delay = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n }, `${n} minutes`)));
-        call('suivi:state').then((s) => { box.checked = s.actif; delay.value = s.delai; minuteur.delai = s.delai * 60000; });
-        delay.addEventListener('change', guard(async () => {
-          await call('suivi:delay', Number(delay.value));
-          minuteur.delai = delay.value * 60000;
-          toast('Délai enregistré.');
-        }));
-        box.addEventListener('change', guard(async () => {
-          await call('suivi:enable', box.checked);
-          toast(box.checked ? 'Le temps est compté automatiquement.' : 'Comptage automatique désactivé.');
-        }));
-        return h('div', { class: 'card' },
-          h('label', { class: 'check' }, box, ' Compter le temps automatiquement quand je travaille dans un dossier'),
-          h('label', {}, 'Arrêter de compter après ce délai sans action', delay),
-          h('p', { class: 'muted' }, 'La lecture d’un enregistrement compte. Le comptage s’arrête aussi quand la fenêtre passe au second plan, et tant que le chronomètre tourne. Vérifiez ces lignes avant de facturer.'));
-      };
       const list = collection({
         table: 'temps', parent, title: 'Temps passé', empty: 'Aucun temps saisi.',
-        fields: [['date', 'Date', 'date'], ['activite', 'Activité', 'text', 'required'], ['minutes', 'Durée (minutes)', 'number', 'required'], ['facture', 'Déjà facturé', 'select', [['0', 'Non'], ['1', 'Oui']]]],
+        fields: [['date', 'Date', 'date'], ['activite', 'Activité', 'suggest', () => ACTIVITES], ['minutes', 'Durée (minutes)', 'number', 'required'], ['facture', 'Déjà facturé', 'select', [['0', 'Non'], ['1', 'Oui']]]],
         line: (r) => { update(); return `${frDate(r.date)} · ${r.activite} · ${r.minutes} min${r.auto ? ' · automatique' : ''}${r.facture ? ' · facturé' : ''}`; },
       });
       update();
-      return h('div', {}, automatic(), stopwatch(id), list, total);
+      return h('div', {}, stopwatch(id), list, total,
+        h('details', { class: 'card' }, h('summary', {}, 'Comptage automatique du temps (aussi dans Paramètres)'), automaticTime()));
     },
   };
 
@@ -1042,7 +1027,33 @@ function memoireContent(m, parent, missionForm, refs) {
     }));
 }
 
+// ── Comptage automatique ───────────────────────────────
+function automaticTime() {
+  const box = h('input', { type: 'checkbox' });
+  const delay = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n }, `${n} minutes`)));
+  call('suivi:state').then((s) => { box.checked = s.actif; delay.value = s.delai; minuteur.delai = s.delai * 60000; });
+  delay.addEventListener('change', guard(async () => {
+    await call('suivi:delay', Number(delay.value));
+    minuteur.delai = delay.value * 60000;
+    toast('Délai enregistré.');
+  }));
+  box.addEventListener('change', guard(async () => {
+    await call('suivi:enable', box.checked);
+    toast(box.checked ? 'Le temps est compté automatiquement.' : 'Comptage automatique désactivé.');
+  }));
+  return h('div', {},
+    h('label', { class: 'check' }, box, ' Compter le temps automatiquement quand je travaille dans un dossier'),
+    h('label', {}, 'Arrêter de compter après ce délai sans action', delay),
+    h('p', { class: 'muted' }, 'La lecture d’un enregistrement compte. Le comptage s’arrête aussi quand la fenêtre passe au second plan, et tant que le chronomètre tourne. Vérifiez ces lignes avant de facturer.'));
+}
+
+function showTimeSettings() {
+  layout('comptage', h('h1', {}, 'Comptage du temps'), h('div', { class: 'card' }, automaticTime()));
+}
+
 // ── Chronomètre ────────────────────────────────────────
+const ACTIVITES = ['Étude des pièces', 'Lecture des pièces', 'Entretien', 'Préparation d’un entretien', 'Analyse', 'Recherches', 'Rédaction du rapport', 'Enquête sur place', 'Déplacement', 'Audience', 'Réunion', 'Gestion du dossier'];
+
 function stopwatch(missionId) {
   const box = h('div', { class: 'card' });
   const draw = async () => {
@@ -1060,7 +1071,9 @@ function stopwatch(missionId) {
       box.replaceChildren(h('p', {}, `Un chronomètre tourne sur le dossier ${running.reference}.`), button('Ouvrir ce dossier', () => showMission(running.mission_id, 'temps')));
     } else {
       const activity = h('input', { type: 'text', 'data-outil': true, value: 'Étude des pièces' });
-      box.replaceChildren(h('label', {}, 'Activité à chronométrer', activity),
+      const known = suggestions(activity, 'Activité à chronométrer');
+      known.fill(ACTIVITES);
+      box.replaceChildren(h('div', { class: 'propose' }, h('label', {}, 'Activité à chronométrer', activity), known),
         button('Démarrer le chronomètre', async () => { await call('chrono:start', missionId, activity.value); await draw(); box.querySelector('button').focus(); }, 'primary'));
     }
   };
