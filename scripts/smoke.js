@@ -61,6 +61,7 @@ let lastPage;
   };
 
   await audit('verrou');
+  await page.screenshot({ path: path.join(shots, 'verrou.png') });
   await page.getByLabel('Mot de passe').fill('mot de passe d’essai');
   await page.getByLabel('Confirmation').fill('mot de passe d’essai');
   await click('Créer ma base');

@@ -190,7 +190,7 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
           view && button('Voir la fiche', () => consult(r)),
           button('Modifier', () => edit(r)),
           more ? actionMenu(more(r, refresh), remove) : remove));
-      })) : h('p', { class: 'muted' }, empty),
+      })) : h('p', { class: 'vide' }, empty),
     );
   }
   // Lecture seule d'une fiche, avec le passage à la modification.
@@ -297,6 +297,7 @@ function layout(active, ...content) {
   const nav = (id, text, fn) => {
     const here = active === id || active in (GROUPES[text] || {});
     const b = button(text, async () => { if (leave()) await fn(); }, here ? 'active' : '');
+    b.dataset.icone = id;
     if (here) b.setAttribute('aria-current', active === id ? 'page' : 'true');
     return b;
   };
@@ -316,7 +317,7 @@ function layout(active, ...content) {
       nav('missions', 'Missions', () => showMissions()),
       nav('recherche', 'Recherche', showSearch),
       nav('parametres', 'Paramètres', showModels),
-      button('Verrouiller', async () => { if (leave()) await lockNow(); }))),
+      Object.assign(button('Verrouiller', async () => { if (leave()) await lockNow(); }), { id: 'verrouiller' }))),
     main);
   window.scrollTo(0, 0);
   const heading = main.querySelector('h1');
@@ -475,30 +476,51 @@ async function showHome(personne = '') {
   ];
   const next = tasks.filter((t) => !t.retard && !t.aRelancer);
 
+  const open = missions.filter((m) => !closed(m)).length;
+  const tile = (value, label, tone, go) => {
+    const b = button('', go, `tuile ${tone}`);
+    b.replaceChildren(h('span', { class: 'chiffre' }, String(value)), h('span', {}, label));
+    return b;
+  };
+  const reveal = (id) => async () => document.getElementById(id).scrollIntoView({ behavior: 'smooth' });
+  const day = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
   layout('accueil',
-    h('div', { class: 'row' },
-      h('h1', { class: 'grow' }, 'Accueil'),
+    h('div', { class: 'row bandeau-accueil' },
+      h('div', { class: 'grow' }, h('h1', {}, 'Accueil'), h('p', {}, (day.charAt(0).toUpperCase() + day.slice(1)).replace(/ 1 /, ' 1er '))),
       exampleButton(missions),
       button('Nouvelle mission', newMission, 'primary')),
-    alerts.length > 0 && h('div', { class: 'card row' },
+    h('div', { class: 'tuiles' },
+      tile(open, open > 1 ? 'missions en cours' : 'mission en cours', '', () => showMissions()),
+      tile(urgent.length, 'à traiter maintenant', urgent.length ? 'urgent' : 'calme', reveal('a-faire')),
+      tile(coming.length + next.length, 'à venir', '', reveal('a-venir')),
+      tile(duration(board.unbilled.minutes), `non facturé · ${euros(board.unbilled.amount)} indicatif`, 'or', reveal('reprendre'))),
+    alerts.length > 0 && h('div', { class: 'card row alerte' },
       h('div', { class: 'grow late' }, alerts.map((t) => h('div', {}, t))),
       button('Ouvrir la sécurité', showSettings)),
-    safety.expires.length > 0 && h('div', { class: 'card' },
+    safety.expires.length > 0 && h('div', { class: 'card alerte' },
       h('strong', {}, 'Durée de conservation dépassée'),
       safety.expires.map((x) => h('div', {}, link(`${x.reference} · ${x.titre} (jusqu’au ${frDate(x.conservation_jusqu)})`, () => showMission(x.id, 'cloture'))))),
-    people.length > 0 && h('label', { class: 'card' }, 'Tâches confiées à', who),
-    h('h2', {}, 'À faire'),
-    urgent.length ? urgent : h('p', { class: 'muted' }, 'Rien en retard.'),
-    h('h2', {}, 'À venir'),
-    coming.length > 0 && h('div', { class: 'card' }, coming),
-    next.map(card),
-    !coming.length && !next.length && h('p', { class: 'muted' }, 'Rien de prévu.'),
-    h('h2', {}, 'Reprendre'),
-    board.recent.length ? h('div', { class: 'card' }, board.recent.map((r) => h('div', {}, link(`${r.reference} · ${r.titre}`, () => showMission(r.id)))))
-      : h('p', { class: 'muted' }, missions.length ? 'Aucun dossier consulté pour le moment.' : 'Aucune mission. Créez-en une, ou chargez l’exemple.'),
-    h('p', { class: 'muted' }, `Temps non facturé : ${duration(board.unbilled.minutes)} · ${euros(board.unbilled.amount)} à titre indicatif.`,
-      board.chrono && [' ', link(`Chronomètre en cours : ${board.chrono.reference}`, () => showMission(board.chrono.mission_id, 'temps'))]));
+    h('div', { class: 'colonnes' },
+      h('div', {},
+        people.length > 0 && h('label', { class: 'card' }, 'Tâches confiées à', who),
+        h('h2', { id: 'a-faire' }, 'À faire'),
+        urgent.length ? urgent : h('p', { class: 'vide' }, 'Rien en retard.'),
+        h('h2', { id: 'a-venir' }, 'À venir'),
+        coming.length > 0 && h('div', { class: 'card liste' }, coming),
+        next.map(card),
+        !coming.length && !next.length && h('p', { class: 'vide' }, 'Rien de prévu.')),
+      h('div', {},
+        h('h2', { id: 'reprendre' }, 'Reprendre'),
+        board.recent.length ? board.recent.map((r) => {
+          const b = button(`${r.reference} · ${r.titre}`, () => showMission(r.id), 'reprise');
+          return b;
+        }) : h('p', { class: 'vide' }, missions.length ? 'Aucun dossier consulté pour le moment.' : 'Aucune mission. Créez-en une, ou chargez l’exemple.'),
+        board.chrono && h('p', {}, link(`Chronomètre en cours : ${board.chrono.reference}`, () => showMission(board.chrono.mission_id, 'temps'))))));
 }
+
+const isClosed = (m) => m.statut === 'Rapport rendu' || m.statut === 'Archivée';
+const badge = (statut) => statut && h('span', { class: `puce ${statut === 'En cours' ? 'actif' : statut === 'Rapport rendu' ? 'fait' : ''}` }, statut);
 
 async function showMissions(filter = '', statut = '', etape = '') {
   const [missions, contacts, etapes] = await Promise.all([call('data:list', 'mission'), call('data:list', 'contact'), call('data:list', 'etape')]);
@@ -520,10 +542,11 @@ async function showMissions(filter = '', statut = '', etape = '') {
       pick('Filtrer par type', filter, [['', 'Tous les types'], ...TYPES.map((t) => [t.nom, t.nom])], (v) => showMissions(v, statut, etape)),
       pick('Filtrer par statut', statut, [['', 'Tous les statuts'], ...STATUTS.map((s) => [s, s])], (v) => showMissions(filter, v, etape)),
       pick('Filtrer par étape', etape, [['', 'Toutes les étapes'], ...etapes.map((e) => [String(e.id), `${e.nom} (${missions.filter((m) => m.etape_id === e.id && !closed(m)).length})`])], (v) => showMissions(filter, statut, v))),
-    shown.length ? shown.map((m) => describeCard(h('div', { class: 'card row' },
+    shown.length ? shown.map((m) => describeCard(h('div', { class: 'card row mission' },
       h('div', { class: 'grow' },
         h('strong', {}, `${m.reference} · ${m.titre}`),
-        h('div', { class: 'muted' }, [typeDe(m.type).nom, who(m), m.statut, etapes.find((e) => e.id === m.etape_id)?.nom].filter(Boolean).join(' · ')),
+        h('div', { class: 'puces' }, h('span', { class: 'puce type' }, typeDe(m.type).nom), badge(m.statut), etapes.find((e) => e.id === m.etape_id) && h('span', { class: 'puce' }, etapes.find((e) => e.id === m.etape_id).nom)),
+        who(m) && h('div', { class: 'muted' }, who(m)),
         m.echeance && h('div', { class: m.echeance < today() && !closed(m) ? 'late' : 'muted' }, `Échéance : ${frDate(m.echeance)}`)),
       button('Ouvrir', () => showMission(m.id), 'primary')))) : h('p', { class: 'muted' }, missions.length ? 'Aucune mission ne correspond.' : 'Aucune mission pour le moment.'));
 }
@@ -562,6 +585,7 @@ function dossierMenu(tabs, active, open) {
       h('summary', { class: 'rubrique' }, title),
       h('ul', {}, shown.map((key) => {
         const b = button(TABS[key], () => open(key), key === active ? 'active' : '');
+        b.dataset.icone = key;
         if (key === active) b.setAttribute('aria-current', 'page');
         return h('li', {}, b);
       })));
@@ -733,7 +757,7 @@ async function showMission(id, tab = 'mission') {
         return rows.filter((r) => r.rangement === vue);
       },
       fields: [['rangement', 'Rangement', 'select', [['dossier', 'Pièce du dossier'], ['echange', 'Reçue par les échanges']]], ['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
-      line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
+      line: (r) => [r.fichier_nom && h('span', { class: 'format', 'aria-hidden': 'true' }, (/\.([a-z0-9]{1,4})$/i.exec(r.fichier_nom)?.[1] || '?').toUpperCase()), h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r) => [
         ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
         /\.(pdf|jpe?g|png|webp)$/i.test(r.fichier_nom || '') && button(/\.pdf$/i.test(r.fichier_nom) ? 'Lire et annoter' : 'Voir l’image', async () => { if (leave()) await showViewer(id, r); }),
@@ -989,8 +1013,12 @@ async function showMission(id, tab = 'mission') {
   // Le focus reste sur l'onglet choisi, pour parcourir le dossier au clavier.
   queueMicrotask(() => root.querySelector('.contenu-dossier') && root.querySelector('.rubriques [aria-current]')?.focus());
   layout('missions',
-    h('h1', {}, `${m.reference} · ${m.titre}`),
-    h('p', { class: 'muted' }, typeDe(m.type).nom),
+    h('div', { class: 'entete-dossier' },
+      h('h1', {}, `${m.reference} · ${m.titre}`),
+      h('p', { class: 'puces' },
+        h('span', { class: 'puce type' }, typeDe(m.type).nom),
+        badge(m.statut),
+        m.echeance && h('span', { class: `puce ${m.echeance < today() && !isClosed(m) ? 'urgent' : ''}` }, `Échéance ${frDate(m.echeance)}`))),
     h('div', { class: 'dossier' },
       dossierMenu(tabs, tab, async (key) => { if (leave()) await showMission(id, key); }),
       h('div', { class: 'contenu-dossier' }, views[tab]())));
