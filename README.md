@@ -51,7 +51,7 @@ Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dos
 
 ## Démonstration et droits
 
-La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/)) par références et courtes citations. Les images de Criminocorpus ne sont pas fournies : il réserve leur reproduction. Seules les pages 1 et 2 du *Petit Parisien* du 30 septembre 1933 sont jointes (Source gallica.bnf.fr / Bibliothèque nationale de France), pour une réutilisation non commerciale : une version payante demanderait une licence de la BnF, ou leur retrait. Pour les lire dans le logiciel, sur chaque pièce, « Ouvrir le site source » affiche la page d'origine dans votre navigateur ; téléchargez-y votre copie, puis « Joindre un fichier ».
+La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/470/)) par références et courtes citations. Les images de Criminocorpus ne sont pas fournies : il réserve leur reproduction. Pour les lire dans le logiciel, sur chaque pièce, « Ouvrir le site source » affiche la page d'origine dans votre navigateur ; téléchargez-y votre copie, puis « Joindre un fichier ». Seules les pages 1 et 2 du *Petit Parisien* du 30 septembre 1933 sont jointes (Source gallica.bnf.fr / Bibliothèque nationale de France), pour une réutilisation non commerciale : une version payante demanderait une licence de la BnF, ou leur retrait.
 
 ## Essayer
 
@@ -89,7 +89,7 @@ Objectif : RGAA / WCAG 2.2 niveau AA.
 
 ## Exemple de démonstration
 
-Le bouton d'accueil charge l'affaire des sœurs Papin (Le Mans, 1933), à partir de sources publiques ([Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/), [RetroNews](https://www.retronews.fr/faits-divers/echo-de-presse/2017/03/02/lexpeditif-proces-des-soeurs-papin-22)). L'analyse proposée est illustrative et doit être vérifiée. La mission, le commanditaire, l'entretien et la grille sont inventés.
+Le bouton d'accueil charge l'affaire des sœurs Papin (Le Mans, 1933), à partir de sources publiques ([Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/470/), [RetroNews](https://www.retronews.fr/faits-divers/echo-de-presse/2017/03/02/lexpeditif-proces-des-soeurs-papin-22)). L'analyse proposée est illustrative et doit être vérifiée. La mission, le commanditaire, l'entretien et la grille sont inventés.
 
 ## Lancer
 

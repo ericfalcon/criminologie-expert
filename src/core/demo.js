@@ -69,7 +69,8 @@ function load(db) {
       ['Témoin', 'Commissaire Namur', 'Commissaire d’arrondissement.'],
     ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note });
     // Les liens connus : chacun télécharge sa propre copie sur le site d'origine.
-    const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/3547/';
+    const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/470/';
+    const LOT2 = 'https://criminocorpus.org/fr/bibliotheque/doc/471/';
     const piece = (cote, titre, origine, lien) => repo.save(db, 'piece', {
       mission_id: m.id, cote, titre, origine, lien, etiquette: 'Autre',
       note: lien ? 'Pour lire le document ici : « Ouvrir le site source », téléchargez votre copie dans les conditions du site, puis « Joindre un fichier ».' : '',
@@ -126,7 +127,7 @@ function load(db) {
 
     // Presse de 1933 : courtes citations relevées sur les coupures.
     // Les images ne sont pas incluses : Criminocorpus réserve leur reproduction.
-    const dossier = 'Criminocorpus, document 3547 (pz-502-01)';
+    const dossier = 'Criminocorpus, document 470 (pz-502-01)';
     const verdict = evenement('1933-09-29');
     piece('D1', 'Dossier de presse complet, 1933 (21 vues)', dossier, LOT1);
     for (const [cote, journal, date, event, lignes] of [
@@ -145,8 +146,8 @@ function load(db) {
     }
     // Second lot : Criminocorpus (pz-502-02 et VU) et Gallica.
     for (const [cote, titre, origine, event, statut, texte, auteur, lien] of [
-      ['P10', 'L’Éclaireur de l’Est, « Deux bonnes assassinent leur patronne et sa fille », février 1933', 'Criminocorpus, dossier pz-502-02', crime, 'Information tirée d’une pièce', 'Elles ont fait des aveux et déclaré qu’elles avaient commis leur acte à la suite de reproches de Mme Lancelin.', 'L’Éclaireur de l’Est'],
-      ['P11', 'Police Magazine, « A-t-on condamné deux folles ? », novembre 1933', 'Criminocorpus, dossier pz-502-02', verdict, 'Hypothèse de travail', 'Ce sont deux folles qui ont été condamnées par le jury de la Sarthe ?', 'Police Magazine (M. C.)'],
+      ['P10', 'L’Éclaireur de l’Est, « Deux bonnes assassinent leur patronne et sa fille », février 1933', 'Criminocorpus, document 471 (pz-502-02)', crime, 'Information tirée d’une pièce', 'Elles ont fait des aveux et déclaré qu’elles avaient commis leur acte à la suite de reproches de Mme Lancelin.', 'L’Éclaireur de l’Est', LOT2],
+      ['P11', 'Police Magazine, « A-t-on condamné deux folles ? », novembre 1933', 'Criminocorpus, document 471 (pz-502-02)', verdict, 'Hypothèse de travail', 'Ce sont deux folles qui ont été condamnées par le jury de la Sarthe ?', 'Police Magazine (M. C.)', LOT2],
       ['P12', 'Le Petit Parisien, 30 septembre 1933', 'Source gallica.bnf.fr / Bibliothèque nationale de France, ark:/12148/bpt6k627867t', verdict, 'Information tirée d’une pièce', 'C’est le visage fermé, le regard fixe que les inculpées écoutent le récit fait par le président de leur horrible forfait', 'Le Petit Parisien', 'https://gallica.bnf.fr/ark:/12148/bpt6k627867t/f1.item'],
       ['P13', 'VU n° 290, L. Martin-Chauffier, « Les mauvaises brebis du Bon Pasteur », 1933', 'Criminocorpus', crime, 'Analyse', 'Les sœurs Papin : un crime sans motif', 'VU (couverture)'],
     ]) {
@@ -163,8 +164,8 @@ function load(db) {
 
     // Audience et instruction : propos rapportés et reformulations, chacun avec sa source.
     const source = (cote) => repo.list(db, 'piece', m.id).find((p) => p.cote === cote).id;
-    const police = piece('P14', 'Police Magazine, « Les arracheuses d’yeux », février 1933', 'Criminocorpus, dossier pz-502-02');
-    piece('P15', 'Voilà, Cl. Blanchard, « Justice et folie », 1933', 'Criminocorpus, dossier pz-502-02');
+    const police = piece('P14', 'Police Magazine, « Les arracheuses d’yeux », février 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
+    piece('P15', 'Voilà, Cl. Blanchard, « Justice et folie », 1933', 'Criminocorpus, document 471 (pz-502-02)', LOT2);
     const REFORMULE = 'Reformulation, non citation.';
     for (const [piece_id, auteur, statut, event, texte, commentaire] of [
       [source('P9'), 'Christine Papin, à l’audience', 'Déclaration d’une personne', crime, 'Elle ne m’a rien dit ; c’est moi qui l’ai attaquée.'],
