@@ -20,6 +20,16 @@ let lastPage;
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
+  // L'éditeur d'un champ long, une fois chargé.
+  const cadre = (name) => page.frameLocator(`textarea[name="${name}"] + .tox iframe`).locator('body');
+  const pret = async (name) => {
+    await page.waitForFunction((n) => window.tinymce?.get().some((e) => e.getElement().name === n && e.initialized), name);
+  };
+  const rediger = async (name, text) => {
+    await pret(name);
+    await cadre(name).fill(text);
+    await page.waitForFunction(([n, t]) => document.querySelector(`textarea[name="${n}"]`).value.includes(t), [name, text]);
+  };
   const click = (name) => page.getByRole('button', { name, exact: true }).first().click();
   // Contrôle automatique d'accessibilité (WCAG 2.2 A et AA) de l'écran affiché.
   const axe = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -122,7 +132,7 @@ let lastPage;
   await toast('Plan enregistré.');
   await click('Ajouter');
   await page.getByLabel(/^Titre \(/).fill('Réserve d’usage');
-  await page.locator('textarea[name="contenu"]').fill('Ces conclusions valent à la date du rapport.');
+  await rediger('contenu', 'Ces conclusions valent à la date du rapport.');
   await page.locator('form:has(textarea[name="contenu"]) button[type="submit"]').click();
   await page.getByText('Ces conclusions valent').waitFor();
   await audit('modèles');
@@ -147,7 +157,7 @@ let lastPage;
   await audit('frise');
 
   await click('Rapport');
-  await page.locator('textarea[name="conclusions"]').waitFor();
+  await pret('conclusions');
   await page.getByLabel('Insérer un paragraphe type dans « Conclusions »').selectOption({ label: 'Réserve d’usage' });
   assert.match(await page.locator('textarea[name="conclusions"]').inputValue(), /date du rapport/);
   await click('Enregistrer');
@@ -354,7 +364,7 @@ let lastPage;
   await click('Figer le rapport actuel');
   await toast('Version figée.');
   await audit('rapport avec version figée');
-  await page.locator('textarea[name="conclusions"]').fill('Conclusion ajoutée après le prérapport.');
+  await rediger('conclusions', 'Conclusion ajoutée après le prérapport.');
   await page.getByRole('button', { name: /^Enregistrer/ }).last().click();
   await click('Comparer à l’état actuel');
   await page.locator('ins', { hasText: 'après le prérapport' }).waitFor();
@@ -428,6 +438,81 @@ let lastPage;
   await page.screenshot({ path: path.join(shots, 'pieces.png') });
   await click('Appliquer les propositions cochées');
   await toast('1 pièce(s) classée(s).');
+
+  // Éditeur : gras et puces au clavier, enregistrés en texte balisé, repris en OpenDocument.
+  const odtCible = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-odt-')), 'rapport.odt');
+  await app.evaluate(({ dialog }, cible) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: cible }); }, odtCible);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Rapport');
+  await rediger('discussion', 'Début.');
+  await cadre('discussion').press('End');
+  await cadre('discussion').press('Enter');
+  await cadre('discussion').press('Control+b');
+  await cadre('discussion').pressSequentially('Important');
+  await page.waitForFunction(() => document.querySelector('textarea[name="discussion"]').value === 'Début.\n**Important**');
+  await audit('rapport avec éditeur');
+  await page.screenshot({ path: path.join(shots, 'editeur.png'), fullPage: true });
+  await page.locator('form:has(textarea[name="discussion"]) button[type="submit"]').click();
+  await toast('Enregistré.');
+  await click('Exporter le rapport OpenDocument (.odt)');
+  await toast('Rapport exporté.');
+  assert.strictEqual(fs.readFileSync(odtCible).subarray(30, 38).toString(), 'mimetype');
+
+  // Enregistrement : lu dans le logiciel, repère et transcription, temps compté.
+  const dossierSon = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-son-'));
+  const son = path.join(dossierSon, 'audition-sonore.wav');
+  const echantillons = 8000 * 20;
+  const wav = Buffer.alloc(44 + echantillons);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + echantillons, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(echantillons, 40);
+  wav.fill(128, 44);
+  fs.writeFileSync(son, wav);
+  await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, son);
+  await click('Pièces');
+  await click('Importer des fichiers');
+  await page.locator('.card.row', { hasText: 'audition-sonore' }).getByRole('button', { name: 'Écouter' }).click();
+  await page.waitForFunction(() => document.querySelector('audio')?.duration === 20);
+  await click('Avancer de 5 s');
+  await click('Lecture ou pause');
+  await page.waitForFunction(() => document.querySelector('audio').currentTime > 5.4);
+  await click('Lecture ou pause');
+  await page.getByLabel('Commentaire du repère').fill('Passage à réécouter');
+  await click('Poser un repère');
+  await toast('Repère posé.');
+  await page.getByRole('button', { name: 'Aller à 00:05' }).waitFor();
+  await rediger('transcription', 'Le témoin parle du tournesol.');
+  await click('Enregistrer la transcription');
+  await toast('Transcription enregistrée');
+  await audit('lecteur audio');
+  await page.screenshot({ path: path.join(shots, 'lecteur.png'), fullPage: true });
+
+  // Vidéo : un court film fabriqué sur place, lu par le même lecteur.
+  const film = path.join(dossierSon, 'scene-filmee.webm');
+  const octets = await page.evaluate(async () => {
+    const toile = Object.assign(document.createElement('canvas'), { width: 64, height: 48 });
+    const dessin = toile.getContext('2d');
+    const recorder = new MediaRecorder(toile.captureStream(25), { mimeType: 'video/webm;codecs=vp8' });
+    const morceaux = [];
+    recorder.ondataavailable = (e) => morceaux.push(e.data);
+    recorder.start();
+    for (let i = 0; i < 25; i++) {
+      dessin.fillStyle = i % 2 ? '#333' : '#999';
+      dessin.fillRect(0, 0, 64, 48);
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    await new Promise((r) => { recorder.onstop = r; recorder.stop(); });
+    return [...new Uint8Array(await new Blob(morceaux).arrayBuffer())];
+  });
+  fs.writeFileSync(film, Buffer.from(octets));
+  await app.evaluate(({ dialog }, x) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [x] }); }, film);
+  await click('Retour aux pièces');
+  await click('Importer des fichiers');
+  await page.locator('.card.row', { hasText: 'scene-filmee' }).getByRole('button', { name: 'Regarder' }).click();
+  await page.waitForFunction(() => document.querySelector('video')?.videoWidth === 64);
+  await click('Lecture ou pause');
+  await page.waitForFunction(() => document.querySelector('video').currentTime > 0.2);
+  await audit('lecteur vidéo');
 
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));

@@ -32,6 +32,7 @@ function kind(data, name) {
   if (data.length > 4 && (data.readUInt32BE(0) === 0x89504e47 || data.readUInt16BE(0) === 0xffd8)) return 'image';
   if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') return 'image';
   if (/\.docx$/i.test(name)) return 'docx';
+  if (/\.odt$/i.test(name)) return 'odt';
   if (/\.(txt|csv|md)$/i.test(name)) return 'texte';
   return null;
 }
@@ -217,6 +218,16 @@ async function docx(data, maxXml) {
     .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
 }
 
+async function odt(data, maxXml) {
+  const zip = await require('jszip').loadAsync(data);
+  const entry = zip.file('content.xml');
+  if (!entry) throw new Error('Document OpenDocument illisible.');
+  const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+  return (await inflate(entry, maxXml))
+    .replace(/<\/text:(p|h)>|<text:line-break\/>/g, '\n').replace(/<text:(tab|s)\b[^>]*\/>|<\/table:table-cell>/g, ' ').replace(/<[^>]+>/g, '')
+    .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
+}
+
 // Fichier texte de toute taille, lu par morceaux : la mémoire ne dépend pas de sa longueur.
 // UTF-8, ou UTF-16 tel que l'écrivent certains exports sous Windows.
 async function text(chunks, emit, from, size) {
@@ -265,7 +276,7 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
     else if (type === 'texte') await text(whole ? [input] : input.chunks(), emit, from, whole ? input.length : input.size);
     else {
       const data = whole ? input : input.read(0, input.size);
-      const content = type === 'image' ? await ocr(await prepare(data)) : await docx(data, maxXml);
+      const content = type === 'image' ? await ocr(await prepare(data)) : await (type === 'odt' ? odt : docx)(data, maxXml);
       await emit({ page: 1, total: 1, texte: tidy(content), ocr: type === 'image' });
     }
   } finally {

@@ -149,7 +149,7 @@ async function showViewer(missionId, piece, number = 1) {
               await showViewer(missionId, piece, page.number);
             }))))
           : h('p', { class: 'muted' }, 'Aucune annotation.'),
-        h('div', { class: 'row' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (PDF)', 'pdf')))));
+        h('div', { class: 'row' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (ODT)', 'odt'), exporter('Relevé (PDF)', 'pdf')))));
 }
 
 // Étiquettes proposées pour les pièces qui n'en ont pas : rien n'est appliqué sans validation.

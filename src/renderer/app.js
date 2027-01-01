@@ -57,6 +57,7 @@ function describeCard(card) {
 
 // ── Formulaires ────────────────────────────────────────
 // Un champ : [colonne, libellé, type, options]
+let champs = 0;
 function input([name, label, type = 'text', options], value) {
   let el;
   if (type === 'textarea' || type === 'large') {
@@ -73,6 +74,13 @@ function input([name, label, type = 'text', options], value) {
     el.value = value ?? '';
   }
   if (options === 'required') el.required = true;
+  if (type === 'large') {
+    el.id = `champ-${++champs}`;
+    // Le navigateur ne peut pas signaler un champ masqué par l'éditeur : le logiciel vérifie.
+    el.required = false;
+    if (options === 'required') el.dataset.obligatoire = label;
+    return h('div', { class: 'champ' }, h('label', { for: el.id }, label, options === 'required' && ' (obligatoire)'), el);
+  }
   return h('label', {}, label, el.required && h('span', { 'aria-hidden': 'true' }, ' (obligatoire)'), el);
 }
 
@@ -94,6 +102,8 @@ function form(fields, row, onSave, extra = []) {
     if (onChange) el.elements[name].addEventListener('change', (e) => onChange(e.target.value, el));
   }
   el.addEventListener('submit', guard(async () => {
+    const missing = el.querySelector('[data-obligatoire]');
+    if (missing && !missing.value.trim()) throw new Error(`Remplissez « ${missing.dataset.obligatoire} ».`);
     const data = Object.fromEntries(new FormData(el));
     for (const [name, , type] of fields) if (type === 'number' && data[name] !== '') data[name] = Number(data[name]);
     await onSave(data);
@@ -172,6 +182,7 @@ async function showLock() {
   el.addEventListener('submit', guard(async () => {
     if (!state.exists && password.value !== confirmation.value) throw new Error('Les deux mots de passe diffèrent.');
     await call(state.exists ? 'session:open' : 'session:create', password.value);
+    minuteur.delai = (await call('suivi:state')).delai * 60000;
     await showHome();
   }));
   root.replaceChildren(h('main', {}, el));
@@ -584,6 +595,7 @@ async function showMission(id, tab = 'mission') {
       fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
       line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r) => [
+        ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
         /\.pdf$/i.test(r.fichier_nom || '') && button('Lire et annoter', async () => { if (leave()) await showViewer(id, r); }),
         r.fichier_nom ? button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); })
           : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
@@ -732,11 +744,15 @@ async function showMission(id, tab = 'mission') {
       answers,
       frozenReports(id),
       h('p', { class: 'muted' }, `Plan adapté au type « ${typeDe(m.type).nom} ». Le document Word reprend le contenu du dossier, comptes rendus d’entretien complets compris. Relisez-le avant envoi.`),
-      missionForm([['contexte', 'Contexte', 'textarea'], ['methodologie', 'Méthodologie', 'textarea'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
+      missionForm([['contexte', 'Contexte', 'large'], ['methodologie', 'Méthodologie', 'large'], ['discussion', 'Discussion', 'large'], ['conclusions', 'Conclusions', 'large']]),
       button('Exporter le rapport Word', async () => {
         if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
         if (await call('report:export', id)) { await refreshHistory(); toast('Rapport exporté. Le fichier Word n’est pas chiffré.'); }
       }, 'primary'),
+      button('Exporter le rapport OpenDocument (.odt)', async () => {
+        if (unsaved()) throw new Error('Enregistrez vos modifications avant d’exporter.');
+        if (await call('report:export', id, 'odt')) { await refreshHistory(); toast('Rapport exporté. Le fichier n’est pas chiffré.'); }
+      }),
       h('div', { class: 'card' },
         h('label', {}, 'Filigrane du PDF (laisser vide pour aucun)', h('input', { type: 'text', id: 'filigrane', value: 'Confidentiel' })),
         button('Exporter le rapport PDF', async () => {
@@ -813,14 +829,21 @@ async function showMission(id, tab = 'mission') {
       };
       const automatic = () => {
         const box = h('input', { type: 'checkbox' });
-        call('suivi:state').then((on) => { box.checked = on; });
+        const delay = h('select', {}, [5, 10, 15].map((n) => h('option', { value: n }, `${n} minutes`)));
+        call('suivi:state').then((s) => { box.checked = s.actif; delay.value = s.delai; minuteur.delai = s.delai * 60000; });
+        delay.addEventListener('change', guard(async () => {
+          await call('suivi:delay', Number(delay.value));
+          minuteur.delai = delay.value * 60000;
+          toast('Délai enregistré.');
+        }));
         box.addEventListener('change', guard(async () => {
           await call('suivi:enable', box.checked);
           toast(box.checked ? 'Le temps est compté automatiquement.' : 'Comptage automatique désactivé.');
         }));
         return h('div', { class: 'card' },
           h('label', { class: 'check' }, box, ' Compter le temps automatiquement quand je travaille dans un dossier'),
-          h('p', { class: 'muted' }, 'Arrêté après 5 minutes sans action, quand la fenêtre passe au second plan, et tant que le chronomètre tourne. Vérifiez ces lignes avant de facturer.'));
+          h('label', {}, 'Arrêter de compter après ce délai sans action', delay),
+          h('p', { class: 'muted' }, 'La lecture d’un enregistrement compte. Le comptage s’arrête aussi quand la fenêtre passe au second plan, et tant que le chronomètre tourne. Vérifiez ces lignes avant de facturer.'));
       };
       const list = collection({
         table: 'temps', parent, title: 'Temps passé', empty: 'Aucun temps saisi.',

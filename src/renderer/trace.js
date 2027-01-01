@@ -77,6 +77,6 @@ function transmissions(m) {
   return h('div', {},
     h('h2', {}, 'Qui a reçu quoi'), table, composer,
     h('h2', {}, 'Bordereau et traçabilité'),
-    h('div', { class: 'card row' }, exporter('Bordereau (Word)', 'bordereau', 'docx'), exporter('Bordereau (PDF)', 'bordereau', 'pdf'), exporter('Traçabilité (PDF)', 'tracabilite', 'pdf')),
+    h('div', { class: 'card row' }, exporter('Bordereau (Word)', 'bordereau', 'docx'), exporter('Bordereau (ODT)', 'bordereau', 'odt'), exporter('Bordereau (PDF)', 'bordereau', 'pdf'), exporter('Traçabilité (PDF)', 'tracabilite', 'pdf')),
     awaited(), meetings());
 }

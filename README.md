@@ -36,10 +36,16 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 ## Lecture et recherche dans les pièces
 
-- PDF, PDF numérisés, images (PNG, JPEG, WebP), Word (.docx) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
+- PDF, PDF numérisés, images (PNG, JPEG, WebP), Word (.docx), OpenDocument (.odt) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
 - Un PDF qui porte déjà un texte est repris tel quel ; s'il est mauvais, « Relire en ignorant le texte du PDF » relance la reconnaissance.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
+
+## Rédiger, écouter, regarder
+
+- **Éditeur** (TinyMCE 6, sur le poste) dans les grands champs : titres, gras, italique, listes, citations, tableaux, recherche et remplacement, plein écran. Le texte est enregistré en texte simple balisé, sans HTML ; le rapport, la comparaison de versions et la pseudonymisation le reprennent. Le collage perd sa mise en forme.
+- **Audio et vidéo** : mp3, wav, ogg, m4a, flac, mp4 (H.264), webm. Vitesse réglable, repères horodatés, transcription cherchable. La pièce est lue depuis la base chiffrée, sans copie en clair sur le disque. Les formats wma, avi et la plupart des vidéos HEVC ne sont pas lus.
+- **OpenDocument** : le rapport, le bordereau, le relevé d'annotations, les versions figées et la version pseudonymisée s'exportent aussi en .odt ; les pièces .odt sont lues pour la recherche.
 
 ## Ne rien perdre
 
@@ -54,7 +60,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 
 - **Suivi** (onglet d'un dossier) : étape, tâches (personne, échéance, priorité, relance), liste de contrôle, décisions et leurs raisons.
 - **Accueil** : à faire (tâches en retard, pièces à relancer, réévaluations), à venir (échéances, audiences, convocations, tâches), reprendre un dossier. La liste des missions, filtrable par type, statut et étape, est à part.
-- **Temps automatique** : compté pendant le travail dans un dossier, par jour et par activité, marqué « automatique ». Il s'arrête après 5 minutes sans action ou quand la fenêtre passe au second plan, et pendant que le chronomètre tourne. Il n'est donc pas compté quand vous rédigez dans Word ou écoutez un enregistrement sans toucher au poste : vérifiez avant de facturer. Désactivable dans « Temps et honoraires ».
+- **Temps automatique** : compté pendant le travail dans un dossier, par jour et par activité, marqué « automatique ». La lecture d'un enregistrement compte, même sans toucher au poste. Il s'arrête après un délai sans action (5, 10 ou 15 minutes, au choix dans « Temps et honoraires »), quand la fenêtre passe au second plan, et pendant que le chronomètre tourne. Le travail fait hors du logiciel n'est pas compté : vérifiez avant de facturer.
 - Étapes et listes types se règlent dans « Paramètres › Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 

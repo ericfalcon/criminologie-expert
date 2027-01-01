@@ -73,6 +73,7 @@ function frozenReports(missionId) {
           button('Comparer à l’état actuel', () => compare(v)),
           rows[i + 1] && button('Comparer à la précédente', () => compare(rows[i + 1], v)),
           button('Word', async () => { if (await call('frozen:export', v.id, 'docx')) toast('Version exportée. Le fichier n’est pas chiffré.'); }),
+          button('ODT', async () => { if (await call('frozen:export', v.id, 'odt')) toast('Version exportée. Le fichier n’est pas chiffré.'); }),
           button('PDF', async () => { if (await call('frozen:export', v.id, 'pdf')) toast('Version exportée. Le fichier n’est pas chiffré.'); }),
           button('Supprimer', async () => {
             if (!window.confirm('Supprimer définitivement cette version figée ?')) return;

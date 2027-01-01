@@ -3,7 +3,9 @@
 // Surlignages, commentaires et signets d'un PDF, et relevé de ces annotations.
 const repo = require('./repo');
 
-const KINDS = ['Surlignage', 'Commentaire', 'Signet'];
+// Pour un « Repère » dans un enregistrement, `page` est la seconde.
+const KINDS = ['Surlignage', 'Commentaire', 'Signet', 'Repère'];
+const time = (s) => `${Math.floor(s / 3600) ? `${Math.floor(s / 3600)}:` : ''}${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
 const piece = (db, id) => {
   const p = db.prepare('SELECT id, mission_id, cote, titre, uid, empreinte FROM piece WHERE id = ?').get(id);
@@ -23,7 +25,7 @@ function list(db, pieceId) {
 function add(db, pieceId, { page, genre, zones = [], texte, commentaire }) {
   const p = piece(db, pieceId);
   if (!KINDS.includes(genre)) throw new Error('Annotation inconnue.');
-  if (!Number.isInteger(page) || page < 1) throw new Error('Page incorrecte.');
+  if (!Number.isInteger(page) || page < (genre === 'Repère' ? 0 : 1)) throw new Error('Page incorrecte.');
   if (!Array.isArray(zones) || zones.length > 500 || !zones.every((z) => Array.isArray(z) && z.length === 4 && z.every(inside))) throw new Error('Zone incorrecte.');
   const quoted = String(texte || '').trim().slice(0, 5000);
   const comment = String(commentaire || '').trim().slice(0, 5000);
@@ -47,7 +49,7 @@ function summary(db, pieceId) {
   ];
   const notes = list(db, pieceId);
   for (const n of notes) {
-    blocks.push({ kind: 'heading', level: 1, text: `Page ${n.page} – ${n.genre}${n.ancienne ? ' (faite sur un fichier remplacé depuis)' : ''}` });
+    blocks.push({ kind: 'heading', level: 1, text: `${n.genre === 'Repère' ? time(n.page) : `Page ${n.page}`} – ${n.genre}${n.ancienne ? ' (faite sur un fichier remplacé depuis)' : ''}` });
     if (n.texte) blocks.push({ kind: 'field', label: 'Passage', text: `« ${n.texte} »` });
     if (n.commentaire) blocks.push({ kind: 'field', label: 'Commentaire', text: n.commentaire });
     if (!n.texte && n.zones.length) blocks.push({ kind: 'text', italics: true, text: 'Zone tracée sur l’image de la page.' });
@@ -56,4 +58,10 @@ function summary(db, pieceId) {
   return { title: `Annotations – ${name}`, header: mission.reference, footer: 'Confidentiel', blocks };
 }
 
-module.exports = { list, add, remove, summary };
+function transcribe(db, pieceId, text) {
+  const p = piece(db, pieceId);
+  db.prepare('UPDATE piece SET transcription = ? WHERE id = ?').run(String(text || '').slice(0, 2000000), p.id);
+  repo.log(db, p.mission_id, `Transcription de la pièce « ${p.titre} » enregistrée`, new Date(), p.id);
+}
+
+module.exports = { list, add, remove, summary, transcribe };

@@ -6,6 +6,11 @@
 const enabled = (db) => db.prepare('SELECT suivi_auto FROM reglage WHERE id = 1').get().suivi_auto !== 0;
 const setEnabled = (db, value) => { db.prepare('UPDATE reglage SET suivi_auto = ? WHERE id = 1').run(value ? 1 : 0); };
 
+// Délai sans action au-delà duquel on ne compte plus (le logiciel se verrouille à 15 minutes).
+const DELAIS = [5, 10, 15];
+const delay = (db) => db.prepare('SELECT suivi_delai FROM reglage WHERE id = 1').get().suivi_delai || DELAIS[0];
+const setDelay = (db, minutes) => { if (DELAIS.includes(minutes)) db.prepare('UPDATE reglage SET suivi_delai = ? WHERE id = 1').run(minutes); };
+
 function add(db, missionId, activite, minutes, today = new Date().toLocaleDateString('sv-SE')) {
   const n = Math.trunc(Number(minutes));
   const label = String(activite || '').trim().slice(0, 80);
@@ -20,4 +25,4 @@ function add(db, missionId, activite, minutes, today = new Date().toLocaleDateSt
   return true;
 }
 
-module.exports = { enabled, setEnabled, add };
+module.exports = { enabled, setEnabled, delay, setDelay, add };

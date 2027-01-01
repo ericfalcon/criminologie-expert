@@ -312,7 +312,7 @@ async function showPseudonyms(missionId) {
   const show = async () => {
     if (unsaved()) throw new Error('Enregistrez vos modifications avant l’aperçu.');
     const data = await call('pseudo:preview', missionId);
-    const exports = [['pdf', 'Exporter en PDF'], ['docx', 'Exporter en Word']].map(([format, label]) => {
+    const exports = [['pdf', 'Exporter en PDF'], ['docx', 'Exporter en Word'], ['odt', 'Exporter en ODT']].map(([format, label]) => {
       const b = button(label, async () => { if (await call('pseudo:export', missionId, format)) toast('Version pseudonymisée exportée.'); });
       b.disabled = true;
       return b;

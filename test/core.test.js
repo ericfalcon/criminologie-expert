@@ -14,6 +14,9 @@ const trace = require('../src/core/trace');
 const notes = require('../src/core/notes');
 const classer = require('../src/core/classer');
 const suivi = require('../src/core/suivi');
+const markup = require('../src/core/markup');
+const odt = require('../src/core/odt');
+const media = require('../src/core/media');
 const { render } = require('../src/core/extract');
 const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
@@ -1111,6 +1114,65 @@ test('temps compté automatiquement : cumul, chronomètre prioritaire, dossier c
   suivi.setEnabled(db, true);
   db.prepare("UPDATE mission SET statut = 'Archivée' WHERE id = ?").run(m.id);
   assert.ok(!suivi.add(db, m.id, 'Analyse', 2));
+  db.close();
+});
+
+test('texte balisé : aller-retour avec l’éditeur, reprise dans les documents, noms pseudonymisables', () => {
+  const source = '## Titre\nUn **nom** et __une nuance__.\n- puce\n1. première\n> citation\n| A | B |\n| 1 | 2 |\n____ à remplir';
+  assert.deepStrictEqual(markup.blocks(source).map((b) => b.type), ['h', 'p', 'ul', 'ol', 'quote', 'table', 'p']);
+  assert.strictEqual(markup.strip('Un **nom** et __une nuance__, puis ____.'), 'Un nom et une nuance, puis ____.');
+  assert.ok(markup.toHtml('<script>x</script> **a**').startsWith('<p>&lt;script&gt;'));
+  const el = (nodeName, ...childNodes) => ({ nodeType: 1, nodeName, childNodes });
+  const txt = (nodeValue) => ({ nodeType: 3, nodeValue });
+  const body = el('BODY', el('H2', txt('Titre')), el('P', txt('Un '), el('STRONG', txt('nom ')), txt('ici')), el('UL', el('LI', txt('a'), el('UL', el('LI', txt('b'))))),
+    el('OL', el('LI', txt('x')), el('LI', txt('y'))), el('BLOCKQUOTE', el('P', txt('dit'))), el('TABLE', el('TBODY', el('TR', el('TD', txt('A')), el('TD', txt('B|C'))))), el('P', txt('\u00a0')), el('P', txt('l1'), el('BR'), txt('l2')));
+  assert.strictEqual(markup.fromDom(body), '## Titre\nUn **nom** ici\n- a\n- b\n1. x\n2. y\n> dit\n| A | B/C |\n\nl1\nl2');
+
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  repo.save(db, 'mission', { ...repo.get(db, 'mission', m.id), conclusions: '## Synthèse\nMme **Lancelin** est __citée__.\n- point\n| Nom | Rôle |\n| Christine | mise en cause |' });
+  const doc = report.content(db, m.id);
+  const bold = doc.blocks.find((b) => b.runs?.some((r) => r.bold && r.text === 'Lancelin'));
+  assert.strictEqual(bold.text, 'Mme Lancelin est citée.');
+  assert.ok(doc.blocks.some((b) => b.kind === 'table' && b.head[0] === 'Nom'));
+  assert.ok(report.toPrint(doc).page.includes('<strong>Lancelin</strong>'));
+  assert.ok(!JSON.stringify(doc.blocks).includes('**'));
+  pseudonym.suggest(db, m.id);
+  assert.ok(!JSON.stringify(pseudonym.report(db, m.id).blocks).includes('Lancelin'), 'un nom en gras est aussi remplacé');
+  db.close();
+});
+
+test('OpenDocument : rapport écrit, relu par le logiciel', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const data = await odt.toBuffer(report.content(db, m.id));
+  assert.strictEqual(data.subarray(30, 38).toString(), 'mimetype');
+  assert.ok(data.includes('application/vnd.oasis.opendocument.text'));
+  const pages = [];
+  await readText(data, 'rapport.odt', (p) => pages.push(p.texte));
+  assert.ok(pages[0].includes('Papin') && pages[0].includes('Fait à'));
+  db.close();
+});
+
+test('lecteur : un enregistrement est servi par morceaux, repères et transcription', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.save(db, 'piece', { mission_id: m.id, titre: 'Audition enregistrée' });
+  const file = path.join(path.dirname(db.name), 'son.mp3');
+  fs.writeFileSync(file, Buffer.from('0123456789'));
+  repo.attachFile(db, piece.id, file);
+  assert.deepStrictEqual([media.serve(db, piece.id).status, media.serve(db, piece.id).body.toString()], [200, '0123456789']);
+  const part = media.serve(db, piece.id, 'bytes=2-5');
+  assert.deepStrictEqual([part.status, part.body.toString(), part.headers['Content-Range']], [206, '2345', 'bytes 2-5/10']);
+  assert.strictEqual(media.serve(db, piece.id, 'bytes=-3').body.toString(), '789');
+  assert.strictEqual(media.serve(db, piece.id, 'bytes=20-').status, 416);
+  assert.strictEqual(media.serve(db, 999999).status, 404);
+  notes.add(db, piece.id, { page: 0, genre: 'Repère', commentaire: 'début' });
+  notes.add(db, piece.id, { page: 3725, genre: 'Repère' });
+  assert.ok(JSON.stringify(notes.summary(db, piece.id).blocks).includes('1:02:05 – Repère'));
+  assert.throws(() => notes.add(db, piece.id, { page: 0, genre: 'Signet' }), /Page/);
+  notes.transcribe(db, piece.id, 'Le témoin dit **zèbre**.');
+  assert.ok(repo.search(db, 'zebre').length > 0);
   db.close();
 });
 

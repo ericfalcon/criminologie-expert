@@ -108,3 +108,8 @@ main:has(.dossier) { max-width: 1240px; }
 }
 .plus summary { color: var(--accent); }
 .plus[open] { flex-basis: 100%; }
+
+.champ { margin-bottom: 12px; }
+.champ > label { margin-bottom: 4px; }
+.lecteur audio, .lecteur video { width: 100%; max-height: 60vh; }
+.tox.tox-fullscreen { background: #fff; }

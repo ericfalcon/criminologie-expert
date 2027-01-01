@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, utilityProcess, shell } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, protocol, utilityProcess, shell } = require('electron');
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
@@ -21,6 +21,16 @@ const versions = require('./core/versions');
 const notes = require('./core/notes');
 const classer = require('./core/classer');
 const suivi = require('./core/suivi');
+const media = require('./core/media');
+const odt = require('./core/odt');
+
+// Les trois formats d'un document exporté.
+const FORMATS = { docx: 'Document Word', odt: 'Document OpenDocument', pdf: 'Document PDF' };
+const formatOf = (format) => (Object.hasOwn(FORMATS, format) ? format : 'pdf');
+const render = async (doc, format, watermark) => {
+  if (format === 'docx') return report.docxBuffer(doc);
+  return format === 'odt' ? odt.toBuffer(doc) : printPdf(report.toPrint(doc, watermark));
+};
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -34,6 +44,9 @@ if (process.env.PORTABLE_EXECUTABLE_DIR) {
 
 const PAGE = path.join(__dirname, 'renderer', 'index.html');
 let win = null;
+// Avant que l'application soit prête : le lecteur de sons et de vidéos lit ce schéma.
+protocol.registerSchemesAsPrivileged([{ scheme: 'piece', privileges: { standard: true, secure: true, stream: true } }]);
+
 let db = null;
 
 // Lecture du texte des pièces, une à la fois, dans un processus séparé.
@@ -332,11 +345,11 @@ handle('trace:export', async (missionId, kind, format) => {
   const mission = repo.get(opened(), 'mission', missionId);
   const build = kind === 'tracabilite' ? trace.traceability : trace.bordereau;
   const name = kind === 'tracabilite' ? 'Rapport de traçabilité' : 'Bordereau';
-  const word = format === 'docx';
-  const target = await chooseSave(`${safeName(name)}-${safeName(mission.reference)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  const ext = formatOf(format);
+  const target = await chooseSave(`${safeName(name)}-${safeName(mission.reference)}.${ext}`, ext, FORMATS[ext]);
   if (target) {
     const doc = build(opened(), missionId);
-    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc)));
+    fs.writeFileSync(target, await render(doc, ext));
     repo.log(opened(), missionId, `${name} exporté`);
   }
   return target;
@@ -355,11 +368,11 @@ handle('frozen:compare', (id, otherId) => versions.compareReports(opened(), id, 
 handle('frozen:forget', (id) => versions.forgetReport(opened(), id));
 handle('frozen:export', async (id, format) => {
   const version = versions.frozen(opened(), id);
-  const word = format === 'docx';
-  const target = await chooseSave(`rapport-${safeName(version.nom)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  const ext = formatOf(format);
+  const target = await chooseSave(`rapport-${safeName(version.nom)}.${ext}`, ext, FORMATS[ext]);
   if (target) {
     const doc = versions.document(opened(), id);
-    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, 'Confidentiel')));
+    fs.writeFileSync(target, await render(doc, ext, 'Confidentiel'));
     repo.log(opened(), version.mission_id, `Rapport figé « ${version.nom} » exporté`);
   }
   return target;
@@ -370,11 +383,11 @@ handle('note:add', (pieceId, data) => notes.add(opened(), pieceId, data));
 handle('note:remove', (id) => notes.remove(opened(), id));
 handle('note:export', async (pieceId, format) => {
   const piece = repo.get(opened(), 'piece', pieceId);
-  const word = format === 'docx';
-  const target = await chooseSave(`annotations-${safeName(piece.titre)}.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  const ext = formatOf(format);
+  const target = await chooseSave(`annotations-${safeName(piece.titre)}.${ext}`, ext, FORMATS[ext]);
   if (target) {
     const doc = notes.summary(opened(), pieceId);
-    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, 'Confidentiel')));
+    fs.writeFileSync(target, await render(doc, ext, 'Confidentiel'));
     repo.log(opened(), piece.mission_id, `Annotations de la pièce « ${piece.titre} » exportées`, new Date(), pieceId);
   }
   return target;
@@ -506,17 +519,19 @@ handle('pseudo:suggest', (missionId) => pseudonym.suggest(opened(), missionId));
 handle('pseudo:preview', (missionId) => pseudonym.preview(opened(), missionId));
 handle('pseudo:export', async (missionId, format) => {
   const doc = pseudonym.report(opened(), missionId);
-  const word = format === 'docx';
+  const ext = formatOf(format);
   // Le nom proposé ne reprend ni la référence ni l'objet du dossier.
-  const target = await chooseSave(`rapport-pseudonymise.${word ? 'docx' : 'pdf'}`, word ? 'docx' : 'pdf', word ? 'Document Word' : 'Document PDF');
+  const target = await chooseSave(`rapport-pseudonymise.${ext}`, ext, FORMATS[ext]);
   if (target) {
-    fs.writeFileSync(target, word ? await report.docxBuffer(doc) : await printPdf(report.toPrint(doc, '')));
-    repo.log(opened(), missionId, `Version pseudonymisée exportée en ${word ? 'Word' : 'PDF'}`);
+    fs.writeFileSync(target, await render(doc, ext, ''));
+    repo.log(opened(), missionId, `Version pseudonymisée exportée (${FORMATS[ext]})`);
   }
   return target;
 });
 handle('journal:list', (missionId) => repo.journal(opened(), missionId));
-handle('suivi:state', () => suivi.enabled(opened()));
+handle('suivi:state', () => ({ actif: suivi.enabled(opened()), delai: suivi.delay(opened()) }));
+handle('suivi:delay', (minutes) => suivi.setDelay(opened(), minutes));
+handle('note:transcribe', (pieceId, text) => notes.transcribe(opened(), pieceId, text));
 handle('suivi:enable', (value) => suivi.setEnabled(opened(), value));
 handle('suivi:add', (missionId, activite, minutes) => suivi.add(opened(), missionId, activite, minutes));
 handle('chrono:state', () => repo.chrono(opened()));
@@ -589,12 +604,13 @@ handle('report:pdf', async (missionId, watermark) => {
   }
   return target;
 });
-handle('report:export', async (missionId) => {
+handle('report:export', async (missionId, format) => {
   const mission = repo.get(opened(), 'mission', missionId);
-  const target = await chooseSave(`rapport-${safeName(mission.reference)}.docx`, 'docx', 'Document Word');
+  const ext = format === 'odt' ? 'odt' : 'docx';
+  const target = await chooseSave(`rapport-${safeName(mission.reference)}.${ext}`, ext, FORMATS[ext]);
   if (target) {
-    fs.writeFileSync(target, await report.toBuffer(opened(), missionId));
-    repo.log(opened(), missionId, 'Rapport exporté en Word');
+    fs.writeFileSync(target, await render(report.content(opened(), missionId), ext));
+    repo.log(opened(), missionId, `Rapport exporté en ${ext === 'odt' ? 'OpenDocument' : 'Word'}`);
   }
   return target;
 });
@@ -621,6 +637,15 @@ function createWindow() {
     win.webContents.setZoomLevel(next);
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // Menu du clic droit, avec les corrections proposées par le correcteur du système.
+  win.webContents.on('context-menu', (e, params) => {
+    if (!params.isEditable && !params.selectionText) return;
+    const items = params.dictionarySuggestions.map((word) => ({ label: word, click: () => win.webContents.replaceMisspelling(word) }));
+    if (items.length) items.push({ type: 'separator' });
+    items.push({ role: 'cut', label: 'Couper', enabled: params.editFlags.canCut }, { role: 'copy', label: 'Copier', enabled: params.editFlags.canCopy },
+      { role: 'paste', label: 'Coller', enabled: params.editFlags.canPaste }, { role: 'selectAll', label: 'Tout sélectionner' });
+    Menu.buildFromTemplate(items).popup({ window: win });
+  });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   // La fenêtre flottante ne survit pas à la fenêtre principale.
   win.on('closed', closeGuide);
@@ -631,7 +656,20 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => { if (win) { win.restore(); win.focus(); } });
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    // Les enregistrements ne sont servis que dossiers ouverts.
+    protocol.handle('piece', (request) => {
+      const found = new URL(request.url).pathname.match(/^\/(\d+)$/);
+      if (!db || !found) return new Response(null, { status: 404 });
+      try {
+        const r = media.serve(db, Number(found[1]), request.headers.get('range'));
+        return new Response(r.body, { status: r.status, headers: r.headers });
+      } catch {
+        return new Response(null, { status: 500 });
+      }
+    });
+    createWindow();
+  });
   app.on('window-all-closed', () => {
     const warning = lock();
     if (warning) dialog.showErrorBox('Sauvegarde', warning);

@@ -1,7 +1,6 @@
 'use strict';
 
 // Compte le temps passé dans un dossier, tant qu'il y a de l'activité et que la fenêtre est devant.
-const INACTIVITE = 5 * 60 * 1000;
 const ACTIVITES_AUTO = {
   pieces: 'Lecture des pièces', chrono: 'Analyse', extraits: 'Analyse', matrice: 'Analyse', analyse: 'Analyse', constats: 'Analyse',
   acte: 'Analyse', evaluations: 'Analyse', relations: 'Analyse', contradictoire: 'Analyse', conseil: 'Analyse', enquete: 'Enquête',
@@ -12,6 +11,7 @@ const ACTIVITES_AUTO = {
 const minuteur = {
   travail: null, // { mission, activite }
   pause: false,
+  delai: 5 * 60000, // réglé à l'ouverture d'après les préférences
   restes: new Map(), // secondes pas encore enregistrées, par dossier et activité
   saisie: Date.now(),
   tic: Date.now(),
@@ -56,6 +56,10 @@ setInterval(() => {
   // Plafonné : une mise en veille ne doit pas être comptée.
   const secondes = Math.min(10, Math.round((now - minuteur.tic) / 1000));
   minuteur.tic = now;
-  if (mask || root.hidden || !document.hasFocus() || now - minuteur.saisie > INACTIVITE) return;
+  if (mask || root.hidden) return;
+  // Écouter ou regarder une pièce est du travail, même sans toucher au poste.
+  const lecture = [...document.querySelectorAll('audio, video')].some((m) => !m.paused);
+  if (lecture) resetIdle();
+  else if (!document.hasFocus() || now - minuteur.saisie > minuteur.delai) return;
   minuteur.compter(secondes).catch(() => {});
 }, 5000);

@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Table, TableCell, TableRow, WidthType, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
 const repo = require('./repo');
+const markup = require('./markup');
 const { typeDe } = require('./types');
 
 const frDate = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('/') : iso || '');
@@ -88,7 +89,22 @@ function content(db, missionId) {
   const names = (name) => role(name).map((a) => a.nom).join(', ');
   const fileData = db.prepare('SELECT fichier FROM piece WHERE id = ?');
   const fill = (text) => String(text).replace(/\{\{\s*([a-z_.]+)\s*\}\}/g, (all, key) => (Object.hasOwn(variables, key) && variables[key]) || all);
-  const prose = (text, empty = 'À compléter.') => (text ? fill(text).split(/\r?\n/).map((l) => line(l)) : [line(empty, { italics: true })]);
+  const formatted = (block, source) => {
+    const parts = markup.runs(source);
+    const plain = parts.map((p) => p.text).join('');
+    return { ...block, text: plain, ...(parts.some((p) => p.bold || p.italics) ? { runs: parts } : {}) };
+  };
+  // Un texte rédigé : titres, listes, citations, tableaux et mise en valeur.
+  const prose = (text, empty = 'À compléter.') => {
+    if (!text) return [line(empty, { italics: true })];
+    return markup.blocks(fill(text)).map((b) => {
+      if (b.type === 'table') return { kind: 'table', head: b.rows[0].map(markup.strip), rows: b.rows.slice(1).map((row) => row.map(markup.strip)) };
+      if (b.type === 'h') return title(markup.strip(b.text), 3);
+      if (b.type === 'ul') return formatted(bullet(''), b.text);
+      if (b.type === 'quote') return formatted(line('', { italics: true }), b.text);
+      return formatted(line(''), b.type === 'ol' ? `${b.number}. ${b.text}` : b.text);
+    });
+  };
   const h2 = (text) => out.push(title(text, 2));
   const h3 = (text) => out.push(title(text, 3));
   const list = (rows, toText, empty) => out.push(...(rows.length ? rows.map((r) => bullet(toText(r))) : [line(empty, { italics: true })]));
@@ -407,6 +423,13 @@ function content(db, missionId) {
   const signature = repo.getSignature(db);
   out.push({ kind: 'signature', place: cabinet.lieu, date: today, signer: type.signataire, image: signature });
 
+  // Les textes repris ailleurs qu'en prose (listes, tableaux) ne gardent pas les marques.
+  for (const b of out) {
+    if (b.runs) continue;
+    if (b.text) b.text = markup.strip(b.text);
+    if (b.kind === 'table') b.rows = b.rows.map((row) => row.map((c) => markup.strip(c)));
+  }
+
   return {
     title: `${type.titre || type.nom} – ${m.reference}`,
     header: cabinet.nom ? `${cabinet.nom} – ${m.reference}` : '',
@@ -417,6 +440,8 @@ function content(db, missionId) {
 
 // ── Word ──
 const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
+
+const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics }));
 
 const frame = () => Object.fromEntries(['top', 'bottom', 'left', 'right'].map((side) => [side, { style: BorderStyle.SINGLE, size: 6, space: 4 }]));
 
@@ -440,9 +465,9 @@ function paragraphs(b) {
     case 'letterhead': return [new Paragraph({ text: b.text, alignment: AlignmentType.RIGHT })];
     case 'title': return [new Paragraph({ text: b.text, heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER })];
     case 'heading': return [new Paragraph({ text: b.text, heading: HEADINGS[b.level], spacing: { before: 280, after: 140 } })];
-    case 'text': return [new Paragraph({ children: [new TextRun({ text: b.text, italics: b.italics })], spacing: spaced })];
+    case 'text': return [new Paragraph({ children: textRuns(b), spacing: spaced })];
     case 'field': return [new Paragraph({ children: [new TextRun({ text: `${b.label} : `, bold: true }), new TextRun(b.text)], spacing: spaced })];
-    case 'bullet': return [new Paragraph({ text: b.text, bullet: { level: 0 } })];
+    case 'bullet': return [new Paragraph({ children: textRuns(b), bullet: { level: 0 } })];
     case 'band': return [new Paragraph({ alignment: AlignmentType.CENTER, border: frame(), children: [new TextRun({ text: b.text, bold: true })], spacing: { after: 200 } })];
     case 'table': return [new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
@@ -475,15 +500,22 @@ function toDocx(report) {
 // ── PDF (HTML imprimé par Electron) ──
 const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
+// Le texte d'un bloc, avec ses passages en gras ou en italique.
+const rich = (b) => (b.runs || [{ text: b.text ?? '' }]).map((r) => {
+  let out = escape(r.text);
+  if (r.italics) out = `<em>${out}</em>`;
+  return r.bold ? `<strong>${out}</strong>` : out;
+}).join('');
+
 function html(b) {
   const t = escape(b.text ?? '');
   switch (b.kind) {
     case 'letterhead': return `<p class="right">${t}</p>`;
     case 'title': return `<h1>${t}</h1>`;
     case 'heading': return `<h${b.level + 1}>${t}</h${b.level + 1}>`;
-    case 'text': return `<p>${b.italics ? `<em>${t}</em>` : t}</p>`;
+    case 'text': return `<p>${b.italics ? `<em>${rich(b)}</em>` : rich(b)}</p>`;
     case 'field': return `<p><strong>${escape(b.label)} :</strong> ${t}</p>`;
-    case 'bullet': return `<li>${t}</li>`;
+    case 'bullet': return `<li>${rich(b)}</li>`;
     case 'band': return `<p class="band">${t}</p>`;
     case 'table': return `<table><thead><tr>${b.head.map((c) => `<th scope="col">${escape(c)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((c) => `<td>${escape(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'box': return `<div class="box">${t}</div>`;

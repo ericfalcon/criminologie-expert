@@ -134,6 +134,8 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [ ] Recueillir ce qui gêne à l'usage : premier lancement, création d'un dossier, trajet d'une pièce jusqu'au rapport.
 - [x] Accueil unique (à faire, à venir, reprendre) ; liste des missions à part.
 - [x] Temps compté automatiquement pendant le travail dans un dossier.
+- [x] Éditeur de rédaction, lecteur audio et vidéo intégrés, export OpenDocument.
+- [ ] Passer à un éditeur maintenu : TinyMCE 6 (MIT) a des failles XSS connues, corrigées seulement en 8.x (licence GPL ou commerciale). À trancher avec la licence du logiciel avant tout usage réel.
 - [ ] Vue d'ensemble à l'ouverture d'un dossier : ce qui est fait, ce qui reste, prochaine échéance.
 - [ ] Alléger les longues listes (filtres, tri).
 

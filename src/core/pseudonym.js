@@ -159,6 +159,8 @@ function report(db, missionId) {
     // Les empreintes permettraient de rapprocher un extrait du fichier d'origine.
     if (b.kind === 'field' && b.label.startsWith('Empreinte')) continue;
     const copy = { ...b };
+    // Le texte est remplacé d'un bloc : les fragments en gras garderaient les noms d'origine.
+    delete copy.runs;
     for (const key of TEXT_KEYS) if (copy[key]) copy[key] = change(copy[key]);
     if (b.kind === 'table') copy.rows = b.rows.map((row) => row.map(change));
     blocks.push(copy);
