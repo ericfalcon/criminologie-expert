@@ -17,7 +17,7 @@ const suivi = require('../src/core/suivi');
 const markup = require('../src/core/markup');
 const odt = require('../src/core/odt');
 const media = require('../src/core/media');
-const { render } = require('../src/core/extract');
+const { render, readZone } = require('../src/core/extract');
 const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
 const crypto = require('crypto');
@@ -1040,6 +1040,15 @@ test('versions : fichier remplacé gardé, comparaison, rapport figé', async ()
   db.prepare("UPDATE rapport_version SET contenu = replace(contenu, 'Confidentiel', 'Public') WHERE id = ?").run(first);
   assert.match(integrity.check(db).problems.join(), /Prérapport/);
   db.close();
+});
+
+test('zone tracée : seul son texte est reconnu', async () => {
+  const data = fs.readFileSync(path.join(__dirname, '../src/assets/demo/le-petit-parisien-1933-09-30.pdf'));
+  const { lignes } = await render(data, 2);
+  const line = lignes.find((l) => l.zone[2] > 0.2 && l.zone[3] > 0.012) || lignes[0];
+  const [x, y, w, h] = line.zone;
+  const read = await readZone(data, 2, [x, y, Math.min(w, 1 - x), Math.min(h * 4, 1 - y)]);
+  assert.ok(read.length > 10 && read.length < 2000, read);
 });
 
 test('annotations : page dessinée, lignes placées, surlignage lié au fichier', async () => {

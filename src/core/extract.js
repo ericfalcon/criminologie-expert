@@ -150,6 +150,40 @@ async function render(input, number) {
   }
 }
 
+// Texte reconnu dans la seule zone tracée d'une page. Lire un bloc à la fois évite de mêler les
+// colonnes d'un journal, et permet de l'agrandir davantage que la page entière.
+async function readZone(input, number, [x, y, w, h]) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const engine = await pdfEngine(input);
+  const task = engine.open();
+  let worker = null;
+  try {
+    const doc = await task.promise;
+    const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), doc.numPages));
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(400 / 72, OCR_PIXELS / Math.max(w * base.width, h * base.height));
+    const full = page.getViewport({ scale });
+    const margin = 12;
+    const viewport = page.getViewport({ scale, offsetX: margin - x * full.width, offsetY: margin - y * full.height });
+    const canvas = createCanvas(Math.ceil(w * full.width) + 2 * margin, Math.ceil(h * full.height) + 2 * margin);
+    await page.render({ canvas, viewport }).promise;
+    // Ce qui dépasse de la zone est masqué.
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, margin);
+    context.fillRect(0, canvas.height - margin, canvas.width, margin);
+    context.fillRect(0, 0, margin, canvas.height);
+    context.fillRect(canvas.width - margin, 0, margin, canvas.height);
+    worker = await recognizer();
+    return tidy((await worker.recognize(canvas.toBuffer('image/png'))).data.text);
+  } catch (err) {
+    throw engine.failure || err;
+  } finally {
+    await worker?.terminate();
+    await task.destroy();
+  }
+}
+
 async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
   const { createCanvas } = require('@napi-rs/canvas');
   const engine = await pdfEngine(input);
@@ -289,4 +323,4 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   return true;
 }
 
-module.exports = { extract, kind, render };
+module.exports = { extract, kind, render, readZone };

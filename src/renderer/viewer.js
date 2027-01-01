@@ -25,6 +25,33 @@ async function showViewer(missionId, piece, number = 1) {
   let color = localStorage.getItem('surligneur') || 'jaune';
   if (!subjects[color]) color = 'jaune';
   const describe = () => { status.textContent = area ? 'Une zone est tracée.' : chosen.size ? `${chosen.size} ligne(s) choisie(s).` : 'Aucune ligne choisie.'; };
+  // Le texte de ce qui est choisi est relevé aussitôt, et reste modifiable avant d'être enregistré.
+  const quote = h('textarea', { rows: '6' });
+  let reading = 0;
+  const collect = async () => {
+    const turn = ++reading;
+    if (!area) {
+      quote.value = passage();
+      return;
+    }
+    // Les lignes du fichier dont le milieu est dans la zone ; à défaut, reconnaissance de la zone.
+    const [x, y, w, hh] = area;
+    const within = page.lignes.filter(({ zone: [a, b, c, d] }) => a + c / 2 >= x && a + c / 2 <= x + w && b + d / 2 >= y && b + d / 2 <= y + hh);
+    if (within.length) {
+      quote.value = within.map((l) => l.texte).join(' ');
+      return;
+    }
+    quote.value = '';
+    status.textContent = 'Lecture de la zone…';
+    try {
+      const found = await call('note:zone-text', piece.id, page.number, area);
+      if (turn !== reading) return;
+      quote.value = found;
+      status.textContent = found ? 'Texte de la zone relevé : relisez-le sur l’image.' : 'Aucun texte reconnu dans la zone.';
+    } catch (err) {
+      if (turn === reading) status.textContent = err.message;
+    }
+  };
 
   // Un seul arrêt de tabulation pour la page : les flèches passent d'une ligne à l'autre.
   const lines = page.lignes.map((line, i) => {
@@ -35,6 +62,7 @@ async function showViewer(missionId, piece, number = 1) {
       else chosen.add(i);
       b.setAttribute('aria-pressed', String(chosen.has(i)));
       describe();
+      collect();
     });
     b.addEventListener('keydown', (e) => {
       const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
@@ -82,6 +110,7 @@ async function showViewer(missionId, piece, number = 1) {
     place(drawn, area);
   });
   sheet.addEventListener('pointerup', () => {
+    const traced = start && dragged;
     if (start && !dragged) {
       // Un clic efface la zone précédente.
       area = null;
@@ -89,6 +118,7 @@ async function showViewer(missionId, piece, number = 1) {
     }
     start = null;
     describe();
+    if (traced) collect();
   });
 
   // Zoom : l'image s'agrandit dans son cadre, qui défile.
@@ -135,7 +165,7 @@ async function showViewer(missionId, piece, number = 1) {
   const passage = () => [...chosen].sort((a, b) => a - b).map((i) => page.lignes[i].texte).join(' ');
   const zones = () => (area ? [area] : [...chosen].sort((a, b) => a - b).map((i) => page.lignes[i].zone));
   const save = (genre) => async () => {
-    await call('note:add', piece.id, { page: page.number, genre, zones: zones(), texte: area ? '' : passage(), commentaire: comment.value, couleur: color });
+    await call('note:add', piece.id, { page: page.number, genre, zones: zones(), texte: quote.value, commentaire: comment.value, couleur: color });
     await showViewer(missionId, piece, page.number);
     toast(`${genre} enregistré.`);
   };
@@ -155,11 +185,12 @@ async function showViewer(missionId, piece, number = 1) {
     h('p', {}, button('Retour aux pièces', back)),
     pager,
     h('p', { class: 'muted' }, page.lignes.length ? 'Cliquez des lignes, ou glissez la souris sur l’image pour tracer une zone, puis « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
-      : 'Cette page n’a pas de couche texte (document numérisé) : glissez la souris sur l’image pour tracer une zone, ou commentez la page.'),
+      : 'Page numérisée : glissez la souris sur l’image pour tracer une zone, son texte est relevé. Tracez une seule colonne à la fois.'),
     zoomBar,
     h('div', { class: 'visionneuse' }, frame,
       h('div', { class: 'outils' },
-        h('div', { class: 'card' }, status, palette, renamer,
+        h('div', { class: 'card' }, status,
+          h('label', {}, 'Texte relevé', quote), palette, renamer,
           h('label', {}, 'Commentaire', comment),
           h('div', { class: 'row' },
             button('Surligner', save('Surlignage'), 'primary'),
@@ -167,7 +198,7 @@ async function showViewer(missionId, piece, number = 1) {
             button('Ajouter un signet', save('Signet')),
             button('Relever un extrait', async () => {
               const { fields } = await extractFields(missionId);
-              const editor = form(fields, { piece_id: piece.id, page: page.number, texte: passage() }, async (data) => {
+              const editor = form(fields, { piece_id: piece.id, page: page.number, texte: quote.value }, async (data) => {
                 await call('data:save', 'extrait', { ...data, mission_id: missionId });
                 slot.replaceChildren();
               });

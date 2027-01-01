@@ -70,7 +70,7 @@ function stopViewer() {
 }
 
 // Une page d'un PDF, dessinée par un processus séparé.
-function renderPage(pieceId, page) {
+function renderPage(pieceId, page, zone) {
   const job = repo.fileJob(opened(), pieceId);
   if (!/\.pdf$/i.test(job.name)) throw new Error('Seuls les PDF s’annotent.');
   const large = !!job.coffre && job.coffre.size > vault.LIMITS.electron;
@@ -92,7 +92,7 @@ function renderPage(pieceId, page) {
     const number = ++ticket;
     const timer = setTimeout(stopViewer, 90000);
     waiting.set(number, { resolve: (v) => { clearTimeout(timer); resolve(v); }, reject: (e) => { clearTimeout(timer); reject(e); } });
-    const request = { ...job, ticket: number, page };
+    const request = { ...job, ticket: number, page, zone };
     if (large) viewer.send(request);
     else viewer.postMessage(request);
   });
@@ -376,7 +376,17 @@ handle('frozen:export', async (id, format) => {
   }
   return target;
 });
-handle('note:page', (pieceId, page) => renderPage(pieceId, page));
+handle('note:page', async (pieceId, page) => {
+  const shown = await renderPage(pieceId, page);
+  // Quand la page a été lue par reconnaissance, la couche texte du fichier est absente ou fausse :
+  // ses lignes ne sont pas proposées, le texte se relève en traçant une zone.
+  const ocr = opened().prepare('SELECT 1 FROM texte_piece WHERE piece_id = ? AND page = ? AND ocr = 1').get(pieceId, shown.number);
+  return ocr ? { ...shown, lignes: [] } : shown;
+});
+handle('note:zone-text', (pieceId, page, zone) => {
+  if (!Array.isArray(zone) || zone.length !== 4 || !zone.every((n) => Number.isFinite(n) && n >= 0 && n <= 1) || !(zone[2] > 0 && zone[3] > 0)) throw new Error('Zone incorrecte.');
+  return renderPage(pieceId, page, zone);
+});
 handle('note:list', (pieceId) => notes.list(opened(), pieceId));
 handle('note:add', (pieceId, data) => notes.add(opened(), pieceId, data));
 handle('note:colors', () => notes.colors(opened()));

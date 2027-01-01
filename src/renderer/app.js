@@ -144,11 +144,12 @@ document.addEventListener('click', (e) => {
 });
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true }) {
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, view, add = 'Ajouter', canAdd = true, canRemove = true, sort }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
-    const rows = await call('data:list', table, parent?.[1]);
+    const listed = await call('data:list', table, parent?.[1]);
+    const rows = sort ? sort(listed) : listed;
     if (changed) await changed();
     box.replaceChildren(
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), canAdd && button(add, () => edit({}), 'primary')),
@@ -361,6 +362,10 @@ window.api.onText((piece) => {
 // ── Missions ───────────────────────────────────────────
 const STATUTS = ['En cours', 'En attente de pièces', 'Rapport rendu', 'Archivée'];
 const ROLES = ['Sujet surveillé', 'Mandant', 'Demandeur', 'Défendeur', 'Avocat du demandeur', 'Avocat du défendeur', 'Mis en cause', 'Victime', 'Partie civile', 'Avocat de la défense', 'Avocat de la partie civile', 'Magistrat', 'Témoin', 'Expert', 'Autre'];
+// Les personnes se rangent par rôle, dans l'ordre de la liste, puis par nom de famille.
+const surname = (name) => String(name || '').replace(/\(.*?\)/g, '').trim().split(/\s+/).pop();
+const byRole = (rows) => [...rows].sort((a, b) => (ROLES.indexOf(a.role) - ROLES.indexOf(b.role))
+  || surname(a.nom).localeCompare(surname(b.nom), 'fr') || String(a.nom).localeCompare(String(b.nom), 'fr'));
 const ETIQUETTES = ['Audition', 'Procès-verbal', 'Expertise psychiatrique ou psychologique', 'Rapport médical', 'Scellé', 'Photographie', 'Enregistrement audio', 'Courrier', 'Autre'];
 async function missionFields() {
   const contacts = await call('data:list', 'contact');
@@ -556,6 +561,7 @@ async function showMission(id, tab = 'mission') {
   const peopleList = (changed) => collection({
     changed,
     view: (r) => personSheet(id, r),
+    sort: byRole,
     table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
     fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['concernee', 'Personne concernée par la mission', 'select', ['non', 'oui']], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)'], ['parcours', 'Parcours de vie et éléments d’analyse (personne concernée)', 'large']],
     line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
@@ -582,9 +588,12 @@ async function showMission(id, tab = 'mission') {
     };
     const fill = async () => {
       const rows = await call('data:list', 'acteur', id);
-      const concerned = rows.filter((r) => r.concernee === 'oui');
+      const sorted = byRole(rows);
+      const concerned = sorted.filter((r) => r.concernee === 'oui');
+      // La liste est complète : les personnes concernées y figurent aussi.
       const others = h('select', { 'data-outil': 'oui' }, h('option', { value: '' }, 'Choisir…'),
-        rows.filter((r) => r.concernee !== 'oui').map((r) => h('option', { value: String(r.id) }, [r.nom, r.role].filter(Boolean).join(' – '))));
+        [...new Set(sorted.map((r) => r.role || 'Autre'))].map((role) => h('optgroup', { label: role },
+          sorted.filter((r) => (r.role || 'Autre') === role).map((r) => h('option', { value: String(r.id) }, r.concernee === 'oui' ? `${r.nom} (personne concernée)` : r.nom)))));
       others.addEventListener('change', guard(async () => { if (others.value) await show(others.value); }));
       bar.replaceChildren(
         h('h2', {}, concerned.length + (main ? 1 : 0) > 1 ? 'Personnes concernées' : 'Personne concernée'),
@@ -592,7 +601,7 @@ async function showMission(id, tab = 'mission') {
           main && choice('principale', m.personne_nom || 'Personne principale (à renseigner)'),
           concerned.map((r) => choice(String(r.id), r.nom)),
           button('+ Ajouter une personne concernée', () => show('nouvelle'))),
-        h('label', {}, 'Fiche d’un autre intervenant du dossier', others));
+        h('label', {}, 'Toutes les personnes du dossier, par rôle', others));
     };
     const list = peopleList(fill);
     return { picker: bar, list };
