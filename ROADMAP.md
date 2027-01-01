@@ -111,7 +111,10 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 
 ### Priorité 3 — Tracer les échanges et la preuve
 
-- [ ] Registre des appels, courriels, courriers et réunions ; pièces transmises et reçues ; accusés de réception ; convocations et présences ; demandes de pièces.
+- [x] Registre des appels, courriels, courriers et réunions ; pièces transmises et reçues ; accusé de réception noté à la main.
+- [x] Import de courriels (.eml, .msg) avec pièces jointes et empreintes ; brouillons avec bordereau.
+- [ ] Convocations et présences ; demandes de pièces.
+- [ ] Essai des brouillons et de l'import avec Outlook et Thunderbird sous Windows.
 - [ ] État du contradictoire : qui a reçu quoi, quand, par quel moyen, avec quelle réponse.
 - [ ] Registre des pièces attendues et manquantes ; bordereau automatique ; détection des doublons.
 - [ ] Identifiant unique par pièce ; original conservé à part des copies de travail ; historique des opérations et de leur auteur ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).

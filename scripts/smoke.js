@@ -238,6 +238,37 @@ let lastPage;
   await page.getByText('Listes de contrôle types').waitFor();
   await audit('modèles de pilotage');
 
+  // Courriels : import avec aperçu, brouillon, envoi déclaré.
+  const courrier = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-mail-')), 'reponse.eml');
+  fs.writeFileSync(courrier, ['From: greffe@exemple.fr', 'To: expert@exemple.fr', 'Date: Tue, 3 Mar 2026 10:00:00 +0100', 'Subject: Copie demandée', 'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b"', '', '--b', 'Content-Type: text/plain', '', 'Ci-joint.', '--b', 'Content-Type: text/plain', 'Content-Disposition: attachment; filename="copie.txt"', '', 'Copie fictive', '--b--', ''].join('\r\n'));
+  const brouillon = path.join(path.dirname(courrier), 'brouillon.eml');
+  await app.evaluate(({ dialog, shell }, [source, cible]) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [source] });
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: cible });
+    shell.openPath = async () => '';
+  }, [courrier, brouillon]);
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Échanges');
+  await click('Importer un courriel');
+  await page.getByText('De greffe@exemple.fr').waitFor();
+  await audit('aperçu d’un courriel');
+  await click('Importer ce message');
+  await toast('Message importé.');
+  await click('Préparer un courriel');
+  await page.getByLabel(/^À /).fill('greffe@exemple.fr');
+  await page.getByLabel('Objet').fill('Bordereau de pièces');
+  await page.getByLabel(/ copie$/).check();
+  await page.getByLabel(/^Attendre une réponse/).fill('2027-02-01');
+  await audit('brouillon');
+  await click('Créer le brouillon');
+  await toast('Brouillon ouvert.');
+  assert.match(fs.readFileSync(brouillon, 'utf8'), /X-Unsent: 1/);
+  await click('Marquer envoyé');
+  await toast('Envoi noté.');
+  await audit('échanges');
+  await page.screenshot({ path: path.join(shots, 'echanges.png'), fullPage: true });
+
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));
   await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, sortie);

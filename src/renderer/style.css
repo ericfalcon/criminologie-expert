@@ -68,3 +68,8 @@ button.link { border: 0; padding: 2px 0; min-height: 24px; color: var(--accent);
 ul.checks { padding-left: 2rem; }
 .secret { font-family: monospace; font-size: 1.3rem; overflow-wrap: anywhere; user-select: all; }
 code { overflow-wrap: anywhere; }
+
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+fieldset label.check { display: flex; gap: .5rem; align-items: baseline; }
+label.check input { width: auto; }
+summary { padding: .3rem 0; cursor: pointer; }

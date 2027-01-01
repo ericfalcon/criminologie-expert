@@ -2,6 +2,7 @@
 
 const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, utilityProcess, shell } = require('electron');
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
@@ -14,6 +15,7 @@ const chorus = require('./core/chorus');
 const pseudonym = require('./core/pseudonym');
 const archive = require('./core/archive');
 const pilot = require('./core/pilot');
+const mail = require('./core/mail');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
 
@@ -208,6 +210,49 @@ handle('session:recover', (key, next) => {
   lock();
   store.recover(dbFile(), key, next);
 });
+// Courriels montrés et pas encore importés : l'interface ne désigne jamais un fichier elle-même.
+const pendingMail = new Map();
+async function previewMail(missionId, paths) {
+  const result = { messages: [], errors: [] };
+  pendingMail.clear();
+  for (const file of paths) {
+    try {
+      const msg = await mail.read(file);
+      const token = crypto.randomUUID();
+      pendingMail.set(token, { missionId, file, empreinte: msg.empreinte });
+      result.messages.push({ token, ...mail.preview(opened(), missionId, msg) });
+    } catch (err) {
+      result.errors.push(`${path.basename(file)} : ${err.message}`);
+    }
+  }
+  return result;
+}
+handle('mail:choose', async (missionId) => {
+  opened();
+  const res = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Courriel', extensions: ['eml', 'msg'] }] });
+  return res.canceled ? null : previewMail(missionId, res.filePaths);
+});
+handle('mail:preview', (missionId, paths) => { opened(); return previewMail(missionId, paths); });
+handle('mail:import', async (missionId, token, choice) => {
+  const pending = pendingMail.get(token);
+  if (!pending || pending.missionId !== missionId) throw new Error('Choisissez de nouveau le message.');
+  const msg = await mail.read(pending.file);
+  if (msg.empreinte !== pending.empreinte) throw new Error('Le fichier a changé depuis son affichage. Choisissez-le de nouveau.');
+  mail.importMail(opened(), missionId, msg, choice);
+  pendingMail.delete(token);
+  readNext();
+});
+handle('mail:draft', async (missionId, data) => {
+  opened();
+  // Le brouillon sort de la base chiffrée : le praticien choisit où il est écrit.
+  const file = await chooseSave(path.join(app.getPath('documents'), `brouillon-${safeName(data.objet || 'courriel')}.eml`), 'eml', 'Courriel');
+  if (!file) return null;
+  const { eml } = mail.draft(opened(), missionId, data);
+  fs.writeFileSync(file, eml);
+  const error = await shell.openPath(file);
+  return { file, opened: !error };
+});
+handle('mail:sent', (id) => mail.markSent(opened(), id));
 handle('pilot:overview', () => pilot.overview(opened()));
 handle('pilot:checklist', (missionId) => pilot.copyChecklist(opened(), missionId));
 handle('pilot:stage', (missionId, etapeId) => pilot.setStage(opened(), missionId, etapeId));

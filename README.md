@@ -57,6 +57,13 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 - Étapes et listes types se règlent dans « Grilles et trames ». Les listes fournies sont des exemples à adapter, pas un référentiel.
 - Les alertes s'affichent dans le logiciel ouvert : il n'envoie ni notification ni courriel.
 
+## Échanges et courriels
+
+- **Registre** (onglet « Échanges ») : courriels, courriers, recommandés, appels, réunions, avec l'accusé de réception noté à la main.
+- **Import** : enregistrez le message dans votre messagerie (`.eml` ou `.msg`), glissez-le dans le logiciel, vérifiez l'aperçu, validez. Le message d'origine et les pièces jointes retenues deviennent des pièces avec leur empreinte.
+- **Brouillon** : le logiciel écrit un fichier `.eml` avec les pièces et un bordereau d'empreintes, et l'ouvre dans la messagerie. Vous envoyez, puis marquez « envoyé ». Ce fichier n'est pas chiffré : supprimez-le après l'envoi.
+- Le logiciel ne se connecte à aucune messagerie. Un courriel ordinaire ne prouve pas la réception.
+
 ## Extraits et matrice des faits
 
 Sélectionnez un passage dans le texte d'une pièce et relevez-le : il garde sa page, son auteur et son statut (information tirée d'une pièce, déclaration, observation, hypothèse, analyse, conclusion). La matrice présente les faits en lignes et les sources en colonnes, sans départager les versions. Les extraits retenus sont repris dans le rapport.

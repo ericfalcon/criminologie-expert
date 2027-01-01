@@ -394,14 +394,14 @@ function showContacts() {
     }));
 }
 
-const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
+const TABS = { extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
   const parent = ['mission_id', id];
-  const tabs = ['mission', 'suivi', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
+  const tabs = ['mission', 'suivi', 'echanges', ...typeDe(m.type).onglets, 'rapport', 'temps', 'cloture'];
   if (!tabs.includes(tab)) tab = 'mission';
   const fields = await missionFields();
   const missionForm = (list, extra) => form(list, m, async (data) => {
@@ -413,6 +413,7 @@ async function showMission(id, tab = 'mission') {
 
   const views = {
     suivi: () => followUp(m),
+    echanges: () => exchanges(m),
 
     cloture: () => {
       const box = h('div');

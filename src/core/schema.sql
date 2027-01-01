@@ -372,3 +372,20 @@ CREATE TABLE IF NOT EXISTS decision (
   decision TEXT NOT NULL,
   raison TEXT
 );
+
+-- Registre des échanges. `jointes` garde la liste et les empreintes telles qu'envoyées ou reçues.
+CREATE TABLE IF NOT EXISTS echange (
+  id INTEGER PRIMARY KEY,
+  mission_id INTEGER NOT NULL REFERENCES mission(id) ON DELETE CASCADE,
+  date TEXT,
+  sens TEXT NOT NULL DEFAULT 'Reçu',
+  moyen TEXT NOT NULL DEFAULT 'Courriel',
+  expediteur TEXT,
+  destinataires TEXT,
+  objet TEXT,
+  resume TEXT,
+  accuse TEXT,
+  relance TEXT,
+  jointes TEXT,
+  source_piece_id INTEGER REFERENCES piece(id) ON DELETE SET NULL
+);

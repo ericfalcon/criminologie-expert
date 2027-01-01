@@ -8,6 +8,8 @@ const path = require('path');
 const archive = require('../src/core/archive');
 const integrity = require('../src/core/integrity');
 const pilot = require('../src/core/pilot');
+const mail = require('../src/core/mail');
+const { burn } = require('@kenjiuno/msgreader/lib/Burner');
 const store = require('../src/core/db');
 const repo = require('../src/core/repo');
 const report = require('../src/core/report');
@@ -588,6 +590,81 @@ test('pilotage : étapes, tâches, relances, liste de contrôle et décisions', 
   assert.strictEqual(repo.get(db, 'mission', m.id).etape_id, null);
   archive.close(db, m.id, { conservation: '2040-01-01' });
   assert.strictEqual(pilot.overview(db).tasks.length, 0);
+  db.close();
+});
+
+// Un .msg minimal, écrit au format des fichiers composés d'Outlook.
+function outlookFile(file) {
+  const text = (v) => Buffer.from(v, 'utf16le');
+  const entries = [{ name: 'Root Entry', type: 5, length: 0, children: [] }];
+  const stream = (parent, name, data) => {
+    entries[parent].children.push(entries.length);
+    entries.push({ name, type: 2, length: data.length, binaryProvider: () => new Uint8Array(data) });
+  };
+  const folder = (parent, name) => {
+    entries[parent].children.push(entries.length);
+    entries.push({ name, type: 1, length: 0, children: [] });
+    return entries.length - 1;
+  };
+  stream(0, '__substg1.0_0037001F', text('Réponse du greffe'));
+  stream(0, '__substg1.0_0C1A001F', text('Greffe'));
+  stream(0, '__substg1.0_0C1F001F', text('greffe@exemple.fr'));
+  stream(0, '__substg1.0_1000001F', text('Veuillez trouver la copie.'));
+  const att = folder(0, '__attach_version1.0_#00000000');
+  stream(att, '__substg1.0_3707001F', text('copie.txt'));
+  stream(att, '__substg1.0_37010102', Buffer.from('contenu de la copie'));
+  fs.writeFileSync(file, burn(entries));
+}
+
+test('courriels : aperçu, import avec empreintes, brouillon et envoi déclaré', async () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-mail-'));
+  const eml = path.join(dir, 'reponse.eml');
+  fs.writeFileSync(eml, [
+    'From: =?UTF-8?Q?Ma=C3=AEtre_Dupont?= <dupont@exemple.fr>', 'To: expert@exemple.fr', 'Date: Tue, 3 Mar 2026 10:00:00 +0100', 'Subject: Envoi du certificat',
+    'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="b"', '',
+    '--b', 'Content-Type: text/plain; charset=utf-8', '', 'Voici le certificat demandé.',
+    '--b', 'Content-Type: text/plain', 'Content-Disposition: attachment; filename="certificat.txt"', '', 'Certificat fictif', '--b--', '',
+  ].join('\r\n'));
+  const msg = await mail.read(eml);
+  const view = mail.preview(db, m.id, msg);
+  assert.deepStrictEqual([view.expediteur, view.date, view.objet, view.jointes.map((a) => a.nom)], ['Maître Dupont <dupont@exemple.fr>', '2026-03-03', 'Envoi du certificat', ['certificat.txt']]);
+  const before = repo.list(db, 'piece', m.id).length;
+  assert.throws(() => mail.importMail(db, m.id, msg, { sens: 'x', keep: [0] }), /reçu ou envoyé/);
+  mail.importMail(db, m.id, msg, { sens: 'Reçu', keep: [0] });
+  const pieces = repo.list(db, 'piece', m.id);
+  assert.strictEqual(pieces.length, before + 2);
+  assert.strictEqual(pieces.find((p) => p.fichier_nom === 'reponse.eml').empreinte, integrity.sha256(fs.readFileSync(eml)));
+  const [received] = repo.list(db, 'echange', m.id);
+  assert.match(received.jointes, /^certificat\.txt — SHA-256 [0-9a-f]{64}$/);
+  assert.throws(() => mail.importMail(db, m.id, msg, { sens: 'Reçu', keep: [] }), /déjà/);
+  assert.ok(mail.preview(db, m.id, msg).jointes[0].deja);
+
+  const attached = pieces.find((p) => p.fichier_nom === 'certificat.txt');
+  assert.throws(() => mail.draft(db, m.id, { destinataires: 'pas une adresse', objet: 'x' }), /non reconnue/);
+  const draft = mail.draft(db, m.id, { destinataires: 'Maître Dupont <dupont@exemple.fr>', objet: 'Bordereau des pièces transmises à la défense\r\nBcc: intrus@exemple.fr', texte: 'Veuillez trouver ci-joint.', pieces: [attached.id], relance: '2026-04-01' });
+  assert.ok(!/^Bcc:/m.test(draft.eml.toString()));
+  assert.match(draft.eml.toString(), /^X-Unsent: 1$/m);
+  // Le brouillon se relit : destinataire, objet accentué, bordereau et pièce identique.
+  const out = path.join(dir, 'brouillon.eml');
+  fs.writeFileSync(out, draft.eml);
+  const back = await mail.read(out);
+  assert.strictEqual(back.objet, 'Bordereau des pièces transmises à la défense Bcc: intrus@exemple.fr');
+  assert.ok(back.destinataires.includes('Maître Dupont <dupont@exemple.fr>'));
+  assert.ok(back.texte.includes(attached.empreinte));
+  assert.strictEqual(integrity.sha256(back.attachments[0].data), attached.empreinte);
+  mail.markSent(db, draft.id, '2026-03-04');
+  assert.throws(() => mail.markSent(db, draft.id), /introuvable/);
+  assert.strictEqual(repo.list(db, 'tache', m.id)[0].relance, '2026-04-01');
+
+  const outlook = path.join(dir, 'greffe.msg');
+  outlookFile(outlook);
+  const other = await mail.read(outlook);
+  assert.deepStrictEqual([other.objet, other.expediteur, other.attachments[0].nom, other.attachments[0].data.toString()], ['Réponse du greffe', 'Greffe <greffe@exemple.fr>', 'copie.txt', 'contenu de la copie']);
+  fs.writeFileSync(path.join(dir, 'faux.msg'), 'rien');
+  await assert.rejects(mail.read(path.join(dir, 'faux.msg')));
+  await assert.rejects(mail.read(path.join(dir, 'note.txt')), /\.eml ou \.msg/);
   db.close();
 });
 

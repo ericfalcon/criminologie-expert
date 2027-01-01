@@ -30,6 +30,7 @@ const TABLES = {
   modele_controle: { cols: ['type', 'libelle', 'ordre'], order: 'ordre IS NULL, ordre, id' },
   controle: { parent: 'mission_id', cols: ['libelle', 'fait', 'note'], order: 'id' },
   decision: { parent: 'mission_id', cols: ['date', 'decision', 'raison'], order: 'date DESC, id DESC' },
+  echange: { parent: 'mission_id', cols: ['date', 'sens', 'moyen', 'expediteur', 'destinataires', 'objet', 'resume', 'accuse', 'relance'], select: 'id, mission_id, date, sens, moyen, expediteur, destinataires, objet, resume, accuse, relance, jointes, source_piece_id', order: "sens <> 'Brouillon', date DESC, id DESC" },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },
   frais: { parent: 'mission_id', cols: ['categorie', 'libelle', 'quantite', 'prix_unitaire', 'prestation'], order: 'id' },
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
@@ -137,13 +138,17 @@ function createEvaluation(db, missionId, grilleId, date) {
 // Le fichier est stocké dans la base, donc chiffré avec elle.
 function attachFile(db, pieceId, filePath) {
   if (fs.statSync(filePath).size > MAX_FILE) throw new Error('Fichier trop volumineux (200 Mo au maximum).');
-  const content = fs.readFileSync(filePath);
+  return attachContent(db, pieceId, path.basename(filePath), fs.readFileSync(filePath));
+}
+
+function attachContent(db, pieceId, fileName, content) {
+  const hash = sha256(content);
   db.transaction(() => {
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
-    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(path.basename(filePath), content, sha256(content), new Date().toISOString(), pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, empreinte = ?, empreinte_le = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(fileName, content, hash, new Date().toISOString(), pieceId);
     const piece = db.prepare('SELECT mission_id, titre FROM piece WHERE id = ?').get(pieceId);
     // L'ancienne empreinte reste au journal quand un fichier est remplacé.
-    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${sha256(content)}`);
+    log(db, piece.mission_id, `Fichier joint à la pièce « ${piece.titre} », empreinte ${hash}`);
   })();
   return get(db, 'piece', pieceId);
 }
@@ -201,6 +206,7 @@ const SEARCHED = [
   ['mission', 'conseil', 'Conseil', ['analyse_risques', 'recommandations']],
   ['tache', 'suivi', 'Tâche', ['titre', 'personne', 'note']],
   ['decision', 'suivi', 'Décision', ['decision', 'raison']],
+  ['echange', 'echanges', 'Échange', ['objet', 'expediteur', 'destinataires', 'resume', 'accuse']],
   ['reponse', 'rapport', 'Réponse', ['question', 'reponse']],
   ['mission', 'rapport', 'Rapport', ['contexte', 'methodologie', 'discussion', 'conclusions']],
   ['mission', 'acte', 'Passage à l’acte', ['passage_acte']],
@@ -394,4 +400,4 @@ function setSignature(db, filePath) {
 
 const getSignature = (db) => db.prepare('SELECT signature FROM cabinet WHERE id = 1').get().signature;
 
-module.exports = { unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
+module.exports = { MAX_FILE, attachContent, unread, nextToRead, savePage, setTextState, retryText, pieceText, questionsFromMission, setSignature, getSignature, importFiles, log, journal, chrono, startChrono, stopChrono, touch, dashboard, getPlan, savePlan, resetPlan, search, dueReviews, compareEvaluations, list, get, save, remove, createEvaluation, attachFile, readFile };
