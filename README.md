@@ -37,6 +37,7 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 ## Lecture et recherche dans les pièces
 
 - PDF, PDF numérisés, images (PNG, JPEG, WebP), Word (.docx) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
+- Un PDF qui porte déjà un texte est repris tel quel ; s'il est mauvais, « Relire en ignorant le texte du PDF » relance la reconnaissance.
 - La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
@@ -50,7 +51,7 @@ Depuis l'onglet « Rapport » : les noms, lieux, numéros et coordonnées du dos
 
 ## Démonstration et droits
 
-La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/)) par références et courtes citations. Les images ne sont pas fournies : Criminocorpus réserve leur reproduction. Pour les lire dans le logiciel, joignez à la démonstration votre copie personnelle.
+La démonstration cite la presse de 1933 (dossier [Criminocorpus](https://criminocorpus.org/fr/bibliotheque/doc/3547/)) par références et courtes citations. Les images ne sont pas fournies : Criminocorpus réserve leur reproduction. Pour les lire dans le logiciel, sur chaque pièce, « Ouvrir le site source » affiche la page d'origine dans votre navigateur ; téléchargez-y votre copie, puis « Joindre un fichier ».
 
 ## Essayer
 

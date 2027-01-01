@@ -29,6 +29,10 @@ Vous êtes désigné·e par ordonnance dans une affaire de violences entre d'anc
 13. **Mémoire de frais.** Dans « Modèles de rapport », renseignez d'abord une identité inventée (nom, adresse, SIRET, IBAN, TVA). Puis, dans la mission, saisissez deux lignes avec des montants inventés, choisissez une juridiction au hasard dans la liste, inventez un code service, exportez le PDF puis ouvrez la saisie guidée.
 14. **Sécurité.** Créez une sauvegarde, verrouillez, déverrouillez.
 
+## En option : de vrais documents anciens
+
+Chargez l'exemple « affaire Papin » (bouton sur l’accueil « Missions »). Dans « Pièces », « Ouvrir le site source » mène à Criminocorpus ou à Gallica : téléchargez votre propre copie, dans les conditions du site, puis « Joindre un fichier ». Essayez la recherche et la lecture sur ces pages de 1933.
+
 ## Vos retours
 
 | Question | Votre réponse |

@@ -33,11 +33,16 @@ function load(db) {
     for (const [role, nom] of [['Mis en cause', 'Christine Papin'], ['Mis en cause', 'Léa Papin'], ['Victime', 'Léonie Lancelin'], ['Victime', 'Geneviève Lancelin']]) {
       repo.save(db, 'acteur', { mission_id: m.id, role, nom });
     }
-    const piece = (cote, titre, origine) => repo.save(db, 'piece', { mission_id: m.id, cote, titre, origine, etiquette: 'Autre' });
+    // Les liens connus : chacun télécharge sa propre copie sur le site d'origine.
+    const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/3547/';
+    const piece = (cote, titre, origine, lien) => repo.save(db, 'piece', {
+      mission_id: m.id, cote, titre, origine, lien, etiquette: 'Autre',
+      note: lien ? 'Pour lire le document ici : « Ouvrir le site source », téléchargez votre copie dans les conditions du site, puis « Joindre un fichier ».' : '',
+    });
     const presse = piece('P1', 'Récit du procès dans la presse de l’époque', 'RetroNews (BnF)');
     const notice = piece('P2', 'Notice « Affaire Papin (1933) »', 'Criminocorpus');
     // Cité par sa référence et son lien : le texte, sous licence CC BY-NC-ND, n'est pas reproduit dans le logiciel.
-    const chapitre = piece('P3', 'I. Garcin-Marrou, « Le crime des sœurs Papin : des archives aux discours médiatiques », 2023, p. 389-399', 'Éditions de l’Université de Lorraine, doi:10.62688/edul/b9782384510207/c25');
+    const chapitre = piece('P3', 'I. Garcin-Marrou, « Le crime des sœurs Papin : des archives aux discours médiatiques », 2023, p. 389-399', 'Éditions de l’Université de Lorraine, doi:10.62688/edul/b9782384510207/c25', 'https://editions.univ-lorraine.fr/edul/catalog/book/b9782384510207/chapter/209');
 
     for (const [date, description, source] of [
       ['1933-02-02', 'Léonie Lancelin et sa fille Geneviève sont tuées au domicile familial, au Mans.', notice],
@@ -79,6 +84,7 @@ function load(db) {
     // Les images ne sont pas incluses : Criminocorpus réserve leur reproduction.
     const dossier = 'Criminocorpus, document 3547 (pz-502-01)';
     const verdict = repo.list(db, 'evenement', m.id)[2];
+    piece('D1', 'Dossier de presse complet, 1933 (21 vues)', dossier, LOT1);
     for (const [cote, journal, date, event, lignes] of [
       ['P4', 'Le Journal', '4 février 1933', crime, [['Information tirée d’une pièce', 'Mme Lancelin leur ayant fait une observation pour le plomb électrique sauté et ayant esquissé un geste de menace, Christine s’est jetée sur elle']]],
       ['P5', 'La Volonté', '4 février 1933', crime, [['Information tirée d’une pièce', 'prétend Christine, une altercation entre patronnes et servantes. Se croyant menacées, les deux filles se précipitèrent alors sur leurs maîtresses']]],
@@ -90,17 +96,17 @@ function load(db) {
       ['P8', 'L’Humanité', '1er octobre 1933', verdict, [['Information tirée d’une pièce', 'l’autre à 10 ans de travaux forcés et vingt ans d’interdiction de séjour']]],
       ['P9', 'Le Journal', '30 septembre 1933, page 4', verdict, [['Information tirée d’une pièce', 'à dix ans de travaux forcés et à vingt ans d’interdiction de séjour']]],
     ]) {
-      const article = piece(cote, `${journal}, ${date}`, dossier);
+      const article = piece(cote, `${journal}, ${date}`, dossier, LOT1);
       for (const [statut, texte, avant = ''] of lignes) repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur: `${avant}${journal}`, retenu: 'oui' });
     }
     // Second lot : Criminocorpus (pz-502-02 et VU) et Gallica.
-    for (const [cote, titre, origine, event, statut, texte, auteur] of [
+    for (const [cote, titre, origine, event, statut, texte, auteur, lien] of [
       ['P10', 'L’Éclaireur de l’Est, « Deux bonnes assassinent leur patronne et sa fille », février 1933', 'Criminocorpus, dossier pz-502-02', crime, 'Information tirée d’une pièce', 'Elles ont fait des aveux et déclaré qu’elles avaient commis leur acte à la suite de reproches de Mme Lancelin.', 'L’Éclaireur de l’Est'],
       ['P11', 'Police Magazine, « A-t-on condamné deux folles ? », novembre 1933', 'Criminocorpus, dossier pz-502-02', verdict, 'Hypothèse de travail', 'Ce sont deux folles qui ont été condamnées par le jury de la Sarthe ?', 'Police Magazine (M. C.)'],
-      ['P12', 'Le Petit Parisien, 30 septembre 1933', 'Source gallica.bnf.fr / Bibliothèque nationale de France, ark:/12148/bpt6k627867t', verdict, 'Information tirée d’une pièce', 'C’est le visage fermé, le regard fixe que les inculpées écoutent le récit fait par le président de leur horrible forfait', 'Le Petit Parisien'],
+      ['P12', 'Le Petit Parisien, 30 septembre 1933', 'Source gallica.bnf.fr / Bibliothèque nationale de France, ark:/12148/bpt6k627867t', verdict, 'Information tirée d’une pièce', 'C’est le visage fermé, le regard fixe que les inculpées écoutent le récit fait par le président de leur horrible forfait', 'Le Petit Parisien', 'https://gallica.bnf.fr/ark:/12148/bpt6k627867t/f1.item'],
       ['P13', 'VU n° 290, L. Martin-Chauffier, « Les mauvaises brebis du Bon Pasteur », 1933', 'Criminocorpus', crime, 'Analyse', 'Les sœurs Papin : un crime sans motif', 'VU (couverture)'],
     ]) {
-      const article = piece(cote, titre, origine);
+      const article = piece(cote, titre, origine, lien);
       repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur, retenu: 'oui' });
     }
 

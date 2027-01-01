@@ -302,7 +302,7 @@ async function showHome(filter = '', statut = '') {
   layout('missions',
     h('div', { class: 'row' },
       h('h1', { class: 'grow' }, 'Missions'),
-      !missions.length && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showHome(); }),
+      !missions.some((x) => x.reference === 'DEMO-PAPIN') && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showHome(); }),
       button('Nouvelle mission', () => layout('missions', h('h1', {}, 'Nouvelle mission'), form(fields, {}, async (data) => {
         const m = await call('data:save', 'mission', data);
         await showMission(m.id);
@@ -396,12 +396,14 @@ async function showMission(id, tab = 'mission') {
       const holder = h('div');
       const list = () => collection({
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
-      fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
+      fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
       line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r))],
       extra: (r, refresh) => [
+        r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
         button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
         r.fichier_nom && button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); }),
         r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
+        /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),
         r.fichier_nom && button('Exporter', async () => {
           if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
         }),

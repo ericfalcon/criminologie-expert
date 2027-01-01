@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, utilityProcess } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, utilityProcess, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -146,9 +146,9 @@ handle('session:create', (password) => {
 handle('text:start', () => readNext());
 handle('text:pending', () => repo.unread(opened()));
 handle('text:get', (id) => repo.pieceText(opened(), id));
-handle('text:retry', (id) => {
+handle('text:retry', (id, force) => {
   if (reading === id) stopReading();
-  repo.retryText(opened(), id);
+  repo.retryText(opened(), id, force);
   readNext();
 });
 handle('session:open', (password) => { lock(); db = store.open(dbFile(), password); });
@@ -283,6 +283,18 @@ handle('chrono:start', (missionId, activite) => repo.startChrono(opened(), missi
 handle('chrono:stop', () => repo.stopChrono(opened()));
 handle('data:touch', (missionId) => repo.touch(opened(), missionId));
 handle('data:dashboard', () => repo.dashboard(opened()));
+// La page d'origine s'ouvre dans le navigateur : le logiciel ne télécharge rien lui-même.
+handle('source:open', async (pieceId) => {
+  const piece = repo.get(opened(), 'piece', pieceId);
+  let url;
+  try {
+    url = new URL(piece?.lien);
+  } catch {
+    throw new Error('Le lien de cette pièce n’est pas une adresse valide.');
+  }
+  if (url.protocol !== 'https:') throw new Error('Seuls les liens en https sont ouverts.');
+  await shell.openExternal(url.href);
+});
 handle('piece:attach', async (id) => {
   opened();
   const source = await chooseOpen([]);

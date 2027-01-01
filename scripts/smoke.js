@@ -280,6 +280,18 @@ let lastPage;
     await audit(screen);
   }
 
+  // Les sources en ligne s'ouvrent dans le navigateur, jamais dans le logiciel.
+  await app.evaluate(({ shell }) => { global.ouverts = []; shell.openExternal = async (url) => { global.ouverts.push(url); }; });
+  await click('Missions');
+  await click('Ouvrir');
+  await click('Pièces');
+  const source = page.getByRole('button', { name: 'Ouvrir le site source' }).first();
+  if (await source.count()) {
+    await source.click();
+    await toast('Page ouverte dans votre navigateur.');
+    assert.match((await app.evaluate(() => global.ouverts))[0], /^https:/);
+  }
+
   // Version pseudonymisée : rien ne s'exporte avant relecture.
   await click('Missions');
   await click('Ouvrir');

@@ -31,7 +31,7 @@ const TABLES = {
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
   acteur: { parent: 'mission_id', cols: ['role', 'nom', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], order: 'date, id' },
-  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, fichier_nom, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
+  piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, fichier_nom, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
   dimension: { cols: ['nom', 'aide'], order: 'id', fixed: true },
   facteur: { parent: 'mission_id', cols: ['dimension_id', 'description', 'role', 'analyse', 'piece_id', 'entretien_id'], order: 'dimension_id, id' },
@@ -124,7 +124,7 @@ function attachFile(db, pieceId, filePath) {
   const content = fs.readFileSync(filePath);
   db.transaction(() => {
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
-    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, texte_etat = NULL, texte_pages = NULL WHERE id = ?').run(path.basename(filePath), content, pieceId);
+    db.prepare('UPDATE piece SET fichier_nom = ?, fichier = ?, texte_etat = NULL, texte_pages = NULL, texte_force = 0 WHERE id = ?').run(path.basename(filePath), content, pieceId);
   })();
   return get(db, 'piece', pieceId);
 }
@@ -231,7 +231,7 @@ function searchPieces(db, words) {
 
 // Prochaine pièce à lire, et la page où reprendre.
 function nextToRead(db) {
-  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
+  const row = db.prepare('SELECT id, fichier_nom AS name, fichier AS data, texte_force AS force FROM piece WHERE fichier IS NOT NULL AND texte_etat IS NULL ORDER BY id DESC LIMIT 1').get();
   if (!row) return null;
   return { ...row, from: db.prepare('SELECT coalesce(max(page), 0) + 1 AS n FROM texte_piece WHERE piece_id = ?').get(row.id).n };
 }
@@ -247,10 +247,11 @@ const unread = (db) => db.prepare('SELECT count(*) AS n FROM piece WHERE fichier
 
 const setTextState = (db, pieceId, state) => db.prepare('UPDATE piece SET texte_etat = ? WHERE id = ?').run(state, pieceId);
 
-function retryText(db, pieceId) {
+// `force` : reconnaître les pages d'un PDF même s'il porte déjà un texte.
+function retryText(db, pieceId, force = false) {
   db.transaction(() => {
     db.prepare('DELETE FROM texte_piece WHERE piece_id = ?').run(pieceId);
-    db.prepare('UPDATE piece SET texte_etat = NULL, texte_pages = NULL WHERE id = ?').run(pieceId);
+    db.prepare('UPDATE piece SET texte_etat = NULL, texte_pages = NULL, texte_force = ? WHERE id = ?').run(force ? 1 : 0, pieceId);
   })();
 }
 

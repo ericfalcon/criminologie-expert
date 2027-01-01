@@ -45,7 +45,7 @@ async function prepare(data) {
   return canvas.toBuffer('image/png');
 }
 
-async function pdf(data, from, emit, ocr) {
+async function pdf(data, from, emit, ocr, force) {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const { createCanvas } = require('@napi-rs/canvas');
   // pdfjs exige des chemins terminés par « / », y compris sous Windows.
@@ -63,14 +63,15 @@ async function pdf(data, from, emit, ocr) {
       let text = tidy(content.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join(''));
       let recognized = false;
       // Une page presque vide est sans doute une image : un simple tampon ne suffit pas à l'exclure.
-      if (text.length < 200) {
+      if (force || text.length < 200) {
         const base = page.getViewport({ scale: 1 });
         const scale = Math.min(200 / 72, MAX_PIXELS / Math.max(base.width, base.height));
         const viewport = page.getViewport({ scale });
         const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
         await page.render({ canvas, viewport }).promise;
         const read = tidy(await ocr(canvas.toBuffer('image/png')));
-        if (read.length > text.length) {
+        // Relecture demandée : le texte reconnu remplace celui du fichier, sauf s'il ne trouve rien.
+        if (force ? read : read.length > text.length) {
           text = read;
           recognized = true;
         }
@@ -93,9 +94,10 @@ async function docx(data) {
     .replace(/&(amp|lt|gt|quot|apos);/g, (all, name) => entities[name]);
 }
 
-// `emit` reçoit chaque page ; `from` permet de reprendre une lecture interrompue.
+// `emit` reçoit chaque page ; `from` permet de reprendre une lecture interrompue ;
+// `force` ignore le texte déjà présent dans un PDF.
 // Renvoie false si le format n'est pas pris en charge.
-async function extract(data, name, emit, from = 1) {
+async function extract(data, name, emit, from = 1, force = false) {
   const type = kind(data, name);
   if (!type) return false;
   let worker = null;
@@ -104,7 +106,7 @@ async function extract(data, name, emit, from = 1) {
     return (await worker.recognize(image)).data.text;
   };
   try {
-    if (type === 'pdf') await pdf(data, from, emit, ocr);
+    if (type === 'pdf') await pdf(data, from, emit, ocr, force);
     else {
       const text = type === 'image' ? await ocr(await prepare(data)) : type === 'docx' ? await docx(data) : data.toString('utf8');
       emit({ page: 1, total: 1, texte: tidy(text), ocr: type === 'image' });

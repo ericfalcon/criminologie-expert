@@ -416,6 +416,8 @@ test('extraits : sources de la mission, rapport, place dans un plan déjà perso
   const demoPage = report.printable(db, m.id, '').page;
   assert.ok(demoPage.includes('docteur Logre') && !demoPage.includes('« La défense'));
   assert.strictEqual(repo.list(db, 'piece', m.id).filter((p) => p.fichier_nom).length, 0, 'aucun document de tiers dans le logiciel');
+  const liens = repo.list(db, 'piece', m.id).filter((p) => p.lien);
+  assert.ok(liens.length >= 9 && liens.every((p) => p.lien.startsWith('https://')));
   for (const x of repo.list(db, 'extrait', m.id)) repo.remove(db, 'extrait', x.id);
   assert.throws(() => repo.save(db, 'extrait', { ...base, texte: 'x', evenement_id: foreign.id ?? foreign }), /autre mission/);
 
@@ -451,6 +453,26 @@ test('images : une coupure étroite au format WebP est lue', async () => {
   const pages = [];
   assert.strictEqual(await extract.extract(canvas.toBuffer('image/webp'), 'coupure.webp', (p) => pages.push(p)), true);
   assert.match(pages[0].texte, /aveux/);
+});
+
+test('relecture forcée : la reconnaissance remplace le texte déjà présent dans un PDF', async () => {
+  const pdf = fs.readFileSync(path.join(__dirname, '..', 'essai', 'pieces', 'P1-ordonnance.pdf'));
+  const read = async (force) => {
+    const pages = [];
+    await extract.extract(pdf, 'o.pdf', (p) => pages.push(p), 1, force);
+    return pages[0];
+  };
+  assert.strictEqual((await read(false)).ocr, false);
+  const forced = await read(true);
+  assert.strictEqual(forced.ocr, true);
+  assert.match(forced.texte, /Valombre/);
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const piece = repo.list(db, 'piece', m.id)[0];
+  repo.attachFile(db, piece.id, path.join(__dirname, '..', 'essai', 'pieces', 'P1-ordonnance.pdf'));
+  repo.retryText(db, piece.id, true);
+  assert.strictEqual(repo.nextToRead(db).force, 1);
+  db.close();
 });
 
 test('pièce jointe et rapport Word', async () => {
