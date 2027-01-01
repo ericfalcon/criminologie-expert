@@ -48,22 +48,30 @@ function gapText(before, after) {
   return days === 1 ? 'Le lendemain' : `${days} jours plus tard`;
 }
 
+// Dates cliquables, rangées par année ; le résumé de l'événement choisi s'affiche dessous.
 function timeline(events) {
   if (events.length < 2) return [];
-  const first = instant(events[0]);
-  const span = instant(events[events.length - 1]) - first || 1;
-  const x = (e) => 30 + ((instant(e) - first) / span) * 900;
+  const detail = h('div', { class: 'card resume', role: 'status' }, h('p', { class: 'muted' }, 'Choisissez une date pour lire l’événement.'));
+  const buttons = events.map((e, i) => {
+    const day = e.date.slice(5).split('-').reverse().join('/');
+    const b = h('button', { type: 'button', 'aria-pressed': 'false', 'aria-label': `Événement ${i + 1} : ${[frDate(e.date), e.heure].filter(Boolean).join(' à ')}` },
+      h('span', { class: 'numero' }, String(i + 1)), ` ${[day, e.heure].filter(Boolean).join(' · ')}`);
+    b.addEventListener('click', () => {
+      for (const other of buttons) other.setAttribute('aria-pressed', String(other === b));
+      detail.replaceChildren(
+        h('h3', {}, [frDate(e.date), e.heure].filter(Boolean).join(' à ')),
+        h('p', {}, [e.lieu, e.description].filter(Boolean).join(' : ')),
+        h('p', { class: 'muted' }, i ? `Après l’événement précédent : ${gapText(events[i - 1], e).toLowerCase()}.` : 'Premier événement de la chronologie.'));
+    });
+    return b;
+  });
+  const years = [...new Set(events.map((e) => e.date.slice(0, 4)))];
   return [
     h('h2', {}, 'Frise'),
-    // Vue d'ensemble à l'échelle ; la liste en dessous en donne le texte.
-    svg('svg', { class: 'axis', viewBox: '0 0 960 70', 'aria-hidden': 'true' },
-      svg('line', { x1: 30, y1: 30, x2: 930, y2: 30 }),
-      events.map((e, i) => [svg('circle', { cx: x(e), cy: 30, r: 11 }), svg('text', { x: x(e), y: 35 }, String(i + 1))]),
-      svg('text', { x: 60, y: 62 }, frDate(events[0].date)),
-      svg('text', { x: 900, y: 62 }, frDate(events[events.length - 1].date))),
-    h('ol', { class: 'frise' }, events.map((e, i) => h('li', {},
-      i > 0 && h('div', { class: 'gap' }, gapText(events[i - 1], e)),
-      h('strong', {}, [frDate(e.date), e.heure].filter(Boolean).join(' à ')), ` · ${[e.lieu, e.description].filter(Boolean).join(' : ')}`))),
+    h('ol', { class: 'frise' }, years.map((year) => h('li', {},
+      h('span', { class: 'annee' }, year),
+      h('div', { class: 'row' }, buttons.filter((b, i) => events[i].date.startsWith(year)))))),
+    detail,
   ];
 }
 

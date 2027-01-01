@@ -164,8 +164,11 @@ let lastPage;
   await page.waitForFunction(() => document.querySelectorAll('svg.graph line').length === 11);
 
   await click('Chronologie');
-  await page.locator('.frise li').nth(1).waitFor();
-  assert.strictEqual(await page.locator('svg.axis circle').count(), 12);
+  await page.locator('.frise button').nth(11).waitFor();
+  assert.strictEqual(await page.locator('.frise button').count(), 12);
+  assert.strictEqual(await page.locator('.frise .annee').first().innerText(), '1931');
+  await page.locator('.frise button').first().click();
+  await page.getByText('Premier événement de la chronologie.').waitFor();
   await page.screenshot({ path: path.join(shots, 'frise.png'), fullPage: true });
   await audit('frise');
 

@@ -40,9 +40,12 @@ ol li.row { margin-bottom: 8px; }
 .graph text.edge { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: #fff; stroke-width: 3px; }
 .graph circle, .axis circle { fill: #fff; stroke: var(--accent); stroke-width: 2; }
 .graph rect { fill: #fff; stroke: var(--accent); stroke-width: 2; }
-.frise { list-style: none; margin: 8px 0 0; padding: 0 0 0 18px; border-left: 3px solid var(--accent); }
-.frise li { margin-bottom: 10px; }
-.frise .gap { color: var(--muted); font-style: italic; font-size: 13px; }
+.frise { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 0; }
+.frise li { border-top: 4px solid var(--accent); padding: 6px 16px 0 0; }
+.frise .annee { display: block; font-size: 1.4rem; font-weight: 700; margin-bottom: 4px; }
+.frise .numero { font-weight: 700; }
+.frise button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.resume h3 { margin-top: 0; }
 table { width: 100%; border-collapse: collapse; background: var(--card); }
 th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
 caption { text-align: left; font-weight: 600; padding-bottom: 6px; }
