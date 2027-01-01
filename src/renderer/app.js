@@ -123,6 +123,26 @@ function form(fields, row, onSave, extra = []) {
   return el;
 }
 
+// Menu d'une fiche : les actions rangées par thème, chacune nommée par son effet.
+function actionMenu(groups, remove) {
+  const shown = [...groups, ['Supprimer', [remove]]].map(([title, actions]) => [title, actions.filter(Boolean)]).filter(([, actions]) => actions.length);
+  const menu = h('details', { class: 'menu' }, h('summary', {}, 'Menu'),
+    h('div', { class: 'panneau' }, shown.map(([title, actions]) => h('div', { role: 'group', 'aria-label': title }, h('p', { class: 'rubrique', 'aria-hidden': 'true' }, title), actions))));
+  const close = () => { menu.open = false; };
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !menu.open) return;
+    close();
+    menu.querySelector('summary').focus();
+  });
+  menu.addEventListener('focusout', (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) close(); });
+  menu.addEventListener('click', (e) => { if (e.target.closest('button')) close(); });
+  return menu;
+}
+// Un clic ailleurs referme les menus ouverts.
+document.addEventListener('click', (e) => {
+  for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target)) m.open = false;
+});
+
 // Liste d'éléments avec ajout, modification et suppression.
 function collection({ table, parent, fields, title, line, empty, extra, more, changed, save, add = 'Ajouter', canAdd = true, canRemove = true }) {
   const box = h('div');
@@ -143,7 +163,7 @@ function collection({ table, parent, fields, title, line, empty, extra, more, ch
           h('div', { class: 'grow' }, line(r)),
           extra ? extra(r, refresh) : null,
           button('Modifier', () => edit(r)),
-          more ? h('details', { class: 'plus' }, h('summary', {}, 'Plus d’actions'), h('div', { class: 'row' }, more(r, refresh), remove)) : remove));
+          more ? actionMenu(more(r, refresh), remove) : remove));
       })) : h('p', { class: 'muted' }, empty),
     );
   }
@@ -659,14 +679,20 @@ async function showMission(id, tab = 'mission') {
           : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
       ],
       more: (r, refresh) => [
-        r.fichier_nom && button('Exporter', async () => {
-          if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
-        }),
-        r.fichier_nom && button('Remplacer le fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
-        r.versions > 0 && button(`Versions précédentes (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
-        r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
-        /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),
-        r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
+        ['Fichier', [
+          r.fichier_nom && button('Enregistrer une copie sur l’ordinateur', async () => {
+            if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
+          }),
+          r.fichier_nom && button('Remplacer par un autre fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
+          r.versions > 0 && button(`Voir les anciens fichiers (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
+        ]],
+        ['Texte utilisé par la recherche', [
+          r.fichier_nom && button('Relire le fichier', async () => { await call('text:retry', r.id); await refresh(); }),
+          /\.pdf$/i.test(r.fichier_nom || '') && button('Relire l’image des pages (OCR)', async () => { await call('text:retry', r.id, true); await refresh(); }),
+        ]],
+        ['Source', [
+          r.lien && button('Ouvrir la page d’origine sur Internet', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
+        ]],
       ],
       });
       const done = (res) => {

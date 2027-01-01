@@ -37,18 +37,21 @@ Le type de mission choisit les onglets du dossier et le plan du rapport Word.
 ## Lecture et recherche dans les pièces
 
 - PDF, PDF numérisés, images (PNG, JPEG, WebP), Word (.docx), OpenDocument (.odt) et texte : le contenu est lu sur le poste, page par page, et chiffré avec la base. Rien n'est envoyé ni téléchargé.
-- Un PDF qui porte déjà un texte est repris tel quel ; s'il est mauvais, « Relire en ignorant le texte du PDF » relance la reconnaissance.
-- La reconnaissance (Tesseract, français) prend quelques secondes par page ; elle reprend où elle s'était arrêtée après un verrouillage.
+- Un PDF qui porte déjà un texte est repris tel quel ; s'il est mauvais, le menu de la pièce propose « Relire l’image des pages (OCR) ».
+- « Voir le texte » permet de corriger une page à la main ; la correction est cherchable et survit à une relecture.
+- « Lire et annoter » : zoom, sélection de lignes ou zone tracée en glissant la souris, cinq surligneurs dont on nomme les sujets.
+- La reconnaissance (Tesseract, français) prend de quelques secondes à environ une minute pour une grande page de journal ; elle reprend où elle s'était arrêtée après un verrouillage.
 - Elle se trompe parfois et lit mal l'écriture manuscrite : toute citation se vérifie sur l'original.
 
 ## Personnes et documents
 
-- **Fiches** (onglet « Personnes » du dossier, ou « Mission » pour les types sans personne examinée) : rôle, naissance, profession, coordonnées, renseignements.
+- **Fiches** (onglet « Personnes » du dossier, ou « Mission » pour les types sans personne examinée) : plusieurs personnes peuvent être concernées par la mission ; rôle, naissance, profession, coordonnées, renseignements.
 - **Joindre d'après la cote** (onglet « Pièces ») : un fichier nommé « P4 - … » rejoint la pièce P4 si elle n'a pas encore de fichier.
 
 ## Rédiger, écouter, regarder
 
-- **Éditeur** (TinyMCE 6, sur le poste) dans les grands champs : titres, gras, italique, listes, citations, tableaux, recherche et remplacement, plein écran. Le texte est enregistré en texte simple balisé, sans HTML ; le rapport, la comparaison de versions et la pseudonymisation le reprennent. Le collage perd sa mise en forme.
+- **Éditeur** (TinyMCE 6, sur le poste) dans les grands champs : titres, gras, italique, couleur du texte, surlignement, listes, citations, tableaux, recherche et remplacement, plein écran. Le texte est enregistré en texte simple balisé, sans HTML ; le rapport, la comparaison de versions et la pseudonymisation le reprennent. Le collage perd sa mise en forme.
+- **Entretiens** : des types et des trames par type ; chaque rubrique d'une trame est un champ à remplir. La **chronologie** a une frise cliquable rangée par année.
 - **Audio et vidéo** : mp3, wav, ogg, m4a, flac, mp4 (H.264), webm. Vitesse réglable, repères horodatés, transcription cherchable. La pièce est lue depuis la base chiffrée, sans copie en clair sur le disque. Les formats wma, avi et la plupart des vidéos HEVC ne sont pas lus.
 - **OpenDocument** : le rapport, le bordereau, le relevé d'annotations, les versions figées et la version pseudonymisée s'exportent aussi en .odt ; les pièces .odt sont lues pour la recherche.
 

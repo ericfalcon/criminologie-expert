@@ -119,8 +119,13 @@ nav.rubriques { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); ov
   .rubriques ul { display: flex; flex-wrap: wrap; gap: .25rem; }
   .rubriques button { width: auto; border-color: var(--line); }
 }
-.plus summary { color: var(--accent); }
-.plus[open] { flex-basis: 100%; }
+.menu { position: relative; }
+.menu summary { cursor: pointer; list-style: none; border: 1px solid var(--control); border-radius: 6px; padding: 8px 14px; }
+.menu summary::after { content: " ▾"; }
+.menu .panneau { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; width: max-content; max-width: 22rem; background: var(--card); border: 1px solid var(--control); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); padding: 8px; }
+.menu .panneau button { display: block; width: 100%; text-align: left; border-color: transparent; }
+.menu .panneau button:hover { border-color: var(--control); }
+.menu .rubrique { margin: 6px 0 2px; font-size: 12px; font-weight: 600; text-transform: uppercase; color: var(--muted); }
 
 .champ { margin-bottom: 12px; }
 .champ > label { margin-bottom: 4px; }
