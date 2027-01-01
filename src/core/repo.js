@@ -46,7 +46,7 @@ const TABLES = {
   paragraphe: { cols: ['titre', 'contenu'], order: 'titre' },
   noeud: { parent: 'mission_id', cols: ['nom', 'categorie', 'note'], order: 'categorie, nom' },
   lien: { parent: 'mission_id', cols: ['source_id', 'cible_id', 'libelle', 'piece_id'], order: 'id' },
-  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'naissance', 'lieu_naissance', 'profession', 'coordonnees', 'note', 'vehicules'], order: 'role, nom' },
+  acteur: { parent: 'mission_id', cols: ['role', 'nom', 'naissance', 'lieu_naissance', 'profession', 'coordonnees', 'note', 'vehicules', 'concernee', 'parcours'], order: 'role, nom' },
   temps: { parent: 'mission_id', cols: ['date', 'activite', 'minutes', 'facture'], select: 'id, mission_id, date, activite, minutes, facture, auto', order: 'date, id' },
   piece: { parent: 'mission_id', cols: ['cote', 'titre', 'etiquette', 'origine', 'date_reception', 'note', 'lien'], select: 'id, mission_id, cote, titre, etiquette, origine, date_reception, note, lien, uid, transcription, fichier_nom, taille, empreinte, empreinte_le, texte_etat, texte_pages, (SELECT count(*) FROM texte_piece t WHERE t.piece_id = piece.id) AS texte_lues, (SELECT count(*) FROM piece_version v WHERE v.piece_id = piece.id) AS versions', order: 'cote, id' },
   evenement: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'description', 'piece_id'], order: 'date, heure, id' },
@@ -286,7 +286,7 @@ const fold = (s) => String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 
 const SEARCHED = [
   ['mission', 'mission', 'Mission', ['reference', 'titre', 'commanditaire', 'numero', 'juridiction', 'magistrat', 'resume', 'questions']],
-  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'profession', 'lieu_naissance', 'coordonnees', 'vehicules']],
+  ['acteur', 'mission', 'Acteur', ['role', 'nom', 'note', 'profession', 'lieu_naissance', 'coordonnees', 'vehicules', 'parcours']],
   ['extrait', 'extraits', 'Extrait', ['texte', 'auteur', 'commentaire']],
   ['vacation', 'enquete', 'Vacation', ['lieu', 'constat']],
   ['dire', 'contradictoire', 'Dire', ['avocat', 'resume', 'reponse']],

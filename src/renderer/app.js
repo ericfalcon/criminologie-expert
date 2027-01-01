@@ -525,35 +525,45 @@ async function showMission(id, tab = 'mission') {
   const peopleList = (changed) => collection({
     changed,
     table: 'acteur', parent, title: 'Fiches des personnes et intervenants', empty: 'Aucune fiche enregistrée.',
-    fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)']],
+    fields: [['role', 'Rôle', 'select', ROLES], ['nom', 'Nom', 'text', 'required'], ['concernee', 'Personne concernée par la mission', 'select', ['non', 'oui']], ['naissance', 'Date de naissance', 'date'], ['lieu_naissance', 'Lieu de naissance'], ['profession', 'Profession ou fonction'], ['coordonnees', 'Coordonnées ou adresses connues'], ['note', 'Renseignements, parcours, signalement', 'textarea'], ['vehicules', 'Véhicules (sujet surveillé)'], ['parcours', 'Parcours de vie et éléments d’analyse (personne concernée)', 'large']],
     line: (r) => [h('strong', {}, r.nom), h('div', { class: 'muted' }, [r.role, r.profession, r.naissance && `né(e) le ${frDate(r.naissance)}`, r.lieu_naissance, r.coordonnees].filter(Boolean).join(' · ')), r.note && h('div', {}, r.note)],
   });
 
-  // En tête de page : choisir une fiche, ou en ajouter une, sans descendre jusqu'à la liste.
+  // En tête de page : les personnes concernées (il peut y en avoir plusieurs), puis les intervenants.
   const people = (main) => {
-    const choix = h('select', { 'data-outil': 'oui' });
-    const fill = async () => {
-      const rows = await call('data:list', 'acteur', id);
-      const kept = choix.value;
-      choix.replaceChildren(
-        ...(main ? [h('option', { value: '' }, `Personne concernée : ${m.personne_nom || 'à renseigner'}`)] : []),
-        ...rows.map((r) => h('option', { value: String(r.id) }, [r.nom, r.role].filter(Boolean).join(' – '))),
-        h('option', { value: 'nouvelle' }, '+ Ajouter une personne…'));
-      if ([...choix.options].some((o) => o.value === kept)) choix.value = kept;
-    };
-    const list = peopleList(fill);
-    const open = button('Ouvrir la fiche', async () => {
-      if (!choix.value) {
-        main.scrollIntoView({ block: 'start' });
-        main.querySelector('input').focus();
-        return;
-      }
-      const row = choix.value === 'nouvelle' ? {} : (await call('data:list', 'acteur', id)).find((r) => String(r.id) === choix.value);
+    const bar = h('div', { class: 'card personnes' });
+    let chosen = main ? 'principale' : '';
+    const show = async (key) => {
+      if (!leave()) return;
+      chosen = key;
+      if (main) main.hidden = key !== 'principale';
+      await fill();
+      if (key === 'principale') return;
+      const row = key === 'nouvelle' ? { concernee: 'oui', role: 'Mis en cause' } : (await call('data:list', 'acteur', id)).find((r) => String(r.id) === key);
       await list.ouvrir(row);
       list.scrollIntoView({ block: 'start' });
-    });
-    const picker = h('div', { class: 'card row' }, h('label', { class: 'grow' }, 'Fiche d’une personne du dossier', choix), open);
-    return { picker, list };
+    };
+    const choice = (key, text) => {
+      const b = button(text, () => show(key));
+      b.setAttribute('aria-pressed', String(chosen === key));
+      return b;
+    };
+    const fill = async () => {
+      const rows = await call('data:list', 'acteur', id);
+      const concerned = rows.filter((r) => r.concernee === 'oui');
+      const others = h('select', { 'data-outil': 'oui' }, h('option', { value: '' }, 'Choisir…'),
+        rows.filter((r) => r.concernee !== 'oui').map((r) => h('option', { value: String(r.id) }, [r.nom, r.role].filter(Boolean).join(' – '))));
+      others.addEventListener('change', guard(async () => { if (others.value) await show(others.value); }));
+      bar.replaceChildren(
+        h('h2', {}, concerned.length + (main ? 1 : 0) > 1 ? 'Personnes concernées' : 'Personne concernée'),
+        h('div', { class: 'row', role: 'group', 'aria-label': 'Personnes concernées' },
+          main && choice('principale', m.personne_nom || 'Personne principale (à renseigner)'),
+          concerned.map((r) => choice(String(r.id), r.nom)),
+          button('+ Ajouter une personne concernée', () => show('nouvelle'))),
+        h('label', {}, 'Fiche d’un autre intervenant du dossier', others));
+    };
+    const list = peopleList(fill);
+    return { picker: bar, list };
   };
 
   const views = {

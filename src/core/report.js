@@ -189,7 +189,14 @@ function content(db, missionId) {
         list(acteurs, (a) => `${a.role} : ${a.nom}`);
       }
     },
-    personne: () => out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, '')),
+    personne: () => {
+      out.push(field('Nom', m.personne_nom), field('Date de naissance', frDate(m.personne_naissance)), ...prose(m.personne_infos, ''));
+      for (const a of acteurs.filter((x) => x.concernee === 'oui' && x.nom !== m.personne_nom)) {
+        h3(`${a.nom} (${a.role})`);
+        if (a.naissance) out.push(field('Date de naissance', frDate(a.naissance)));
+        out.push(...prose(a.parcours, ''));
+      }
+    },
     contexte: () => out.push(...prose(m.contexte)),
     methode: () => {
       out.push(...prose(m.methodologie || plan.methodologie));

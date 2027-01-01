@@ -94,7 +94,7 @@ function load(db, { documents = DOCUMENTS } = {}) {
       ['Expert', 'Dr Chartier (ou Chartais)', 'Médecin légiste ; les deux graphies se lisent dans la presse.'],
       ['Témoin', 'Commissaire Dupuy', 'Commissaire central.'],
       ['Témoin', 'Commissaire Namur', 'Commissaire d’arrondissement.'],
-    ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note, profession: PROFESSIONS[nom] || '' });
+    ]) repo.save(db, 'acteur', { mission_id: m.id, role, nom, note, profession: PROFESSIONS[nom] || '', concernee: nom === 'Léa Papin' ? 'oui' : 'non' });
     // Les liens connus : chacun télécharge sa propre copie sur le site d'origine.
     const LOT1 = 'https://criminocorpus.org/fr/bibliotheque/doc/470/';
     const LOT2 = 'https://criminocorpus.org/fr/bibliotheque/doc/471/';

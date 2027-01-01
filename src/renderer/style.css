@@ -129,3 +129,5 @@ nav.rubriques { position: sticky; top: .5rem; max-height: calc(100vh - 1rem); ov
 .correction { width: 100%; font-family: inherit; line-height: 1.5; }
 .relations .card.row { padding: 6px 12px; margin-bottom: 4px; }
 .relations > details > summary { color: var(--accent); cursor: pointer; margin: 12px 0; }
+.personnes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.personnes h2 { margin-top: 0; }
