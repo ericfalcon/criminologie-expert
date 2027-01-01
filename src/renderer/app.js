@@ -200,27 +200,30 @@ function showRecovery() {
 }
 
 // ── Mise en page ───────────────────────────────────────
-const PARAMETRES = {
-  modeles: ['Grilles et trames', () => showModels()],
-  rapports: ['Modèles de rapport', () => showReportModels()],
-  reglages: ['Sécurité', () => showSettings()],
+// Les rubriques du menu principal qui regroupent plusieurs écrans, avec leur menu latéral.
+const GROUPES = {
+  Missions: { liste: ['Liste des missions', () => showHome()], contacts: ['Commanditaires', () => showContacts()] },
+  Paramètres: {
+    modeles: ['Grilles et trames', () => showModels()],
+    rapports: ['Modèles de rapport', () => showReportModels()],
+    reglages: ['Sécurité', () => showSettings()],
+  },
 };
 
 function layout(active, ...content) {
   const nav = (id, text, fn) => {
-    const here = active === id || (id === 'parametres' && active in PARAMETRES);
+    const here = active === id || active in (GROUPES[text] || {});
     const b = button(text, async () => { if (leave()) await fn(); }, here ? 'active' : '');
     if (here) b.setAttribute('aria-current', active === id ? 'page' : 'true');
     return b;
   };
-  // Les trois écrans de réglage partagent « Paramètres » et son menu latéral.
-  const setting = active in PARAMETRES;
-  const menu = setting && h('nav', { class: 'rubriques', 'aria-label': 'Paramètres' }, h('ul', {}, Object.entries(PARAMETRES).map(([key, [text, fn]]) => {
+  const [title, screens] = Object.entries(GROUPES).find(([, list]) => active in list) || [];
+  const menu = screens && h('nav', { class: 'rubriques', 'aria-label': title }, h('ul', {}, Object.entries(screens).map(([key, [text, fn]]) => {
     const b = button(text, async () => { if (leave()) await fn(); }, key === active ? 'active' : '');
     if (key === active) b.setAttribute('aria-current', 'page');
     return h('li', {}, b);
   })));
-  const main = h('main', { id: 'contenu', tabindex: '-1' }, setting ? h('div', { class: 'dossier' }, menu, h('div', { class: 'contenu-dossier' }, content)) : content);
+  const main = h('main', { id: 'contenu', tabindex: '-1' }, menu ? h('div', { class: 'dossier' }, menu, h('div', { class: 'contenu-dossier' }, content)) : content);
   root.replaceChildren(
     h('button', { type: 'button', class: 'skip', onclick: () => main.focus() }, 'Aller au contenu'),
     h('header', {},
@@ -229,7 +232,6 @@ function layout(active, ...content) {
       nav('missions', 'Missions', () => showHome()),
       nav('pilotage', 'Pilotage', () => showPilot()),
       nav('recherche', 'Recherche', showSearch),
-      nav('contacts', 'Commanditaires', showContacts),
       nav('parametres', 'Paramètres', showModels),
       button('Verrouiller', async () => { if (leave()) await lockNow(); }))),
     main);
@@ -355,7 +357,7 @@ async function showHome(filter = '', statut = '') {
   select.value = filter;
   select.addEventListener('change', guard(() => showHome(select.value, statut)));
 
-  layout('missions',
+  layout('liste',
     h('div', { class: 'row' },
       h('h1', { class: 'grow' }, 'Missions'),
       !missions.some((x) => x.reference === 'DEMO-PAPIN') && button('Charger l’exemple (affaire Papin, 1933)', async () => { await call('data:demo'); await showHome(); }),

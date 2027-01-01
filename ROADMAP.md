@@ -130,9 +130,10 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 ### Expérience utilisateur
 
 - [x] Menu du dossier regroupé en cinq rubriques ; actions rares des pièces repliées.
+- [x] Menu principal allégé : commanditaires sous « Missions », réglages sous « Paramètres ».
 - [ ] Recueillir ce qui gêne à l'usage : premier lancement, création d'un dossier, trajet d'une pièce jusqu'au rapport.
 - [ ] Vue d'ensemble à l'ouverture d'un dossier : ce qui est fait, ce qui reste, prochaine échéance.
-- [ ] Alléger le menu principal et les longues listes (filtres, tri).
+- [ ] Alléger les longues listes (filtres, tri).
 
 ### Priorité 4 — Analyser
 

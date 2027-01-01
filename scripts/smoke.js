@@ -77,6 +77,7 @@ let lastPage;
   await click('Temps et honoraires');
   await page.getByText('Total : 1 h 30 · honoraires').waitFor();
 
+  await click('Missions');
   await click('Commanditaires');
   await page.getByText('Me Exemple').waitFor();
   await audit('commanditaires');
@@ -616,6 +617,7 @@ let lastPage;
   await page.screenshot({ path: path.join(shots, 'texte.png') });
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
+  await click('Missions');
   await click('Commanditaires');
   await page.getByRole('button', { name: 'Ajouter' }).focus();
   await page.keyboard.press('Enter');
