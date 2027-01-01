@@ -1242,6 +1242,20 @@ test('surligneurs : sujets renommables, couleur gardée et écrite dans le relev
   db.close();
 });
 
+test('couleurs et surlignement : gardés depuis l’éditeur, rien hors de la palette', () => {
+  const markup = require('../src/core/markup');
+  const node = (nodeName, childNodes, style) => ({ nodeType: 1, nodeName, childNodes, getAttribute: () => style || null });
+  const txt = (nodeValue) => ({ nodeType: 3, nodeName: '#text', nodeValue });
+  const body = node('body', [node('p', [txt('Un '), node('span', [node('strong', [txt('fait')]), txt(' établi ')], 'background-color: rgb(255, 242, 77);'),
+    node('span', [txt('ici')], 'color: #b00020;'), node('span', [txt(' et là')], 'color: #123456;')])]);
+  const value = markup.fromDom(body);
+  assert.strictEqual(value, 'Un ⟦s=jaune|**fait** établi⟧ ⟦c=rouge|ici⟧ et là');
+  assert.strictEqual(markup.strip(value), 'Un fait établi ici et là');
+  assert.deepStrictEqual(markup.runs(value)[1], { text: 'fait', highlight: 'FFF24D', bold: true });
+  assert.ok(markup.toHtml(value).includes('<span style="color: #b00020;">ici</span>'));
+  assert.strictEqual(markup.strip('⟦c=inconnue|x⟧ ⟦c=rouge|y'), '⟦c=inconnue|x⟧ ⟦c=rouge|y');
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

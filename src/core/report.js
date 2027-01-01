@@ -1,7 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
-const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Table, TableCell, TableRow, WidthType, HeadingLevel, Packer, PageNumber, Paragraph, TextRun } = require('docx');
+const { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Table, TableCell, TableRow, WidthType, HeadingLevel, Packer, PageNumber, Paragraph, TextRun, ShadingType } = require('docx');
 const repo = require('./repo');
 const markup = require('./markup');
 const { typeDe } = require('./types');
@@ -92,7 +92,7 @@ function content(db, missionId) {
   const formatted = (block, source) => {
     const parts = markup.runs(source);
     const plain = parts.map((p) => p.text).join('');
-    return { ...block, text: plain, ...(parts.some((p) => p.bold || p.italics) ? { runs: parts } : {}) };
+    return { ...block, text: plain, ...(parts.some((p) => p.bold || p.italics || p.color || p.highlight) ? { runs: parts } : {}) };
   };
   // Un texte rédigé : titres, listes, citations, tableaux et mise en valeur.
   const prose = (text, empty = 'À compléter.') => {
@@ -441,7 +441,7 @@ function content(db, missionId) {
 // ── Word ──
 const HEADINGS = { 1: HeadingLevel.HEADING_1, 2: HeadingLevel.HEADING_2, 3: HeadingLevel.HEADING_3 };
 
-const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics }));
+const textRuns = (b) => (b.runs || [{ text: b.text }]).map((r) => new TextRun({ text: r.text, bold: r.bold, italics: r.italics || b.italics, color: r.color, shading: r.highlight ? { fill: r.highlight, type: ShadingType.CLEAR, color: 'auto' } : undefined }));
 
 const frame = () => Object.fromEntries(['top', 'bottom', 'left', 'right'].map((side) => [side, { style: BorderStyle.SINGLE, size: 6, space: 4 }]));
 
@@ -503,6 +503,8 @@ const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<':
 // Le texte d'un bloc, avec ses passages en gras ou en italique.
 const rich = (b) => (b.runs || [{ text: b.text ?? '' }]).map((r) => {
   let out = escape(r.text);
+  const style = [r.color && `color:#${r.color}`, r.highlight && `background:#${r.highlight};print-color-adjust:exact`].filter(Boolean).join(';');
+  if (style) out = `<span style="${style}">${out}</span>`;
   if (r.italics) out = `<em>${out}</em>`;
   return r.bold ? `<strong>${out}</strong>` : out;
 }).join('');

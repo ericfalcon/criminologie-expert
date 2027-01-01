@@ -2,6 +2,7 @@
 
 // Les mêmes documents que pour Word, au format OpenDocument (LibreOffice, OpenOffice).
 const JSZip = require('jszip');
+const markup = require('./markup');
 
 const esc = (s) => String(s ?? '')
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
@@ -9,9 +10,15 @@ const esc = (s) => String(s ?? '')
 // Espaces multiples, tabulations et retours à la ligne ont leurs propres éléments.
 const inline = (s) => esc(s).replace(/\n/g, '<text:line-break/>').replace(/\t/g, '<text:tab/>').replace(/ {2,}/g, (m) => ` <text:s text:c="${m.length - 1}"/>`);
 
+const COLORS = Object.values(markup.PALETTE.c);
+const MARKERS = Object.values(markup.PALETTE.s);
+const wrapped = (style, body) => `<text:span text:style-name="${style}">${body}</text:span>`;
+
 const span = (r, italics) => {
   const style = r.bold && (r.italics || italics) ? 'GrasItalique' : r.bold ? 'Gras' : r.italics || italics ? 'Italique' : '';
-  return style ? `<text:span text:style-name="${style}">${inline(r.text)}</text:span>` : inline(r.text);
+  let out = style ? wrapped(style, inline(r.text)) : inline(r.text);
+  if (r.color) out = wrapped(`C${r.color}`, out);
+  return r.highlight ? wrapped(`S${r.highlight}`, out) : out;
 };
 const content = (b) => (b.runs || [{ text: b.text }]).map((r) => span(r, b.italics)).join('');
 const p = (body, style = 'Standard') => `<text:p text:style-name="${style}">${body}</text:p>`;
@@ -41,6 +48,7 @@ ${paragraph('CelluleTitre', 'fo:font-weight="bold"', 'fo:margin-bottom="0pt"')}
 ${character('Gras', 'fo:font-weight="bold"')}
 ${character('Italique', 'fo:font-style="italic"')}
 ${character('GrasItalique', 'fo:font-weight="bold" fo:font-style="italic"')}
+${COLORS.map((c) => character(`C${c}`, `fo:color="#${c}"`)).join('')}${MARKERS.map((c) => character(`S${c}`, `fo:background-color="#${c}"`)).join('')}
 <text:list-style style:name="Puces"><text:list-level-style-bullet text:level="1" text:bullet-char="•"><style:list-level-properties text:space-before="0.25in" text:min-label-width="0.2in"/></text:list-level-style-bullet></text:list-style>
 </office:styles>
 <office:automatic-styles><style:page-layout style:name="A4"><style:page-layout-properties fo:page-width="210mm" fo:page-height="297mm" fo:margin="20mm"/><style:header-style/><style:footer-style/></style:page-layout></office:automatic-styles>

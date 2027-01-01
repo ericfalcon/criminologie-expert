@@ -12,10 +12,15 @@ const EDITEUR = {
   elementpath: false, // ce fil des balises n'est pas accessible
   promotion: false,
   plugins: 'lists table searchreplace wordcount charmap visualblocks fullscreen autoresize',
-  toolbar: 'undo redo | blocks | bold italic | bullist numlist blockquote | table charmap searchreplace | visualblocks fullscreen',
+  toolbar: 'undo redo | blocks | bold italic forecolor backcolor | bullist numlist blockquote | table charmap searchreplace | visualblocks fullscreen',
   block_formats: 'Paragraphe=p; Titre=h2; Sous-titre=h3',
   // Seul ce que le rapport sait reprendre est permis.
-  valid_elements: 'p,br,h2,h3,strong/b,em/i,ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
+  valid_elements: 'p,br,h2,h3,strong/b,em/i,span[style],ul,ol,li,blockquote,table,tbody,thead,tr,td,th',
+  valid_styles: { span: 'color,background-color' },
+  // Les couleurs de la palette seulement : elles sont reprises dans Word, ODT et PDF.
+  color_map_foreground: Object.entries(Markup.PALETTE.c).flatMap(([nom, code]) => [code, nom]),
+  color_map_background: Object.entries(Markup.PALETTE.s).flatMap(([nom, code]) => [code, nom]),
+  custom_colors: false,
   formats: { underline: { inline: 'span' }, strikethrough: { inline: 'span' } },
   // Le collage perd sa mise en forme : rien d'inconnu n'entre dans le document.
   paste_as_text: true,

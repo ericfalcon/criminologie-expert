@@ -787,7 +787,7 @@ async function showMission(id, tab = 'mission') {
       const answerList = () => collection({
         table: 'reponse', parent, title: 'Réponses aux questions de la mission', empty: 'Aucune question reprise.',
         fields: [['question', 'Question', 'textarea', 'required'], ['reponse', 'Réponse', 'large']],
-        line: (r) => [h('strong', {}, r.question), h('div', { class: 'muted' }, r.reponse ? r.reponse.slice(0, 140) : 'Sans réponse')],
+        line: (r) => [h('strong', {}, r.question), h('div', { class: 'muted' }, r.reponse ? Markup.strip(r.reponse).slice(0, 140) : 'Sans réponse')],
       });
       answers.append(answerList());
       return h('div', {},

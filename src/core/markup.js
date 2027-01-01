@@ -3,13 +3,40 @@
 // Mise en forme des textes rédigés, écrite en texte simple : la recherche, la comparaison de
 // versions et la pseudonymisation restent possibles, et aucun HTML n'est conservé.
 //   ## Titre    ### Sous-titre    - puce    1. numéro    > citation    | cellule | cellule |
-//   **gras**    __italique__
+//   **gras**    __italique__    ⟦c=rouge|texte en couleur⟧    ⟦s=jaune|texte surligné⟧
 (function (root) {
   const INLINE = /\*\*(?=\S)(.*?[^\s*])\*\*|__(?=[^_\s])(.*?[^_\s])__/;
 
-  // Découpe une ligne en fragments { text, bold, italics }.
+  // Couleurs permises : texte (c) et surligneur (s). Rien d'autre n'est conservé.
+  const PALETTE = {
+    c: { rouge: 'B00020', bleu: '1D4ED8', vert: '1B6E1B', violet: '6A1B9A' },
+    s: { jaune: 'FFF24D', vert: '8DFF6A', rose: 'FF8AD0', orange: 'FFBB55', bleu: '8FE9FF' },
+  };
+
+  // Première marque de couleur complète ; les marques peuvent s'imbriquer.
+  function colored(text) {
+    const open = /⟦([cs])=([a-z]+)\|/g;
+    let found;
+    while ((found = open.exec(text))) {
+      if (!Object.hasOwn(PALETTE[found[1]], found[2])) continue;
+      let depth = 1;
+      for (let i = open.lastIndex; i < text.length; i++) {
+        if (text[i] === '⟦') depth++;
+        else if (text[i] === '⟧' && !--depth) {
+          return { index: found.index, end: i + 1, key: found[1] === 'c' ? 'color' : 'highlight', value: PALETTE[found[1]][found[2]], inner: text.slice(open.lastIndex, i) };
+        }
+      }
+    }
+    return null;
+  }
+
+  // Découpe une ligne en fragments { text, bold, italics, color, highlight }.
   function runs(text, style = {}) {
     const found = String(text).match(INLINE);
+    const tag = colored(String(text));
+    if (tag && (!found || tag.index < found.index)) {
+      return [...runs(text.slice(0, tag.index), style), ...runs(tag.inner, { ...style, [tag.key]: tag.value }), ...runs(text.slice(tag.end), style)];
+    }
     if (!found) return text ? [{ text: String(text), ...style }] : [];
     const inner = found[1] !== undefined ? { ...style, bold: true } : { ...style, italics: true };
     return [...runs(text.slice(0, found.index), style), ...runs(found[1] ?? found[2], inner), ...runs(text.slice(found.index + found[0].length), style)];
@@ -38,6 +65,8 @@
   const escape = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const inline = (text) => runs(text).map((r) => {
     let html = escape(r.text);
+    if (r.color) html = `<span style="color: #${r.color.toLowerCase()};">${html}</span>`;
+    if (r.highlight) html = `<span style="background-color: #${r.highlight.toLowerCase()};">${html}</span>`;
     if (r.italics) html = `<em>${html}</em>`;
     return r.bold ? `<strong>${html}</strong>` : html;
   }).join('');
@@ -70,15 +99,30 @@
   const children = (node) => Array.from(node.childNodes || []);
   const BLOCKS = new Set(['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'table']);
 
+  // « rgb(176, 0, 32) » ou « #b00020 » : le nom de la couleur de la palette, s'il en est une.
+  function nameOf(kind, css) {
+    if (!css) return null;
+    const rgb = css.match(/^rgb\((\d+), *(\d+), *(\d+)\)$/);
+    const hex = rgb ? rgb.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('') : css.replace('#', '');
+    return Object.keys(PALETTE[kind]).find((k) => PALETTE[kind][k] === hex.toUpperCase()) || null;
+  }
+  const declared = (node, property) => (node.getAttribute?.('style') || '').match(new RegExp(`(?:^|;) *${property} *: *([^;]+?) *(?:;|$)`, 'i'))?.[1];
+
+  // Les espaces restent hors des marques, et les marques ne franchissent pas un retour à la ligne.
+  const wrap = (inner, before, after) => inner.split('\n')
+    .map((line) => line.replace(/^(\s*)([\s\S]*?)(\s*)$/, (all, a, core, b) => (core ? `${a}${before}${core}${after}${b}` : all))).join('\n');
+
   function text(node) {
     if (node.nodeType === 3) return node.nodeValue.replace(/\u00a0/g, ' ').replace(/[\r\n\t]+/g, ' ');
     if (node.nodeType !== 1) return '';
     if (name(node) === 'br') return '\n';
-    const inner = children(node).filter((c) => !['ul', 'ol'].includes(name(c))).map(text).join('');
+    let inner = children(node).filter((c) => !['ul', 'ol'].includes(name(c))).map(text).join('');
+    for (const [kind, property] of [['c', 'color'], ['s', 'background-color']]) {
+      const key = nameOf(kind, declared(node, property));
+      if (key) inner = wrap(inner, `⟦${kind}=${key}|`, '⟧');
+    }
     const mark = { strong: '**', b: '**', em: '__', i: '__' }[name(node)];
-    if (!mark || !inner.trim()) return inner;
-    // Les espaces restent hors des marques, sinon elles ne seraient pas reconnues.
-    return inner.replace(/^(\s*)([\s\S]*?)(\s*)$/, (all, before, core, after) => `${before}${mark}${core}${mark}${after}`);
+    return mark ? wrap(inner, mark, mark) : inner;
   }
 
   // Les marques ne franchissent pas un retour à la ligne.
@@ -114,7 +158,7 @@
     return out.join('\n').replace(/\n+$/, '');
   }
 
-  const api = { runs, strip, blocks, toHtml, fromDom };
+  const api = { runs, strip, blocks, toHtml, fromDom, PALETTE };
   if (typeof module === 'object') module.exports = api;
   else root.Markup = api;
 })(this);
