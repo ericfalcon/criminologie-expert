@@ -19,6 +19,7 @@ const mail = require('./core/mail');
 const trace = require('./core/trace');
 const versions = require('./core/versions');
 const notes = require('./core/notes');
+const classer = require('./core/classer');
 const analyse = require('./core/analyse');
 const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
@@ -377,6 +378,8 @@ handle('note:export', async (pieceId, format) => {
   }
   return target;
 });
+handle('classer:list', (missionId) => classer.proposals(opened(), missionId));
+handle('classer:apply', (missionId, choices) => classer.apply(opened(), missionId, choices));
 handle('pilot:overview', () => pilot.overview(opened()));
 handle('pilot:checklist', (missionId) => pilot.copyChecklist(opened(), missionId));
 handle('pilot:stage', (missionId, etapeId) => pilot.setStage(opened(), missionId, etapeId));

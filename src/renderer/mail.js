@@ -12,13 +12,23 @@ function exchanges(m) {
   const register = h('div');
   const composer = h('div');
 
+  let all = [];
+  const answers = (sent) => all.filter((e) => e.repond_a === sent.id).map((e) => [frDate(e.date), e.objet].filter(Boolean).join(' – '));
+
   const drawRegister = () => register.replaceChildren(collection({
     table: 'echange', parent: ['mission_id', id], title: 'Registre des échanges', empty: 'Aucun échange noté.',
-    fields: [['date', 'Date', 'date'], ['sens', 'Sens', 'select', SENS], ['moyen', 'Moyen', 'select', MOYENS], ['expediteur', 'De'], ['destinataires', 'À'], ['objet', 'Objet', 'text', 'required'], ['resume', 'Contenu ou compte rendu', 'textarea'], ['accuse', 'Accusé de réception (date, référence)']],
+    fields: async (row) => {
+      const others = (await call('data:list', 'echange', id)).filter((e) => e.sens === 'Envoyé' && e.id !== row.id);
+      return [['date', 'Date', 'date'], ['sens', 'Sens', 'select', SENS], ['moyen', 'Moyen', 'select', MOYENS], ['expediteur', 'De'], ['destinataires', 'À'], ['objet', 'Objet', 'text', 'required'], ['resume', 'Contenu ou compte rendu', 'textarea'], ['accuse', 'Accusé de réception (date, référence)'],
+        ['repond_a', 'En réponse à l’envoi', 'select', [['', 'Aucun'], ...others.map((e) => [e.id, `${frDate(e.date)} – ${e.objet || '(sans objet)'}`])]]];
+    },
+    changed: async () => { all = await call('data:list', 'echange', id); },
     line: (r) => [
       h('strong', {}, [r.sens, frDate(r.date)].filter(Boolean).join(' · '), ` · ${r.objet || '(sans objet)'}`),
       h('div', { class: 'muted' }, [r.moyen, r.expediteur && `de ${r.expediteur}`, r.destinataires && `à ${r.destinataires}`].filter(Boolean).join(' · ')),
       r.sens === 'Envoyé' && h('div', { class: 'muted' }, r.accuse ? `Accusé : ${r.accuse}` : 'Aucun accusé de réception noté.'),
+      r.sens === 'Envoyé' && h('div', { class: 'muted' }, answers(r).length ? `Réponse : ${answers(r).join(' ; ')}` : 'Aucune réponse rattachée.'),
+      r.repond_a && h('div', { class: 'muted' }, `En réponse à : ${all.find((e) => e.id === r.repond_a)?.objet || 'un envoi supprimé'}`),
       r.jointes && h('details', {}, h('summary', {}, 'Pièces jointes et empreintes'), h('pre', {}, r.jointes)),
       r.resume && h('details', {}, h('summary', {}, 'Contenu'), h('pre', {}, r.resume)),
     ],

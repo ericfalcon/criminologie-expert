@@ -53,7 +53,7 @@ function init(db) {
     hypothese: [['retenu', 'TEXT']],
     piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT'], ['coffre', 'TEXT'], ['coffre_cle', 'TEXT'], ['taille', 'INTEGER'], ['uid', 'TEXT']],
     journal: [['piece_id', 'INTEGER']],
-    echange: [['piece_ids', 'TEXT']],
+    echange: [['piece_ids', 'TEXT'], ['repond_a', 'INTEGER']],
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT']],
     frais: [['prestation', 'TEXT']],
     cabinet: [['diplomes', 'TEXT'], ['inscription', 'TEXT'], ['siret', 'TEXT'], ['iban', 'TEXT'], ['bic', 'TEXT'], ['tva_mention', 'TEXT'], ['tva_taux', 'REAL'], ['taux_km', 'REAL'], ['lieu', 'TEXT'], ['attestation', 'TEXT'], ['signature', 'BLOB'], ['categorie_chorus', 'TEXT'], ['tva_type', 'TEXT'], ['cour_appel', 'TEXT'], ['specialite', 'TEXT'], ['agrement_cnaps', 'TEXT'], ['autorisation_cnaps', 'TEXT'], ['assureur', 'TEXT'], ['police_rcp', 'TEXT'], ['mention_cnaps', 'TEXT']],

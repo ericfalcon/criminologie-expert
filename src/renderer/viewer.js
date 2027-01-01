@@ -151,3 +151,33 @@ async function showViewer(missionId, piece, number = 1) {
           : h('p', { class: 'muted' }, 'Aucune annotation.'),
         h('div', { class: 'row' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (PDF)', 'pdf')))));
 }
+
+// Étiquettes proposées pour les pièces qui n'en ont pas : rien n'est appliqué sans validation.
+function classification(missionId, done) {
+  const box = h('div');
+  const propose = async () => {
+    const found = await call('classer:list', missionId);
+    if (!found.length) {
+      box.replaceChildren(button('Proposer un classement', propose));
+      toast('Aucune proposition : les pièces ont une étiquette, ou rien ne permet de la deviner.');
+      return;
+    }
+    const boxes = found.map(() => h('input', { type: 'checkbox' }));
+    box.replaceChildren(h('div', { class: 'card' },
+      h('h2', {}, 'Classement proposé'),
+      h('p', { class: 'muted' }, 'D’après des mots repérés : vérifiez, puis cochez ce que vous retenez.'),
+      h('fieldset', {}, h('legend', {}, `${found.length} proposition(s)`),
+        found.map((p, i) => h('label', { class: 'check' }, boxes[i], ` ${p.titre} : ${p.etiquette}, d’après ${p.indice}`))),
+      h('div', { class: 'row' },
+        button('Appliquer les propositions cochées', async () => {
+          const n = await call('classer:apply', missionId, found.filter((p, i) => boxes[i].checked));
+          box.replaceChildren(button('Proposer un classement', propose));
+          done();
+          toast(`${n} pièce(s) classée(s).`);
+        }, 'primary'),
+        button('Annuler', async () => box.replaceChildren(button('Proposer un classement', propose))))));
+    focusStart(box);
+  };
+  box.replaceChildren(button('Proposer un classement', propose));
+  return box;
+}

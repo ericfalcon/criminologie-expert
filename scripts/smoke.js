@@ -300,6 +300,7 @@ let lastPage;
   await toast('1 fichier(s) importé(s).');
   const fiche = page.locator('.card.row', { hasText: 'grand-releve' }).first();
   await fiche.getByText('Texte lu : 1 page(s)').waitFor();
+  await fiche.getByText('Plus d’actions').click();
   await fiche.getByRole('button', { name: 'Exporter', exact: true }).click();
   for (let i = 0; i < 50 && !fs.existsSync(copieGrand); i++) await page.waitForTimeout(100);
   assert.strictEqual(fs.readFileSync(copieGrand, 'utf8'), fs.readFileSync(grand, 'utf8'));
@@ -353,7 +354,11 @@ let lastPage;
   const ficheVersion = page.locator('.card.row', { hasText: 'declaration-remplacee' });
   await ficheVersion.getByText('Texte lu', { exact: false }).waitFor();
   await choisir('declaration-corrigee.txt', 'Arrivée à 22 h.');
+  const deplier = () => ficheVersion.getByText('Plus d’actions').click();
+  await deplier();
   await ficheVersion.getByRole('button', { name: 'Remplacer le fichier' }).click();
+  await ficheVersion.getByText('Texte lu', { exact: false }).waitFor();
+  await deplier();
   await ficheVersion.getByRole('button', { name: 'Versions précédentes (1)' }).waitFor();
   await ficheVersion.getByText('Texte lu', { exact: false }).waitFor();
   await ficheVersion.getByRole('button', { name: 'Versions précédentes (1)' }).click();
@@ -384,9 +389,23 @@ let lastPage;
   // Reconnaissance d'un PDF numérisé dans le logiciel lui-même, pas seulement sous Node.
   await click('Retour aux pièces');
   const numerise = page.locator('.card.row', { hasText: 'Petit Parisien' });
+  await numerise.getByText('Plus d’actions').click();
   await numerise.getByRole('button', { name: 'Relire en ignorant le texte du PDF' }).click();
   await numerise.getByText(/Texte lu : 2 page|Texte : échec/).waitFor({ timeout: 90000 });
   assert.match(await numerise.locator('[data-texte]').innerText(), /^Texte lu : 2 page/);
+
+  // Classement proposé puis validé.
+  await click('Pièces');
+  await choisir('certificat-medical.txt', 'Certificat médical du 3 mai.');
+  await click('Importer des fichiers');
+  await page.locator('.card.row', { hasText: 'certificat-medical' }).getByText('Texte lu', { exact: false }).waitFor();
+  await click('Proposer un classement');
+  await page.getByRole('heading', { name: 'Classement proposé' }).waitFor();
+  await page.locator('fieldset input[type=checkbox]').first().check();
+  await audit('pièces et classement proposé');
+  await page.screenshot({ path: path.join(shots, 'pieces.png') });
+  await click('Appliquer les propositions cochées');
+  await toast('1 pièce(s) classée(s).');
 
   // Export complet, clôture, réouverture.
   const sortie = fs.mkdtempSync(path.join(os.tmpdir(), 'crim-ui-export-'));

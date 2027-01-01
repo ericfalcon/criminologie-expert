@@ -97,6 +97,10 @@ Onglet « Transmissions » du dossier :
 - **Pièces attendues** avec date de relance, **convocations** et présences ; les deux remontent au pilotage.
 - Chaque pièce a un identifiant fixe (PC-…), et un fichier importé deux fois dans un dossier est signalé.
 
+## Se repérer dans un dossier
+
+Le menu de gauche suit le travail : **le dossier**, **la matière** (pièces, chronologie, entretiens), **l'analyse**, **les échanges**, **les livrables**. Sur une fiche de pièce, les actions moins courantes sont sous « Plus d'actions ». Dans « Pièces », « Proposer un classement » suggère des étiquettes d'après des mots repérés : rien n'est appliqué sans que vous cochiez.
+
 ## Annoter un PDF
 
 Sur la fiche d'une pièce PDF, « Lire et annoter » affiche ses pages.

@@ -12,6 +12,7 @@ const mail = require('../src/core/mail');
 const analyse = require('../src/core/analyse');
 const trace = require('../src/core/trace');
 const notes = require('../src/core/notes');
+const classer = require('../src/core/classer');
 const { render } = require('../src/core/extract');
 const versions = require('../src/core/versions');
 const vault = require('../src/core/vault');
@@ -1062,6 +1063,26 @@ test('annotations : page dessinée, lignes placées, surlignage lié au fichier'
   assert.ok(notes.list(db, piece.id).every((n) => n.ancienne));
   repo.remove(db, 'piece', piece.id);
   assert.strictEqual(db.prepare('SELECT count(*) AS n FROM piece_note').get().n, 0);
+  db.close();
+});
+
+test('classement proposé à valider, et réponse rattachée à son envoi', () => {
+  assert.strictEqual(classer.guess('a.txt', 'PV', 'Procès-verbal d’audition de M. X')[0], 'Audition');
+  assert.strictEqual(classer.guess('scene.JPG', 'vue', '')[0], 'Photographie');
+  assert.strictEqual(classer.guess('a.pdf', 'Note', 'Rien de reconnaissable'), null);
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const a = repo.save(db, 'piece', { mission_id: m.id, titre: 'Certificat médical du 3 mai' });
+  const b = repo.save(db, 'piece', { mission_id: m.id, titre: 'Lettre au greffe' });
+  const done = repo.save(db, 'piece', { mission_id: m.id, titre: 'Certificat médical', etiquette: 'Autre' });
+  const found = classer.proposals(db, m.id);
+  assert.deepStrictEqual(found.filter((p) => [a.id, b.id, done.id].includes(p.id)).map((p) => p.etiquette).sort(), ['Courrier', 'Rapport médical']);
+  assert.strictEqual(classer.apply(db, m.id, [found.find((p) => p.id === a.id), { id: done.id, etiquette: 'Scellé' }]), 1);
+  assert.deepStrictEqual([a, b, done].map((p) => repo.get(db, 'piece', p.id).etiquette || ''), ['Rapport médical', '', 'Autre']);
+
+  const sent = repo.save(db, 'echange', { mission_id: m.id, sens: 'Envoyé', objet: 'Demande' });
+  const answer = repo.save(db, 'echange', { mission_id: m.id, sens: 'Reçu', objet: 'Réponse', repond_a: sent.id });
+  assert.strictEqual(repo.get(db, 'echange', answer.id).repond_a, sent.id);
   db.close();
 });
 

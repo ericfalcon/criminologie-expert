@@ -92,3 +92,19 @@ summary { padding: .3rem 0; cursor: pointer; }
 .feuille .trace { border: 2px dashed #1d3257; background: rgba(47, 75, 124, .15); pointer-events: none; }
 .feuille.dessin { cursor: crosshair; touch-action: none; }
 .feuille.dessin .ligne { pointer-events: none; }
+
+main:has(.dossier) { max-width: 1240px; }
+.dossier { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.contenu-dossier > div > h2:first-child, .contenu-dossier > h2:first-child { margin-top: 0; }
+.rubriques ul { list-style: none; margin: 0 0 .9rem; padding: 0; }
+.rubriques .rubrique { margin: 0 0 .25rem; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rubriques button { display: block; width: 100%; text-align: left; border-color: transparent; background: transparent; }
+.rubriques button:hover { background: var(--card); border-color: var(--line); }
+.rubriques button.active { background: var(--accent); color: #fff; font-weight: 600; }
+@media (max-width: 820px) {
+  .dossier { grid-template-columns: 1fr; }
+  .rubriques ul { display: flex; flex-wrap: wrap; gap: .25rem; }
+  .rubriques button { width: auto; border-color: var(--line); }
+}
+.plus summary { color: var(--accent); }
+.plus[open] { flex-basis: 100%; }

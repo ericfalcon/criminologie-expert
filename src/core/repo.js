@@ -38,7 +38,7 @@ const TABLES = {
   modele_controle: { cols: ['type', 'libelle', 'ordre'], order: 'ordre IS NULL, ordre, id' },
   controle: { parent: 'mission_id', cols: ['libelle', 'fait', 'note'], order: 'id' },
   decision: { parent: 'mission_id', cols: ['date', 'decision', 'raison'], order: 'date DESC, id DESC' },
-  echange: { parent: 'mission_id', cols: ['date', 'sens', 'moyen', 'expediteur', 'destinataires', 'objet', 'resume', 'accuse', 'relance'], select: 'id, mission_id, date, sens, moyen, expediteur, destinataires, objet, resume, accuse, relance, jointes, source_piece_id', order: "sens <> 'Brouillon', date DESC, id DESC" },
+  echange: { parent: 'mission_id', cols: ['date', 'sens', 'moyen', 'expediteur', 'destinataires', 'objet', 'resume', 'accuse', 'relance', 'repond_a'], select: 'id, mission_id, date, sens, moyen, expediteur, destinataires, objet, resume, accuse, relance, repond_a, jointes, source_piece_id', order: "sens <> 'Brouillon', date DESC, id DESC" },
   attendue: { parent: 'mission_id', cols: ['libelle', 'demandee_a', 'date_demande', 'relance', 'etat', 'piece_id', 'note'], order: "etat <> 'Attendue', relance IS NULL, relance, id" },
   convocation: { parent: 'mission_id', cols: ['date', 'heure', 'lieu', 'objet', 'personne', 'qualite', 'envoyee_le', 'moyen', 'presence', 'note'], order: 'date DESC, heure, id' },
   reponse: { parent: 'mission_id', cols: ['question', 'reponse'], order: 'id' },

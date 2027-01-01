@@ -104,7 +104,7 @@ function form(fields, row, onSave, extra = []) {
 }
 
 // Liste d'éléments avec ajout, modification et suppression.
-function collection({ table, parent, fields, title, line, empty, extra, changed, canAdd = true, canRemove = true }) {
+function collection({ table, parent, fields, title, line, empty, extra, more, changed, canAdd = true, canRemove = true }) {
   const box = h('div');
   const parentData = parent ? { [parent[0]]: parent[1] } : {};
   async function refresh() {
@@ -112,16 +112,19 @@ function collection({ table, parent, fields, title, line, empty, extra, changed,
     if (changed) await changed();
     box.replaceChildren(
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, title), canAdd && button('Ajouter', () => edit({}), 'primary')),
-      rows.length ? h('div', {}, rows.map((r) => describeCard(h('div', { class: 'card row' },
-        h('div', { class: 'grow' }, line(r)),
-        extra ? extra(r, refresh) : null,
-        button('Modifier', () => edit(r)),
-        canRemove && button('Supprimer', async () => {
+      rows.length ? h('div', {}, rows.map((r) => {
+        const remove = canRemove && button('Supprimer', async () => {
           if (!window.confirm('Supprimer définitivement cet élément ?')) return;
           await call('data:remove', table, r.id);
           await refresh();
           focusStart(box);
-        }, 'danger'))))) : h('p', { class: 'muted' }, empty),
+        }, 'danger');
+        return describeCard(h('div', { class: 'card row' },
+          h('div', { class: 'grow' }, line(r)),
+          extra ? extra(r, refresh) : null,
+          button('Modifier', () => edit(r)),
+          more ? h('details', { class: 'plus' }, h('summary', {}, 'Plus d’actions'), h('div', { class: 'row' }, more(r, refresh), remove)) : remove));
+      })) : h('p', { class: 'muted' }, empty),
     );
   }
   async function edit(row) {
@@ -399,6 +402,31 @@ function showContacts() {
 const TABS = { analyse: 'Analyse', extraits: 'Extraits', matrice: 'Matrice des faits', enquete: 'Enquête', contradictoire: 'Contradictoire', conseil: 'Conseil', memoire: 'Mémoire de frais', relations: 'Relations', suivi: 'Suivi', echanges: 'Échanges', transmissions: 'Transmissions', cloture: 'Clôture et export', mission: 'Mission', personne: 'Personne', pieces: 'Pièces', chrono: 'Chronologie', entretiens: 'Entretiens', acte: 'Passage à l’acte', evaluations: 'Évaluation', constats: 'Constats', seances: 'Séances', rapport: 'Rapport', temps: 'Temps et honoraires' };
 const CATEGORIES = ['Incohérence', 'Lacune ou acte non réalisé', 'Piste à explorer', 'Remarque de méthode', 'Vulnérabilité ou risque', 'Besoin de protection', 'Objectif de suivi', 'Résultat d’étude'];
 
+// Le menu d'un dossier suit le travail : on reçoit, on lit, on analyse, on échange, on rend.
+const RUBRIQUES = [
+  ['Le dossier', ['mission', 'personne', 'suivi']],
+  ['La matière', ['pieces', 'chrono', 'entretiens', 'seances', 'enquete']],
+  ['L’analyse', ['extraits', 'matrice', 'analyse', 'constats', 'acte', 'evaluations', 'relations', 'contradictoire', 'conseil']],
+  ['Les échanges', ['echanges', 'transmissions']],
+  ['Les livrables', ['rapport', 'temps', 'memoire', 'cloture']],
+];
+
+function dossierMenu(tabs, active, open) {
+  const known = RUBRIQUES.flatMap(([, keys]) => keys);
+  // Un onglet oublié ci-dessus reste accessible.
+  const groups = [...RUBRIQUES, ['Autres', tabs.filter((k) => !known.includes(k))]];
+  return h('nav', { class: 'rubriques', 'aria-label': 'Dossier' }, groups.map(([title, keys], i) => {
+    const shown = keys.filter((k) => tabs.includes(k));
+    return shown.length > 0 && h('div', {},
+      h('p', { class: 'rubrique', id: `rubrique-${i}` }, title),
+      h('ul', { 'aria-labelledby': `rubrique-${i}` }, shown.map((key) => {
+        const b = button(TABS[key], () => open(key), key === active ? 'active' : '');
+        if (key === active) b.setAttribute('aria-current', 'page');
+        return h('li', {}, b);
+      })));
+  }));
+}
+
 async function showMission(id, tab = 'mission') {
   const m = await call('data:get', 'mission', id);
   await call('data:touch', id);
@@ -499,17 +527,20 @@ async function showMission(id, tab = 'mission') {
       table: 'piece', parent, title: 'Pièces reçues', empty: 'Aucune pièce enregistrée.',
       fields: [['cote', 'Cote'], ['titre', 'Intitulé', 'text', 'required'], ['etiquette', 'Étiquette', 'select', [['', 'Aucune'], ...ETIQUETTES]], ['origine', 'Transmise par'], ['lien', 'Lien vers la source en ligne (https)'], ['date_reception', 'Date de réception', 'date'], ['note', 'Notes de lecture', 'textarea']],
       line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
-      extra: (r, refresh) => [
-        r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
-        button(r.fichier_nom ? 'Remplacer le fichier' : 'Joindre un fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
-        r.fichier_nom && button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); }),
+      extra: (r) => [
         /\.pdf$/i.test(r.fichier_nom || '') && button('Lire et annoter', async () => { if (leave()) await showViewer(id, r); }),
-        r.versions > 0 && button(`Versions précédentes (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
-        r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
-        /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),
+        r.fichier_nom ? button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); })
+          : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
+      ],
+      more: (r, refresh) => [
         r.fichier_nom && button('Exporter', async () => {
           if (await call('piece:export', r.id)) toast('Fichier exporté. La copie n’est pas chiffrée.');
         }),
+        r.fichier_nom && button('Remplacer le fichier', async () => { if (await call('piece:attach', r.id)) await refresh(); }),
+        r.versions > 0 && button(`Versions précédentes (${r.versions})`, async () => { if (leave()) await showVersions(id, r); }),
+        r.fichier_nom && button('Relire', async () => { await call('text:retry', r.id); await refresh(); }),
+        /\.pdf$/i.test(r.fichier_nom || '') && button('Relire en ignorant le texte du PDF', async () => { await call('text:retry', r.id, true); await refresh(); }),
+        r.lien && button('Ouvrir le site source', async () => { await call('source:open', r.id); toast('Page ouverte dans votre navigateur.'); }),
       ],
       });
       const done = (res) => {
@@ -528,7 +559,7 @@ async function showMission(id, tab = 'mission') {
         if (e.dataTransfer.files.length && leave()) done(await window.api.importDropped(id, Array.from(e.dataTransfer.files)));
       }));
       holder.append(list());
-      return h('div', {}, zone, holder);
+      return h('div', {}, zone, classification(id, () => holder.replaceChildren(list())), holder);
     },
 
     chrono: () => {
@@ -739,12 +770,9 @@ async function showMission(id, tab = 'mission') {
   layout('missions',
     h('h1', {}, `${m.reference} · ${m.titre}`),
     h('p', { class: 'muted' }, typeDe(m.type).nom),
-    h('nav', { class: 'tabs', 'aria-label': 'Dossier' }, tabs.map((key) => {
-      const b = button(TABS[key], async () => { if (leave()) await showMission(id, key); }, key === tab ? 'active' : '');
-      if (key === tab) b.setAttribute('aria-current', 'page');
-      return b;
-    })),
-    views[tab]());
+    h('div', { class: 'dossier' },
+      dossierMenu(tabs, tab, async (key) => { if (leave()) await showMission(id, key); }),
+      h('div', { class: 'contenu-dossier' }, views[tab]())));
 }
 
 // ── Mémoire de frais de justice ────────────────────────

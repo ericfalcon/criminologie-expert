@@ -116,7 +116,7 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [x] Convocations et présences ; demandes de pièces, avec relances au pilotage.
 - [ ] Essai des brouillons et de l'import avec Outlook et Thunderbird sous Windows.
 - [x] État du contradictoire : qui a reçu quoi et quand (tableau pièces × destinataires) ; moyen et accusé de réception au registre des échanges.
-- [ ] Rattacher chaque réponse reçue à l'envoi auquel elle répond.
+- [x] Rattacher chaque réponse reçue à l'envoi auquel elle répond.
 - [x] Registre des pièces attendues ; bordereau automatique (Word, PDF) ; détection des fichiers identiques.
 - [x] Identifiant unique par pièce ; historique de ses opérations ; rapport de traçabilité (il décrit les opérations, il ne garantit ni l'authenticité ni la recevabilité).
 - [ ] Original conservé à part des copies de travail ; auteur de chaque opération (logiciel à utilisateur unique aujourd'hui).
@@ -124,7 +124,15 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [ ] Comparaison d'images ou de mise en page (seul le texte est comparé).
 - [x] Annotation des PDF : surlignage par lignes ou par zone, commentaires, signets, relevé ; le fichier n'est pas modifié.
 - [ ] Exporter une copie du PDF portant les annotations.
-- [ ] Classement proposé par nature, auteur, date et partie, à valider.
+- [x] Classement proposé par nature (étiquette), à valider.
+- [ ] Proposer aussi l'auteur, la date et la partie.
+
+### Expérience utilisateur
+
+- [x] Menu du dossier regroupé en cinq rubriques ; actions rares des pièces repliées.
+- [ ] Recueillir ce qui gêne à l'usage : premier lancement, création d'un dossier, trajet d'une pièce jusqu'au rapport.
+- [ ] Vue d'ensemble à l'ouverture d'un dossier : ce qui est fait, ce qui reste, prochaine échéance.
+- [ ] Alléger le menu principal et les longues listes (filtres, tri).
 
 ### Priorité 4 — Analyser
 
