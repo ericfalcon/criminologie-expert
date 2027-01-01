@@ -45,10 +45,10 @@ function analysis(m) {
       await load();
       return [['objet', 'Sur quoi porte le rapprochement', 'text', 'required'], ['relation', 'Le second extrait…', 'select', ['Contredit', 'Corrobore', 'Nuance']],
         ['extrait_a', 'Premier extrait', 'select', options(extraits, label)], ['extrait_b', 'Second extrait', 'select', options(extraits, label)],
-        ['etat', 'État', 'select', ['À éclaircir', 'Éclairci', 'Maintenu']], ['note', 'Commentaire', 'textarea']];
+        ['etat', 'État', 'select', ['À éclaircir', 'Éclairci', 'Maintenu']], ['note', 'Commentaire', 'textarea'], ['retenu', 'Reprendre dans le rapport', 'select', ['oui', 'non']]];
     },
     line: (r) => [h('strong', {}, `${r.relation === 'Contredit' ? 'Contradiction' : r.relation === 'Corrobore' ? 'Corroboration' : 'Nuance'} · ${r.objet}`),
-      h('div', { class: 'muted' }, r.etat),
+      h('div', { class: 'muted' }, `${r.etat}${r.retenu === 'non' ? ' · hors rapport' : ''}`),
       h('div', { class: 'face' }, quote(extraits.find((x) => x.id === r.extrait_a)), quote(extraits.find((x) => x.id === r.extrait_b))),
       r.note && h('p', {}, r.note)],
   });
@@ -58,12 +58,12 @@ function analysis(m) {
   const drawTheories = () => theories.replaceChildren(collection({
     table: 'hypothese', parent, title: 'Registre des hypothèses', empty: 'Aucune hypothèse.',
     changed: async () => { await refreshed(); drawEvidence(); },
-    fields: [['enonce', 'Hypothèse', 'textarea', 'required'], ['degre', 'Degré de vérification', 'select', DEGRES], ['motif', 'Motif du changement de degré', 'textarea']],
+    fields: [['enonce', 'Hypothèse', 'textarea', 'required'], ['degre', 'Degré de vérification', 'select', DEGRES], ['motif', 'Motif du changement de degré', 'textarea'], ['retenu', 'Reprendre dans le rapport', 'select', ['oui', 'non']]],
     line: (r) => {
       const own = elements.filter((x) => x.hypothese_id === r.id);
       const side = (sens, title) => h('div', {}, h('h3', {}, `${title} (${own.filter((x) => x.sens === sens).length})`),
         h('ul', {}, own.filter((x) => x.sens === sens).map((x) => h('li', {}, x.texte, x.extrait_id && quote(extraits.find((y) => y.id === x.extrait_id))))));
-      return [h('strong', {}, r.enonce), h('div', { class: 'muted' }, r.degre),
+      return [h('strong', {}, r.enonce), h('div', { class: 'muted' }, `${r.degre}${r.retenu === 'non' ? ' · hors rapport' : ''}`),
         h('div', { class: 'face' }, side('Favorable', 'Éléments favorables'), side('Défavorable', 'Éléments défavorables')),
         r.historique && h('details', {}, h('summary', {}, 'Évolution'), h('pre', {}, r.historique))];
     },

@@ -68,7 +68,7 @@ Onglet « Analyse » des dossiers à pièces :
 - **Synthèse** d'une personne, d'un lieu, d'un mot ou d'un événement dans tout le dossier.
 - Le statut « Fait établi » exige d'indiquer comment le fait a été vérifié.
 
-Ces outils ne départagent pas les sources. Hypothèses et contradictions ne sont pas encore reprises dans le rapport.
+Ces outils ne départagent pas les sources. Le rapport reprend les rapprochements et les hypothèses, avec leur état et leur degré ; chacun peut en être écarté (« Reprendre dans le rapport : non »), comme la section entière dans « Modèles de rapport ».
 
 ## Échanges et courriels
 

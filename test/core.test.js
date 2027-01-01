@@ -710,6 +710,22 @@ test('analyse : fait établi, rapprochements, hypothèses, signalements et synth
   db.close();
 });
 
+test('rapport : contradictions et hypothèses, avec exclusion au choix', () => {
+  const db = store.create(tmp(), PASSWORD);
+  const m = demo.load(db);
+  const text = () => JSON.stringify(report.content(db, m.id).blocks);
+  assert.ok(text().includes('Contradictions et corroborations relevées') && text().includes('Nombre de couteaux'));
+  assert.ok(text().includes('Hypothèses examinées') && text().includes('Éléments défavorables'));
+  // Un extrait écarté du rapport emporte le rapprochement qui le cite.
+  const r = repo.list(db, 'rapprochement', m.id).find((x) => x.objet === 'Nombre de couteaux');
+  repo.save(db, 'extrait', { id: r.extrait_a, retenu: 'non' });
+  assert.ok(!text().includes('Nombre de couteaux'));
+  for (const x of repo.list(db, 'rapprochement', m.id)) repo.save(db, 'rapprochement', { id: x.id, retenu: 'non' });
+  for (const x of repo.list(db, 'hypothese', m.id)) repo.save(db, 'hypothese', { id: x.id, retenu: 'non' });
+  assert.ok(!text().includes('Contradictions et corroborations relevées') && !text().includes('Hypothèses examinées'));
+  db.close();
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);

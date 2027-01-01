@@ -37,6 +37,8 @@
     risques: 'Diagnostic et analyse des risques',
     preconisations: 'Préconisations opérationnelles',
     matrice: 'Confrontation des déclarations et des sources',
+    rapprochements: 'Contradictions et corroborations relevées',
+    hypotheses: 'Hypothèses examinées',
   };
 
   // Intitulés propres aux rapports destinés à la justice.
@@ -153,7 +155,7 @@
     t.onglets.splice(t.onglets.indexOf(chrono ? 'chrono' : 'pieces') + 1, 0, ...(chrono ? ['extraits', 'matrice', 'analyse'] : ['extraits', 'analyse']));
     const before = ['synthese', 'technique', 'risques', 'constats', 'discussion', 'conclusions'].map((k) => t.rapport.indexOf(k)).find((i) => i >= 0);
     const after = t.rapport.indexOf('chrono');
-    t.rapport.splice(after >= 0 ? after + 1 : before ?? t.rapport.length, 0, 'matrice');
+    t.rapport.splice(after >= 0 ? after + 1 : before ?? t.rapport.length, 0, 'matrice', 'rapprochements', 'hypotheses');
   }
 
   // Ce qu'est une information : à ne jamais confondre.

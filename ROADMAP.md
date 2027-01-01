@@ -130,7 +130,7 @@ Ne figurent ici que les besoins absents des autres sections. Les fonctions déj�
 - [x] Statut « fait établi » à ajouter aux statuts des extraits, réservé à un élément vérifié.
 - [x] Synthèse par personne, organisation, lieu, événement ou question.
 - [x] Retour direct d'un extrait à la page de sa pièce.
-- [ ] Reprendre hypothèses et contradictions dans le rapport, au choix.
+- [x] Reprendre hypothèses et contradictions dans le rapport, au choix.
 
 ### Par métier
 

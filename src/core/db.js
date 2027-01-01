@@ -48,6 +48,8 @@ function init(db) {
     mission: [['passage_acte', 'TEXT'], ['contact_id', 'INTEGER REFERENCES contact(id) ON DELETE SET NULL'], ['taux_horaire', 'REAL'], ['numero', 'TEXT'], ['juridiction', 'TEXT'], ['magistrat', 'TEXT'], ['resume', 'TEXT'], ['date_audience', 'TEXT'], ['consulte', 'TEXT'], ['bandeau', 'TEXT'], ['personne_statut', 'TEXT'], ['anamnese', 'TEXT'], ['retentissement', 'TEXT'], ['acte_nature', 'TEXT'], ['acte_date', 'TEXT'], ['code_service', 'TEXT'], ['chorus_juridiction', 'TEXT'], ['autorite', 'TEXT'], ['texte_ref', 'TEXT'], ['date_prestation', 'TEXT'], ['parcours', 'TEXT'], ['observations', 'TEXT'], ['evaluation_risque', 'TEXT'], ['justification', 'TEXT'], ['type_procedure', 'TEXT'], ['date_mandat', 'TEXT'], ['minute', 'TEXT'], ['consignation_date', 'TEXT'], ['prerapport_date', 'TEXT'], ['dires_limite', 'TEXT'], ['developpement', 'TEXT'], ['analyse_risques', 'TEXT'], ['recommandations', 'TEXT'], ['consignation_montant', 'REAL'], ['consignation_complement', 'REAL'], ['cloture_le', 'TEXT'], ['conservation_jusqu', 'TEXT'], ['cloture_note', 'TEXT'], ['etape_id', 'INTEGER REFERENCES etape(id) ON DELETE SET NULL']],
     acteur: [['vehicules', 'TEXT']],
     extrait: [['verification', 'TEXT']],
+    rapprochement: [['retenu', 'TEXT']],
+    hypothese: [['retenu', 'TEXT']],
     piece: [['etiquette', 'TEXT'], ['texte_etat', 'TEXT'], ['texte_pages', 'INTEGER'], ['lien', 'TEXT'], ['texte_force', 'INTEGER'], ['empreinte', 'TEXT'], ['empreinte_le', 'TEXT']],
     reglage: [['secours_pub', 'TEXT'], ['verification_le', 'TEXT'], ['verification_ok', 'INTEGER'], ['restauration_le', 'TEXT']],
     frais: [['prestation', 'TEXT']],

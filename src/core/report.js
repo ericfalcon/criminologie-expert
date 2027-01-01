@@ -121,7 +121,33 @@ function content(db, missionId) {
 
   const guillemets = (x) => (x.commentaire?.startsWith('Reformulation') ? x.texte.trim() : `« ${x.texte.trim()} »`);
 
+  // Un rapprochement n'est repris que si ses deux extraits le sont : un extrait écarté ne revient pas par ce biais.
+  const retained = new Map(extraits.map((x) => [x.id, x]));
+  const rapprochements = repo.list(db, 'rapprochement', missionId).filter((x) => x.retenu !== 'non' && retained.has(x.extrait_a) && retained.has(x.extrait_b));
+  const hypotheses = repo.list(db, 'hypothese', missionId).filter((x) => x.retenu !== 'non');
+  const elements = repo.list(db, 'element', missionId);
+  const RELATIONS = { Contredit: 'Contradiction', Corrobore: 'Corroboration', Nuance: 'Nuance' };
+
   const sections = {
+    rapprochements: () => {
+      for (const r of rapprochements) {
+        h2(`${RELATIONS[r.relation] || r.relation} – ${r.objet}`);
+        list([retained.get(r.extrait_a), retained.get(r.extrait_b)], quote, '');
+        out.push(field('État', r.etat));
+        if (r.note) out.push(...prose(r.note));
+      }
+    },
+    hypotheses: () => {
+      for (const y of hypotheses) {
+        h2(y.enonce);
+        out.push(field('Degré de vérification', y.degre));
+        for (const [sens, titre] of [['Favorable', 'Éléments favorables'], ['Défavorable', 'Éléments défavorables']]) {
+          out.push(line(`${titre} :`));
+          list(elements.filter((x) => x.hypothese_id === y.id && x.sens === sens),
+            (x) => `${x.texte}${retained.has(x.extrait_id) ? ` — ${quote(retained.get(x.extrait_id))}` : ''}`, 'Aucun élément noté.');
+        }
+      }
+    },
     matrice: () => {
       const events = repo.list(db, 'evenement', missionId);
       for (const e of events) {
@@ -370,8 +396,9 @@ function content(db, missionId) {
       field('Échéance', frDate(m.echeance)),
     );
   }
-  // Sans extrait retenu, la section de confrontation n'apparaît pas.
-  plan.sections.filter((x) => x.actif && (x.cle !== 'matrice' || extraits.length)).forEach((x, i) => {
+  // Sans rien à y mettre, les sections d'analyse n'apparaissent pas.
+  const filled = { matrice: extraits.length, rapprochements: rapprochements.length, hypotheses: hypotheses.length };
+  plan.sections.filter((x) => x.actif && (!(x.cle in filled) || filled[x.cle])).forEach((x, i) => {
     out.push(title(`${(type.romains && ROMAINS[i]) || i + 1}. ${x.titre}`));
     sections[x.cle]();
   });
