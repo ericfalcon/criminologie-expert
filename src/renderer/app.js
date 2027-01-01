@@ -58,6 +58,26 @@ function describeCard(card) {
 // ── Formulaires ────────────────────────────────────────
 // Un champ : [colonne, libellé, type, options]
 let champs = 0;
+// Saisie libre doublée d'une liste déroulante : les propositions « au fil de la frappe » du
+// navigateur ne s'affichent pas dans le logiciel.
+function suggestions(field, label) {
+  const list = h('select', { 'data-outil': 'oui', 'aria-label': `Liste pour « ${label} »` });
+  list.addEventListener('change', () => {
+    if (!list.value) return;
+    field.value = list.value;
+    list.value = '';
+    for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true }));
+    field.focus();
+  });
+  list.fill = (values) => {
+    list.replaceChildren(h('option', { value: '' }, values.length ? 'Choisir dans la liste…' : 'Aucune proposition pour le moment'),
+      ...values.map((v) => h('option', { value: v }, v)));
+    list.disabled = !values.length;
+  };
+  list.fill([]);
+  return list;
+}
+
 function input([name, label, type = 'text', options], value) {
   let el;
   if (type === 'textarea' || type === 'large') {
@@ -70,9 +90,10 @@ function input([name, label, type = 'text', options], value) {
     }));
     el.value = value ?? el.options[0]?.value ?? '';
   } else if (type === 'suggest') {
-    el = h('input', { name, type: 'text', autocomplete: 'off', list: `propositions-${++champs}` });
+    el = h('input', { name, type: 'text', autocomplete: 'off' });
     el.value = value ?? '';
-    return h('label', {}, label, el, h('datalist', { id: el.getAttribute('list') }));
+    el.liste = suggestions(el, label);
+    return h('div', { class: 'propose' }, h('label', {}, label, el), el.liste);
   } else {
     el = h('input', { name, type, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null });
     el.value = value ?? '';
@@ -104,7 +125,7 @@ function form(fields, row, onSave, extra = []) {
     h('div', { class: 'row' }, h('button', { type: 'submit', class: 'primary' }, 'Enregistrer'), extra));
   for (const [name, , type, suggest] of fields) {
     if (type !== 'suggest') continue;
-    const fill = () => el.elements[name].list.replaceChildren(...suggest(Object.fromEntries(new FormData(el))).map((v) => h('option', { value: v })));
+    const fill = () => el.elements[name].liste.fill(suggest(Object.fromEntries(new FormData(el))));
     el.addEventListener('change', (e) => { if (e.target.name !== name) fill(); });
     fill();
   }
@@ -695,7 +716,7 @@ async function showMission(id, tab = 'mission') {
       line: (r) => [h('strong', {}, [r.cote, r.titre].filter(Boolean).join(' – ')), h('div', { class: 'muted' }, [r.uid, r.etiquette, r.origine, frDate(r.date_reception), r.fichier_nom].filter(Boolean).join(' · ')), r.fichier_nom && h('div', { class: 'muted', 'data-texte': r.id }, textState(r)), r.empreinte && h('details', { class: 'muted' }, h('summary', {}, `Empreinte calculée le ${new Date(r.empreinte_le).toLocaleString('fr-FR')}`), h('code', {}, `SHA-256 : ${r.empreinte}`))],
       extra: (r) => [
         ENREGISTREMENT.test(r.fichier_nom || '') && button(VIDEO.test(r.fichier_nom) ? 'Regarder' : 'Écouter', async () => { if (leave()) await showPlayer(id, r.id); }),
-        /\.pdf$/i.test(r.fichier_nom || '') && button('Lire et annoter', async () => { if (leave()) await showViewer(id, r); }),
+        /\.(pdf|jpe?g|png|webp)$/i.test(r.fichier_nom || '') && button(/\.pdf$/i.test(r.fichier_nom) ? 'Lire et annoter' : 'Voir l’image', async () => { if (leave()) await showViewer(id, r); }),
         r.fichier_nom ? button('Voir le texte', async () => { if (leave()) await showPieceText(id, r.id); })
           : button('Joindre un fichier', async () => { if (await call('piece:attach', r.id)) holder.replaceChildren(list()); }),
       ],
@@ -1083,7 +1104,7 @@ function evaluationsView(missionId) {
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, ev.grille_nom), button('Retour', async () => { if (leave()) await refresh(); })),
       h('p', { class: 'muted' }, 'Aucun score n’est calculé : le jugement reste celui de l’expert. Chaque fiche s’enregistre séparément.'),
       ...cotations.map((c) => h('section', {},
-        h('h2', {}, `${c.nature === 'Risque' ? 'Risque' : 'Protection'} : ${c.libelle}`),
+        h('h2', {}, h('span', { class: `etiquette-sens ${c.nature === 'Risque' ? 'contre' : 'pour'}` }, c.nature === 'Risque' ? 'Risque' : 'Protection'), ` ${c.libelle}`),
         c.aide && h('p', { class: 'muted' }, c.aide),
         form([
           ['niveau', 'Cotation', 'select', ['Non coté', 'Absent', 'Partiellement présent', 'Présent']],

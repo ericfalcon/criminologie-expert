@@ -152,3 +152,21 @@ dl dd { margin: 0; }
 .logo { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
 header strong.marque-nom { display: flex; align-items: center; gap: 8px; }
 .marque-nom img { width: 34px; height: 34px; padding: 2px; background: #fff; border-radius: 50%; }
+
+/* Éléments favorables et défavorables. */
+.sens { border: 1px solid; border-left-width: 6px; border-radius: 6px; padding: 0 .75rem .25rem; }
+.sens.pour { background: #eef8ee; border-color: #1b6e1b; }
+.sens.contre { background: #fdf0f0; border-color: #b00020; }
+.sens.pour h3 { color: #145214; }
+.sens.contre h3 { color: #8c0019; }
+.sens h3::before { margin-right: .4rem; }
+.sens.pour h3::before { content: "+" / ""; }
+.sens.contre h3::before { content: "−" / ""; }
+.etiquette-sens { display: inline-block; padding: 0 .5rem; border-radius: 4px; color: #fff; }
+.etiquette-sens.pour { background: #1b6e1b; }
+.etiquette-sens.contre { background: #b00020; }
+.etiquette-sens.pour::before { content: "+ " / ""; }
+.etiquette-sens.contre::before { content: "− " / ""; }
+.propose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; }
+.propose label { flex: 1 1 16rem; }
+.propose select { flex: 0 1 16rem; margin-bottom: .5rem; }

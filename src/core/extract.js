@@ -37,6 +37,7 @@ function kind(data, name) {
   if (data.subarray(0, 5).toString() === '%PDF-') return 'pdf';
   if (data.length > 4 && (data.readUInt32BE(0) === 0x89504e47 || data.readUInt16BE(0) === 0xffd8)) return 'image';
   if (data.subarray(0, 4).toString() === 'RIFF' && data.subarray(8, 12).toString() === 'WEBP') return 'image';
+  if (/\.(eml|msg)$/i.test(name)) return 'courriel';
   if (/\.docx$/i.test(name)) return 'docx';
   if (/\.odt$/i.test(name)) return 'odt';
   if (/\.(txt|csv|md)$/i.test(name)) return 'texte';
@@ -158,8 +159,33 @@ function textLines(pdfjs, items, viewport) {
 }
 
 // Image d'une page et emplacement de ses lignes.
+// Une image reçue seule (photo, capture, pièce jointe) se lit comme une page numérisée.
+const imageData = (input) => {
+  const data = Buffer.isBuffer(input) ? input : input.read(0, input.size);
+  return kind(data, '') === 'image' ? data : null;
+};
+
+// Le texte d'un courriel : ses en-têtes utiles, puis le message. Les pièces jointes sont versées à part.
+async function mailText(data, name) {
+  const mail = require('./mail');
+  const m = /\.msg$/i.test(name) ? mail.parseMsg(data) : await mail.parseEml(data);
+  return [`De : ${m.expediteur}`, `À : ${m.destinataires}`, `Date : ${m.date || 'inconnue'}`, `Objet : ${m.objet}`, '', m.texte.replace(/\r/g, '')].join('\n');
+}
+
 async function render(input, number) {
-  const { createCanvas } = require('@napi-rs/canvas');
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const single = imageData(input);
+  if (single) {
+    const image = await loadImage(single);
+    // Une petite image est agrandie, sans excès ; une très grande est réduite.
+    const scale = Math.min(3, 2600 / image.width, 3600 / image.height, Math.max(1, 1200 / image.width));
+    const canvas = createCanvas(Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return { number: 1, total: 1, scan: true, image: canvas.toBuffer('image/jpeg', 88).toString('base64'), lignes: [] };
+  }
   const engine = await pdfEngine(input);
   const task = engine.open();
   try {
@@ -210,14 +236,25 @@ function bestLines(found) {
 
 // Texte reconnu dans la seule zone tracée d'une page.
 async function readZone(input, number, [x, y, w, h]) {
-  const { createCanvas } = require('@napi-rs/canvas');
-  const engine = await pdfEngine(input);
-  const task = engine.open();
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const single = imageData(input);
+  const engine = single ? null : await pdfEngine(input);
+  const task = engine?.open();
   let worker = null;
   try {
-    const doc = await task.promise;
-    const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), doc.numPages));
-    const base = page.getViewport({ scale: 1 });
+    // `base` : les dimensions de la page en points ; `draw` peint la zone demandée à une échelle.
+    let base;
+    let draw;
+    if (single) {
+      const image = await loadImage(single);
+      base = { width: 595, height: 595 * image.height / image.width };
+      draw = (canvas, scale, left, top) => canvas.getContext('2d').drawImage(image, left, top, base.width * scale, base.height * scale);
+    } else {
+      const doc = await task.promise;
+      const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), doc.numPages));
+      base = page.getViewport({ scale: 1 });
+      draw = (canvas, scale, left, top) => page.render({ canvas, viewport: page.getViewport({ scale, offsetX: left, offsetY: top }) }).promise;
+    }
     const margin = 12;
     worker = await recognizer();
     const found = [];
@@ -226,10 +263,9 @@ async function readZone(input, number, [x, y, w, h]) {
     for (const [dpi, layout] of w * h > 0.15 ? [[300, '3']] : ZONE_TRIES) {
       if (layout === '6' && w > COLUMN) continue;
       const scale = Math.min(dpi / 72, OCR_PIXELS / Math.max(w * base.width, h * base.height));
-      const full = page.getViewport({ scale });
-      const viewport = page.getViewport({ scale, offsetX: margin - x * full.width, offsetY: margin - y * full.height });
+      const full = { width: base.width * scale, height: base.height * scale };
       const canvas = createCanvas(Math.ceil(w * full.width) + 2 * margin, Math.ceil(h * full.height) + 2 * margin);
-      await page.render({ canvas, viewport }).promise;
+      await draw(canvas, scale, margin - x * full.width, margin - y * full.height);
       // Ce qui dépasse de la zone est masqué.
       const context = canvas.getContext('2d');
       context.fillStyle = '#fff';
@@ -249,10 +285,10 @@ async function readZone(input, number, [x, y, w, h]) {
     }
     return tidy(w > COLUMN ? best.texte : bestLines(found));
   } catch (err) {
-    throw engine.failure || err;
+    throw engine?.failure || err;
   } finally {
     await worker?.terminate();
-    await task.destroy();
+    await task?.destroy();
   }
 }
 
@@ -383,6 +419,7 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   };
   try {
     if (type === 'pdf') await pdf(input, from, emit, ocr, force, { maxPages, reload });
+    else if (type === 'courriel') await emit({ page: 1, total: 1, texte: tidy(await mailText(whole ? input : input.read(0, input.size), name)), ocr: false });
     else if (type === 'texte') await text(whole ? [input] : input.chunks(), emit, from, whole ? input.length : input.size);
     else {
       const data = whole ? input : input.read(0, input.size);

@@ -234,7 +234,7 @@ function relationsView(missionId) {
       row.de = names.get(row.source_id);
       row.vers = names.get(row.cible_id);
       return [['de', 'Qui (choisissez ou saisissez un nom)', 'suggest', () => known],
-        ['libelle', 'Quel lien', 'suggest', () => [...new Set(liens.map((l) => l.libelle))]],
+        ['libelle', 'Quel lien', 'suggest', () => [...new Set([...liens.map((l) => l.libelle), ...LIENS_COURANTS])]],
         ['vers', 'Avec qui ou quoi', 'suggest', () => known],
         ['piece_id', 'Pièce source', 'select', [['', 'Aucune'], ...pieces.map((p) => [p.id, [p.cote, p.titre].filter(Boolean).join(' – ')])]]];
     },
@@ -390,6 +390,8 @@ async function showReportModels(typeName = TYPES[0].nom) {
       line: (r) => [h('strong', {}, r.titre), h('div', { class: 'muted' }, r.contenu.slice(0, 120))],
     }));
 }
+
+const LIENS_COURANTS = ['est le parent de', 'est l’enfant de', 'est le frère ou la sœur de', 'est le conjoint de', 'est l’employeur de', 'est employé par', 'habite chez', 'connaît', 'est en conflit avec', 'a agressé', 'est témoin de'];
 
 // Une page de texte lu : correction, extrait et surlignage, avec une barre qui suit le défilement.
 function textPage(missionId, pieceId, p, notes, subjects) {

@@ -72,7 +72,7 @@ function stopViewer() {
 // Une page d'un PDF, dessinée par un processus séparé.
 function renderPage(pieceId, page, zone) {
   const job = repo.fileJob(opened(), pieceId);
-  if (!/\.pdf$/i.test(job.name)) throw new Error('Seuls les PDF s’annotent.');
+  if (!/\.(pdf|jpe?g|png|webp)$/i.test(job.name)) throw new Error('Seuls les PDF et les images s’annotent.');
   const large = !!job.coffre && job.coffre.size > vault.LIMITS.electron;
   if (viewer && viewerIsNode !== large) stopViewer();
   if (!viewer) {

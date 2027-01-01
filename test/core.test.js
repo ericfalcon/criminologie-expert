@@ -1307,3 +1307,29 @@ test('pièce jointe et rapport Word', async () => {
   fs.writeFileSync(process.env.REPORT_OUT || path.join(os.tmpdir(), `rapport-${process.pid}.docx`), buffer);
   db.close();
 });
+
+test('une image seule s’affiche et sa zone se lit ; le texte d’un courriel est lu', async () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const { extract, render, readZone } = require('../src/core/extract');
+  const canvas = createCanvas(800, 200);
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, 800, 200);
+  context.fillStyle = '#000';
+  context.font = '40px sans-serif';
+  context.fillText('Le témoin arrive à huit heures.', 30, 100);
+  const png = canvas.toBuffer('image/png');
+  const shown = await render(png, 1);
+  assert.deepStrictEqual([shown.total, shown.scan, shown.lignes.length], [1, true, 0]);
+  assert.match(await readZone(png, 1, [0, 0.2, 1, 0.5]), /témoin arrive/);
+  const eml = Buffer.from('From: Greffe <greffe@exemple.fr>\r\nTo: expert@exemple.fr\r\nSubject: Convocation\r\nDate: Mon, 21 Dec 2026 16:05:00 +0100\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nAudience reportée au lundi.\r\n');
+  const pages = [];
+  assert.strictEqual(await extract(eml, 'message.eml', async (p) => pages.push(p)), true);
+  assert.match(pages[0].texte, /Objet : Convocation[\s\S]*Audience reportée au lundi\./);
+});
+
+test('un message Outlook sans texte brut donne le texte de son HTML', () => {
+  const { htmlText } = require('../src/core/mail');
+  const html = Buffer.from('<html><head><style>p{color:red}</style></head><body><!-- x --><p>R&eacute;union&nbsp;report&#233;e</p><p>à lundi.</p></body></html>');
+  assert.strictEqual(htmlText({ html, internetCodepage: 65001 }), 'Réunion reportée\nà lundi.');
+});

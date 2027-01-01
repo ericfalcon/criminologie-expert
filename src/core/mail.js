@@ -16,7 +16,28 @@ const day = (value) => {
   const d = value ? new Date(value) : null;
   return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('sv-SE') : null;
 };
-const strip = (html) => String(html || '').replace(/<(style|script)[\s\S]*?<\/\1>/gi, '').replace(/<br\s*\/?>|<\/p>|<\/div>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+const ENTITES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', rsquo: '’', lsquo: '‘', laquo: '«', raquo: '»', hellip: '…', ndash: '–', mdash: '—', euro: '€', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ugrave: 'ù', ocirc: 'ô', icirc: 'î' };
+// Un message en HTML ramené à son texte : sans les styles, un paragraphe par ligne.
+const strip = (html) => String(html || '')
+  .replace(/<!--[\s\S]*?-->|<(head|style|script)\b[\s\S]*?<\/\1>/gi, '')
+  .replace(/\s+/g, ' ')
+  .replace(/<br\s*\/?>|<\/(p|div|tr|li|h[1-6]|table)>/gi, '\n')
+  .replace(/<\/t[dh]>/gi, ' ')
+  .replace(/<[^>]+>/g, '')
+  .replace(/&(#x?[0-9a-f]+|\w+);/gi, (all, code) => {
+    if (code[0] !== '#') return ENTITES[code.toLowerCase()] ?? all;
+    const n = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+    return n <= 0x10ffff ? String.fromCodePoint(n) : all;
+  })
+  .replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+
+// Outlook garde souvent le seul HTML, en octets, dans le jeu de caractères indiqué à part.
+function htmlBody(m) {
+  if (typeof m.html === 'string') return strip(m.html);
+  if (!m.html) return strip(m.bodyHtml);
+  const charset = m.internetCodepage === 65001 ? 'utf-8' : m.internetCodepage === 28605 ? 'iso-8859-15' : 'windows-1252';
+  return strip(new TextDecoder(charset).decode(m.html));
+}
 
 async function parseEml(data) {
   const m = await new PostalMime().parse(data);
@@ -41,7 +62,7 @@ function parseMsg(data) {
     destinataires: (m.recipients || []).map((r) => address(r.name, r.smtpAddress || r.email)).join(', '),
     date: day(m.messageDeliveryTime || m.clientSubmitTime || m.creationTime),
     objet: m.subject || '',
-    texte: m.body || '',
+    texte: m.body?.trim() ? m.body : htmlBody(m),
     attachments: (m.attachments || []).map((a, i) => {
       const file = reader.getAttachment(a);
       return { nom: file.fileName || `piece-jointe-${i + 1}`, data: Buffer.from(file.content), incorporee: !!a.attachmentHidden };
@@ -188,4 +209,4 @@ function markSent(db, echangeId, date = new Date().toLocaleDateString('sv-SE')) 
   })();
 }
 
-module.exports = { read, preview, importMail, draft, markSent };
+module.exports = { htmlText: htmlBody, parseEml, parseMsg, read, preview, importMail, draft, markSent };
