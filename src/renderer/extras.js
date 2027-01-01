@@ -631,23 +631,72 @@ async function extractFields(missionId) {
 async function matrixView(missionId) {
   const d = await extractData(missionId);
   // La matrice ne se saisit pas : elle se déduit des extraits.
+  // La matrice ne se saisit pas : elle se déduit des extraits.
   const how = h('p', {}, 'La matrice se remplit toute seule à partir de l’onglet « Extraits » : « Événement concerné » donne la ligne (les événements viennent de la « Chronologie »), « Qui le dit ou l’écrit » donne la colonne.');
-  if (!d.extraits.length) return h('div', {}, how, h('p', {}, 'Aucun extrait pour le moment.'));
+  if (!d.extraits.length) return h('div', {}, how, h('p', { class: 'vide' }, 'Aucun extrait pour le moment.'));
   const column = (y) => (y.auteur || '').trim() || d.pieceName(y.piece_id) || 'Source non précisée';
-  const columns = [...new Set(d.extraits.map(column))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const count = (name) => d.extraits.filter((y) => column(y) === name).length;
+  // Les sources qui en disent le plus d'abord : les cases vides se regroupent à droite.
+  const columns = [...new Set(d.extraits.map(column))].sort((a, b) => count(b) - count(a) || a.localeCompare(b, 'fr'));
   const rows = d.events.filter((e) => d.extraits.some((y) => y.evenement_id === e.id)).map((e) => [d.eventName(e), d.extraits.filter((y) => y.evenement_id === e.id)]);
   const loose = d.extraits.filter((y) => !y.evenement_id);
   if (loose.length) rows.push(['Sans événement', loose]);
-  const cell = (list) => (list.length ? list.map((y) => h('div', { class: 'extrait' },
-    h('div', { class: 'muted' }, y.statut),
+
+  const statusClass = (statut) => `puce ${statut === 'Fait établi' ? 'fait' : statut === 'Hypothèse de travail' ? 'actif' : 'type'}`;
+  const extract = (y, withSource) => h('div', { class: 'extrait' },
+    withSource && h('strong', {}, column(y)),
+    h('div', {}, h('span', { class: statusClass(y.statut) }, y.statut)),
     h('div', { class: 'texte' }, quoted(y)),
-    y.piece_id ? h('button', { type: 'button', class: 'link', onclick: guard(() => showPieceText(missionId, y.piece_id, y.page)) }, d.sourceOf(y)) : h('div', { class: 'muted' }, 'sans pièce')))
-    : h('span', { class: 'muted' }, 'Rien de relevé'));
-  return h('div', {}, how,
-    h('p', { class: 'muted' }, 'La matrice met les versions côte à côte avec leurs sources. Elle ne dit pas qui dit vrai, et une case vide signifie seulement qu’aucun passage n’a été relevé.'),
-    h('div', { class: 'defile', tabindex: '0', role: 'region', 'aria-label': 'Matrice des faits' },
+    y.piece_id ? h('button', { type: 'button', class: 'link', onclick: guard(() => showPieceText(missionId, y.piece_id, y.page)) }, d.sourceOf(y)) : h('div', { class: 'muted' }, 'sans pièce'));
+
+  let view = localStorage.getItem('matrice-vue') === 'faits' ? 'faits' : 'tableau';
+  const hidden = new Set();
+  const body = h('div');
+  const draw = () => {
+    const shown = columns.filter((c) => !hidden.has(c));
+    if (!shown.length) {
+      body.replaceChildren(h('p', { class: 'vide' }, 'Toutes les sources sont masquées.'));
+      return;
+    }
+    if (view === 'faits') {
+      // Un fait après l'autre, seules les sources qui en parlent : pas de case vide à parcourir.
+      body.replaceChildren(...rows.map(([label, list]) => {
+        const said = shown.flatMap((c) => list.filter((y) => column(y) === c));
+        return h('section', { class: 'card fait' }, h('h2', {}, label),
+          said.length ? h('div', { class: 'versions' }, said.map((y) => extract(y, true))) : h('p', { class: 'muted' }, 'Rien de relevé dans les sources affichées.'));
+      }));
+      return;
+    }
+    body.replaceChildren(h('div', { class: 'defile cadre-matrice', tabindex: '0', role: 'region', 'aria-label': 'Matrice des faits' },
       h('table', { class: 'matrice' },
-        h('caption', {}, `${rows.length} ligne(s), ${columns.length} source(s)`),
-        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fait'), columns.map((c) => h('th', { scope: 'col' }, c)))),
-        h('tbody', {}, rows.map(([label, list]) => h('tr', {}, h('th', { scope: 'row' }, label), columns.map((c) => h('td', {}, cell(list.filter((y) => column(y) === c))))))))));
+        h('caption', {}, `${rows.length} ligne(s), ${shown.length} source(s)`),
+        h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Fait'), shown.map((c) => h('th', { scope: 'col' }, c)))),
+        h('tbody', {}, rows.map(([label, list]) => h('tr', {}, h('th', { scope: 'row' }, label), shown.map((c) => {
+          const found = list.filter((y) => column(y) === c);
+          return h('td', { class: found.length ? '' : 'neant' }, found.length ? found.map((y) => extract(y)) : h('span', { class: 'muted' }, 'Rien de relevé'));
+        })))))));
+  };
+  const views = Object.entries({ tableau: 'Tableau', faits: 'Fait par fait' }).map(([key, text]) => {
+    const b = button(text, async () => {
+      view = key;
+      localStorage.setItem('matrice-vue', key);
+      for (const other of views) other.setAttribute('aria-pressed', String(other === b));
+      draw();
+    }, 'choix');
+    b.setAttribute('aria-pressed', String(view === key));
+    return b;
+  });
+  const sources = columns.map((c) => {
+    const box = h('input', { type: 'checkbox', checked: true, 'data-outil': 'oui' });
+    box.addEventListener('change', () => { if (box.checked) hidden.delete(c); else hidden.add(c); draw(); });
+    return h('label', { class: 'check' }, box, ` ${c} (${count(c)})`);
+  });
+  draw();
+  return h('div', {},
+    h('details', { class: 'aide' }, h('summary', {}, 'Comment lire la matrice'), how,
+      h('p', {}, 'La matrice met les versions côte à côte avec leurs sources. Elle ne dit pas qui dit vrai, et une case vide signifie seulement qu’aucun passage n’a été relevé.')),
+    h('div', { class: 'row barre-matrice' },
+      h('div', { class: 'grow row', role: 'group', 'aria-label': 'Présentation' }, views)),
+    h('details', { class: 'card filtre' }, h('summary', {}, `Sources affichées (${columns.length})`), h('div', { class: 'grille-sources' }, sources)),
+    body);
 }

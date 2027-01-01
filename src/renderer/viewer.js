@@ -226,19 +226,17 @@ async function showViewer(missionId, piece, number = 1) {
 
   const exporter = (text, format) => button(text, async () => { if (await call('note:export', piece.id, format)) toast('Relevé exporté. Il n’est pas chiffré.'); });
 
-  ecranDossier(missionId, 'Lecture des pièces', h('p', {}, button('Retour aux pièces', back, 'retour')), h('h1', {}, name),
-    h('p', { class: 'muted' }, page.lignes.length ? 'Choisissez un surligneur, puis cliquez des lignes ou glissez la souris pour tracer une zone, et « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
+  // Le document à gauche ; à droite, ce qu'on en fait, toujours à portée.
+  ecranDossier(missionId, 'Lecture des pièces', h('div', { class: 'lecture' },
+    h('div', { class: 'titre-lecture' }, button('Retour aux pièces', back, 'retour'), h('h1', {}, name)),
+    h('p', { class: 'conseil' }, page.lignes.length ? 'Choisissez un surligneur, puis cliquez des lignes ou glissez la souris pour tracer une zone, et « Surligner ». Le fichier n’est pas modifié : les annotations sont rangées à part.'
       : 'Page numérisée : glissez la souris sur l’image pour tracer une zone, son texte est relevé. Tracez une seule colonne à la fois.'),
     h('div', { class: 'barre-doc', role: 'group', 'aria-label': 'Se déplacer dans le document' }, pager, zoomBar),
     h('div', { class: 'visionneuse' }, frame,
       h('div', { class: 'outils' },
-        h('div', { class: 'card actions-doc' }, h('h2', {}, 'Agir sur le document'), status,
-          h('label', {}, 'Texte relevé', quote), palette, renamer,
-          h('label', {}, 'Commentaire', comment),
-          h('div', { class: 'row' },
+        h('div', { class: 'card actions-doc' }, h('h2', {}, 'Agir sur le document'), status, palette, renamer,
+          h('div', { class: 'gestes' },
             button('Surligner', save('Surlignage'), 'primary'),
-            button('Commenter', save('Commentaire')),
-            button('Ajouter un signet', save('Signet')),
             button('Relever un extrait', async () => {
               await pending;
               const { fields } = await extractFields(missionId);
@@ -248,14 +246,19 @@ async function showViewer(missionId, piece, number = 1) {
               }, [button('Annuler', async () => { if (leave()) slot.replaceChildren(); })]);
               slot.replaceChildren(editor);
               editor.querySelector('[name=texte]').focus();
-            })),
+              editor.scrollIntoView({ block: 'nearest' });
+            }, 'primary'),
+            button('Commenter', save('Commentaire')),
+            button('Ajouter un signet', save('Signet'))),
+          h('label', {}, 'Texte relevé', quote),
+          h('label', {}, 'Commentaire', comment),
           slot),
         h('h2', {}, `Annotations de la pièce (${notes.length})`),
-        notes.length ? notes.map((n) => h('div', { class: 'card' },
+        notes.length ? notes.map((n) => h('div', { class: `card annotation ${n.genre === 'Surlignage' ? n.couleur || 'jaune' : ''}` },
           h('strong', {}, `Page ${n.page} · ${n.genre}`),
           n.genre === 'Surlignage' && h('div', {}, h('span', { class: `pastille ${n.couleur || 'jaune'}` }, subjects[n.couleur || 'jaune'])),
           n.ancienne && h('div', { class: 'late' }, 'Faite sur un fichier remplacé depuis : non affichée sur la page.'),
-          n.texte && h('div', {}, `« ${n.texte} »`),
+          n.texte && h('blockquote', {}, `« ${n.texte} »`),
           n.commentaire && h('div', { class: 'muted' }, n.commentaire),
           h('div', { class: 'row' },
             button(`Aller à la page ${n.page}`, go(n.page)),
@@ -263,9 +266,9 @@ async function showViewer(missionId, piece, number = 1) {
               if (!window.confirm('Supprimer cette annotation ?')) return;
               await call('note:remove', n.id);
               await showViewer(missionId, piece, page.number);
-            }))))
-          : h('p', { class: 'muted' }, 'Aucune annotation.'),
-        h('div', { class: 'row' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (ODT)', 'odt'), exporter('Relevé (PDF)', 'pdf')))));
+            }, 'danger'))))
+          : h('p', { class: 'vide' }, 'Aucune annotation.'),
+        h('div', { class: 'row', role: 'group', 'aria-label': 'Exporter le relevé' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (ODT)', 'odt'), exporter('Relevé (PDF)', 'pdf'))))));
 }
 
 // Étiquettes proposées pour les pièces qui n'en ont pas : rien n'est appliqué sans validation.

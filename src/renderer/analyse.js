@@ -10,6 +10,8 @@ function analysis(m) {
   const parent = ['mission_id', id];
   const flags = h('div');
   const pending = h('div');
+  // Le bilan en tête : chaque tuile mène à sa partie.
+  const totals = h('div', { class: 'tuiles', role: 'navigation', 'aria-label': 'Parties de l’analyse' });
   const results = h('div');
   let extraits = [];
   let pieces = [];
@@ -37,7 +39,29 @@ function analysis(m) {
       ? h('ul', { class: 'card checks' }, res.open.map((s) => h('li', {}, h('strong', {}, `${s.nature} : `), s.texte)))
       : h('p', { class: 'muted' }, 'Aucune contradiction, question posée ou hypothèse en attente.'));
   };
-  const refreshed = async () => { await load(); await drawFlags(); };
+  const refreshed = async () => { await load(); await drawFlags(); await drawTotals(); };
+  const anchors = {};
+  const anchor = (key, title) => {
+    anchors[key] = h('h2', { class: 'ancre', tabindex: '-1' }, title);
+    return anchors[key];
+  };
+  async function drawTotals() {
+    const [res, links, gapsRows] = await Promise.all([call('analyse:signals', id), call('data:list', 'rapprochement', id), call('data:list', 'lacune', id)]);
+    const tile = (value, label, key, tone) => {
+      const b = button('', async () => {
+        const target = key === 'liens' ? box.querySelector('[data-partie="liens"]') : key === 'hypotheses' ? theories : key === 'manques' ? box.querySelector('[data-partie="manques"]') : anchors[key];
+        target.scrollIntoView({ behavior: 'smooth' });
+      }, `tuile ${tone || ''}`);
+      b.replaceChildren(h('span', { class: 'chiffre' }, String(value)), h('span', {}, label));
+      return b;
+    };
+    const open = gapsRows.filter((x) => x.etat !== 'Résolue').length;
+    totals.replaceChildren(
+      tile(res.signals.length, 'à vérifier', 'verifier', res.signals.length ? 'urgent' : 'calme'),
+      tile(links.length, links.length > 1 ? 'rapprochements' : 'rapprochement', 'liens'),
+      tile(hypotheses.length, hypotheses.length > 1 ? 'hypothèses' : 'hypothèse', 'hypotheses'),
+      tile(open, open > 1 ? 'questions ouvertes' : 'question ouverte', 'manques', open ? 'or' : 'calme'));
+  }
 
   const options = (rows, text) => [['', 'Choisir…'], ...rows.map((r) => [r.id, text(r)])];
   const links = () => collection({
@@ -49,7 +73,7 @@ function analysis(m) {
         ['extrait_a', 'Premier extrait', 'select', options(extraits, label)], ['extrait_b', 'Second extrait', 'select', options(extraits, label)],
         ['etat', 'État', 'select', ['À éclaircir', 'Éclairci', 'Maintenu']], ['note', 'Commentaire', 'textarea'], ['retenu', 'Reprendre dans le rapport', 'select', ['oui', 'non']]];
     },
-    line: (r) => [h('strong', {}, `${r.relation === 'Contredit' ? 'Contradiction' : r.relation === 'Corrobore' ? 'Corroboration' : 'Nuance'} · ${r.objet}`),
+    line: (r) => [h('span', { class: `puce ${r.relation === 'Contredit' ? 'urgent' : r.relation === 'Corrobore' ? 'fait' : 'actif'}`, 'aria-hidden': 'true' }, r.relation === 'Contredit' ? '≠' : r.relation === 'Corrobore' ? '=' : '≈'), ' ', h('strong', {}, `${r.relation === 'Contredit' ? 'Contradiction' : r.relation === 'Corrobore' ? 'Corroboration' : 'Nuance'} · ${r.objet}`),
       h('div', { class: 'muted' }, `${r.etat}${r.retenu === 'non' ? ' · hors rapport' : ''}`),
       h('div', { class: 'face' }, quote(extraits.find((x) => x.id === r.extrait_a)), quote(extraits.find((x) => x.id === r.extrait_b))),
       r.note && h('p', {}, r.note)],
@@ -115,11 +139,14 @@ function analysis(m) {
   load().then(() => {
     box.replaceChildren(
       h('p', { class: 'muted' }, 'Ces outils rapprochent et signalent. Ils ne disent pas qui dit vrai et ne concluent pas à votre place.'),
-      h('h2', {}, 'À vérifier'), flags,
-      h('h2', {}, 'Avant de conclure'), pending,
-      links(), theories, evidence, gaps(),
+      totals,
+      h('div', { class: 'duo' },
+        h('section', { class: 'signaux' }, anchor('verifier', 'À vérifier'), flags),
+        h('section', {}, h('h2', {}, 'Avant de conclure'), pending)),
+      h('div', { 'data-partie': 'liens' }, links()), theories, evidence, h('div', { 'data-partie': 'manques' }, gaps()),
       h('h2', {}, 'Synthèse sur un sujet'), search, results);
     drawTheories();
+    drawTotals().catch((err) => toast(err.message, true));
   }).catch((err) => toast(err.message, true));
   return box;
 }

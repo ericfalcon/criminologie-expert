@@ -356,6 +356,8 @@ let lastPage;
   await click('Analyse');
   await page.getByText('Nombre de couteaux').first().waitFor();
   await page.getByText('Registre des hypothèses').waitFor();
+  await page.locator('.tuiles[role="navigation"] button').nth(3).waitFor();
+  await page.screenshot({ path: path.join(shots, 'analyse-haut.png') });
   await page.getByText('Éléments pour et contre').waitFor();
   await page.getByLabel('Personne, organisation, lieu ou mot', { exact: true }).fill('Logre');
   await click('Rassembler');
@@ -872,6 +874,18 @@ let lastPage;
   await page.getByRole('columnheader', { name: 'Voisin FICTIF' }).waitFor();
   await audit('matrice');
   await page.screenshot({ path: path.join(shots, 'matrice.png') });
+  // La même matière, fait par fait, et une source masquée.
+  await click('Fait par fait');
+  await page.locator('section.fait').first().waitFor();
+  await audit('matrice fait par fait');
+  await page.screenshot({ path: path.join(shots, 'faits.png') });
+  await page.getByText(/^Sources affichées/).click();
+  const dits = await page.locator('section.fait .extrait').count();
+  await page.locator('.grille-sources input').first().uncheck();
+  assert.ok(await page.locator('section.fait .extrait').count() < dits);
+  await page.locator('.grille-sources input').first().check();
+  await click('Tableau');
+  await page.getByRole('region', { name: 'Matrice des faits' }).waitFor();
   await page.screenshot({ path: path.join(shots, 'texte.png') });
 
   // Le clavier seul permet de créer un élément, et le focus n'est pas perdu.
