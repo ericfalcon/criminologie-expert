@@ -93,6 +93,17 @@ function load(db) {
       const article = piece(cote, `${journal}, ${date}`, dossier);
       for (const [statut, texte, avant = ''] of lignes) repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur: `${avant}${journal}`, retenu: 'oui' });
     }
+    // Second lot : Criminocorpus (pz-502-02 et VU) et Gallica.
+    for (const [cote, titre, origine, event, statut, texte, auteur] of [
+      ['P10', 'L’Éclaireur de l’Est, « Deux bonnes assassinent leur patronne et sa fille », février 1933', 'Criminocorpus, dossier pz-502-02', crime, 'Information tirée d’une pièce', 'Elles ont fait des aveux et déclaré qu’elles avaient commis leur acte à la suite de reproches de Mme Lancelin.', 'L’Éclaireur de l’Est'],
+      ['P11', 'Police Magazine, « A-t-on condamné deux folles ? », novembre 1933', 'Criminocorpus, dossier pz-502-02', verdict, 'Hypothèse de travail', 'Ce sont deux folles qui ont été condamnées par le jury de la Sarthe ?', 'Police Magazine (M. C.)'],
+      ['P12', 'Le Petit Parisien, 30 septembre 1933', 'Source gallica.bnf.fr / Bibliothèque nationale de France, ark:/12148/bpt6k627867t', verdict, 'Information tirée d’une pièce', 'C’est le visage fermé, le regard fixe que les inculpées écoutent le récit fait par le président de leur horrible forfait', 'Le Petit Parisien'],
+      ['P13', 'VU n° 290, L. Martin-Chauffier, « Les mauvaises brebis du Bon Pasteur », 1933', 'Criminocorpus', crime, 'Analyse', 'Les sœurs Papin : un crime sans motif', 'VU (couverture)'],
+    ]) {
+      const article = piece(cote, titre, origine);
+      repo.save(db, 'extrait', { mission_id: m.id, piece_id: article.id, page: 1, evenement_id: event.id, statut, texte, auteur, retenu: 'oui' });
+    }
+
     // La même peine, avec une durée d'interdiction différente : à vérifier sur les minutes.
     repo.save(db, 'extrait', { mission_id: m.id, piece_id: chapitre.id, evenement_id: verdict.id, statut: 'Information tirée d’une pièce', auteur: 'I. Garcin-Marrou (2023)', texte: 'Léa Papin est condamnée à dix ans de travaux forcés et dix ans d’interdiction de séjour.', commentaire: 'Reformulation, non citation. L’Humanité du 1er octobre et Le Journal du 30 septembre 1933 indiquent vingt ans : à vérifier sur les minutes.', retenu: 'oui' });
 
