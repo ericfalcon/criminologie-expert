@@ -25,16 +25,25 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
       - run: node scripts/verifier-lecteur.js dist/win-unpacked/resources
         if: github.event_name == 'workflow_dispatch'
-      # Deux téléchargements distincts : on ne prend que la version voulue.
+      # Version en dossier : décompressée une fois, elle s'ouvre sans attente.
+      - run: Set-Content -Path dist/win-unpacked/portable.txt -Encoding utf8 -Value 'Les données sont rangées dans le dossier Syndesinoema-Data, ici. Ne supprimez pas ce dossier en remplaçant le logiciel.'
+        if: github.event_name == 'workflow_dispatch'
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: criminologie-expert-portable
-          path: dist/CriminologieExpert-Portable-*.exe
+          name: syndesinoema-portable-dossier
+          path: dist/win-unpacked
+          if-no-files-found: error
+      # Téléchargements distincts : on ne prend que la version voulue.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: syndesinoema-portable
+          path: dist/Syndesinoema-Portable-*.exe
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
-          name: criminologie-expert-installateur
-          path: dist/CriminologieExpert-Setup-*.exe
+          name: syndesinoema-installateur
+          path: dist/Syndesinoema-Setup-*.exe
           if-no-files-found: error

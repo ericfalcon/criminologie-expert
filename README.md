@@ -1,6 +1,14 @@
-# Criminologie Expert
+# Syndesinoema
+
+*Relier pour donner du sens.* (anciennement « Criminologie Expert » ; les données créées sous ce nom sont retrouvées telles quelles.)
 
 Logiciel de bureau, hors ligne, pour le criminologue expert libéral. Version 0.1 : prototype à présenter à des praticiens.
+
+## Quelle version prendre ?
+
+- **Installateur** : ouverture rapide, données dans le profil Windows.
+- **Portable en dossier** : à décompresser une fois, puis lancer `Syndesinoema.exe`. Ouverture rapide ; les données restent dans le dossier, qui peut aller sur une clé USB.
+- **Portable en un seul fichier** : pratique à copier, mais il se décompresse à chaque lancement, ce qui prend du temps.
 
 ## Missions couvertes
 

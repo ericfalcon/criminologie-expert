@@ -203,9 +203,9 @@ async function showLock() {
   const state = await call('session:state');
   const password = h('input', { type: 'password', name: 'password', required: true, autocomplete: 'off' });
   const confirmation = h('input', { type: 'password', name: 'confirmation', required: true, autocomplete: 'off' });
-  document.title = 'Verrouillé – Criminologie Expert';
+  document.title = 'Verrouillé – Syndesinoema';
   const el = h('form', { class: 'card lock' },
-    h('h1', {}, 'Criminologie Expert'),
+    h('h1', {}, h('img', { class: 'logo', src: '../assets/marque/logo.png', alt: 'Syndesinoema. Relier pour donner du sens.' })),
     h('p', { class: 'muted' }, state.exists
       ? 'Saisissez votre mot de passe.'
       : `Choisissez un mot de passe d'au moins ${state.minPassword} caractères. Il chiffre vos dossiers : s'il est perdu, ils sont irrécupérables.`),
@@ -284,7 +284,7 @@ function layout(active, ...content) {
   root.replaceChildren(
     h('button', { type: 'button', class: 'skip', onclick: () => main.focus() }, 'Aller au contenu'),
     h('header', {},
-      h('strong', {}, 'Criminologie Expert'),
+      h('strong', { class: 'marque-nom' }, h('img', { src: '../assets/marque/icone.png', alt: '' }), 'Syndesinoema'),
       h('nav', { 'aria-label': 'Menu principal' },
       nav('accueil', 'Accueil', () => showHome()),
       nav('missions', 'Missions', () => showMissions()),
@@ -295,7 +295,7 @@ function layout(active, ...content) {
   window.scrollTo(0, 0);
   const heading = main.querySelector('h1');
   if (heading) {
-    document.title = `${heading.textContent} – Criminologie Expert`;
+    document.title = `${heading.textContent} – Syndesinoema`;
     heading.tabIndex = -1;
     heading.focus();
   }
@@ -315,7 +315,7 @@ async function quickLock() {
   const password = h('input', { type: 'password', required: true, autocomplete: 'off' });
   root.hidden = true;
   document.getElementById('toast').textContent = '';
-  document.title = 'Verrouillé – Criminologie Expert';
+  document.title = 'Verrouillé – Syndesinoema';
   const el = h('form', { class: 'card lock' }, h('h1', {}, 'Écran verrouillé'), h('label', {}, 'Mot de passe', password),
     h('button', { type: 'submit', class: 'primary' }, 'Reprendre'));
   el.addEventListener('submit', guard(async () => {

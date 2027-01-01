@@ -36,11 +36,9 @@ const integrity = require('./core/integrity');
 const recovery = require('./core/recovery');
 const vault = require('./core/vault');
 
-if (process.env.PORTABLE_EXECUTABLE_DIR) {
-  app.setPath('userData', path.join(process.env.PORTABLE_EXECUTABLE_DIR, 'Criminologie-Data'));
-} else if (process.env.CRIMINOLOGIE_DATA_DIR) {
-  app.setPath('userData', process.env.CRIMINOLOGIE_DATA_DIR);
-}
+const donnees = require('./core/donnees');
+const portableDir = process.env.PORTABLE_EXECUTABLE_DIR || (app.isPackaged ? donnees.folderOf(process.execPath) : undefined);
+app.setPath('userData', (!portableDir && process.env.CRIMINOLOGIE_DATA_DIR) || donnees.dataDir({ appData: app.getPath('appData'), portableDir }));
 
 const PAGE = path.join(__dirname, 'renderer', 'index.html');
 let win = null;
@@ -642,7 +640,8 @@ function createWindow() {
     height: 840,
     minWidth: 480,
     minHeight: 400,
-    title: 'Criminologie Expert',
+    title: 'Syndesinoema',
+    icon: path.join(__dirname, 'assets', 'marque', 'icone.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   win.webContents.on('before-input-event', (event, input) => {

@@ -1,7 +1,7 @@
 {
   "name": "criminologie-expert",
   "version": "0.1.0",
-  "description": "Logiciel de bureau pour le criminologue expert libéral",
+  "description": "Syndesinoema : analyse et gestion de situations complexes, pour criminologues, enquêteurs et experts",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -42,16 +42,18 @@
   "type": "commonjs",
   "build": {
     "appId": "fr.ericfalcon.criminologie-expert",
-    "productName": "Criminologie Expert",
+    "productName": "Syndesinoema",
     "directories": {
       "output": "dist"
     },
     "files": [
       "src/**/*",
+      "!src/assets/marque/attente.bmp",
       "package.json"
     ],
     "npmRebuild": false,
     "win": {
+      "icon": "src/assets/marque/icone.png",
       "target": [
         "nsis",
         "portable"
@@ -60,10 +62,11 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "artifactName": "CriminologieExpert-Setup-${version}.${ext}"
+      "artifactName": "Syndesinoema-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "CriminologieExpert-Portable-${version}.${ext}"
+      "splashImage": "src/assets/marque/attente.bmp",
+      "artifactName": "Syndesinoema-Portable-${version}.${ext}"
     },
     "asarUnpack": [
       "node_modules/**",

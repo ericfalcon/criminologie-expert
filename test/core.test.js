@@ -1256,6 +1256,24 @@ test('couleurs et surlignement : gardés depuis l’éditeur, rien hors de la pa
   assert.strictEqual(markup.strip('⟦c=inconnue|x⟧ ⟦c=rouge|y'), '⟦c=inconnue|x⟧ ⟦c=rouge|y');
 });
 
+test('changement de nom : une base existante reste trouvée, une nouvelle va sous le nouveau nom', () => {
+  const { dataDir } = require('../src/core/donnees');
+  const root = path.dirname(tmp());
+  const put = (dir) => { fs.mkdirSync(path.join(root, dir), { recursive: true }); fs.writeFileSync(path.join(root, dir, 'dossiers.db'), 'x'); };
+  assert.strictEqual(dataDir({ appData: root }), path.join(root, 'Syndesinoema'));
+  assert.strictEqual(dataDir({ portableDir: root }), path.join(root, 'Syndesinoema-Data'));
+  put('Criminologie Expert');
+  put('Criminologie-Data');
+  assert.strictEqual(dataDir({ appData: root }), path.join(root, 'Criminologie Expert'));
+  assert.strictEqual(dataDir({ portableDir: root }), path.join(root, 'Criminologie-Data'));
+  put('criminologie-expert');
+  assert.strictEqual(dataDir({ appData: root }), path.join(root, 'criminologie-expert'));
+  const { folderOf } = require('../src/core/donnees');
+  assert.strictEqual(folderOf(path.join(root, 'Syndesinoema.exe')), undefined);
+  fs.writeFileSync(path.join(root, 'portable.txt'), 'x');
+  assert.strictEqual(folderOf(path.join(root, 'Syndesinoema.exe')), root);
+});
+
 test('pièce jointe et rapport Word', async () => {
   const db = store.create(tmp(), PASSWORD);
   const m = demo.load(db);
