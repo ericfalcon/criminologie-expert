@@ -1386,3 +1386,35 @@ test('texte reconnu : paragraphes recollés, débris écartés, mots douteux sig
   ] }] };
   assert.deepEqual(compose(data), { texte: 'La tentative des conseillers a échoué ici.\n\nListe courte\nautre ligne bien plus longue', douteux: ['échoué'] });
 });
+
+test('mise en page : les colonnes sont séparées, une page sans colonnes reste entière', () => {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const { columns } = require('../src/core/layout');
+  // Des « mots » : de petits pavés noirs, rangés en lignes sur les largeurs données.
+  const page = (spans, rule) => {
+    const canvas = createCanvas(1000, 1400);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, 1000, 1400);
+    context.fillStyle = '#000';
+    context.fillRect(60, 60, 880, 30); // un titre sur toute la largeur
+    if (rule) context.fillRect(40, 120, 920, 2); // un filet en travers
+    let seed = 7;
+    const next = (n) => { seed = (seed * 31 + 11) % 997; return seed % n; };
+    for (const [left, right] of spans) {
+      for (let y = 150; y < 1300; y += 18) {
+        for (let x = left; x < right - 20;) {
+          const w = Math.min(14 + next(40), right - x);
+          context.fillRect(x, y, w, 9);
+          x += w + 6;
+        }
+      }
+    }
+    return canvas;
+  };
+  const found = columns(page([[60, 480], [500, 940]], true));
+  const tall = found.filter((b) => b[3] > 0.5);
+  assert.equal(tall.length, 2);
+  assert.ok(tall[0][0] < tall[1][0] && tall[0][0] + tall[0][2] <= tall[1][0]);
+  assert.equal(columns(page([[60, 940]])), null);
+});

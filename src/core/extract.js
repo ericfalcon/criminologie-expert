@@ -16,6 +16,7 @@ const OCR_DPI = 300;
 const OCR_PIXELS = 5000;
 // Taille maximale du texte d'un document Word une fois décompressé.
 const MAX_XML = 50 * 1024 * 1024;
+const { columns } = require('./layout');
 const dirOf = (name) => path.dirname(require.resolve(`${name}/package.json`));
 
 async function recognizer() {
@@ -127,9 +128,42 @@ function compose(data) {
   return { texte: text, douteux: [...doubtful].filter((w) => text.includes(w)) };
 }
 
+// Page en colonnes : chaque bloc est lu seul, le moteur ne peut plus passer d'une colonne à l'autre.
+// Renvoie null si la page n'a pas de colonnes.
+async function byColumns(worker, source) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const sharp = enhance(source);
+  const blocks = columns(source);
+  if (!blocks) return null;
+  const found = [];
+  await worker.setParameters({ tessedit_pageseg_mode: '6' });
+  const margin = 16;
+  const pixels = ([x, y, w, h]) => [x * sharp.width, y * sharp.height, w * sharp.width, h * sharp.height].map(Math.round);
+  for (const block of blocks) {
+    const [left, top, width, height] = pixels(block);
+    const canvas = createCanvas(width + 2 * margin, height + 2 * margin);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(sharp, left, top, width, height, margin, margin, width, height);
+    for (const other of block[4]) {
+      const [x, y, w, h] = pixels(other);
+      context.fillRect(x - left + margin, y - top + margin, w, h);
+    }
+    const { data } = await worker.recognize(canvas.toBuffer('image/png'), {}, { text: true, blocks: true });
+    found.push(...(data.blocks || []));
+  }
+  await worker.setParameters({ tessedit_pageseg_mode: '3' });
+  const read = compose({ blocks: found });
+  // Un découpage qui ne donne rien est abandonné : la page est alors lue en entier.
+  return read.texte ? read : null;
+}
+
 // `second` : une autre préparation de la même page, essayée seulement si la première lecture est
 // mauvaise. La plus sûre des deux est gardée.
-async function recognize(worker, image, second) {
+async function recognize(worker, image, second, page) {
+  const split = page && await page().then((source) => source && byColumns(worker, source));
+  if (split) return split;
   const read = async (png) => (await worker.recognize(png, {}, { text: true, blocks: true })).data;
   let data = await read(image);
   if (second && meanConfidence(data) < POOR) {
@@ -427,7 +461,7 @@ async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
         const found = await ocr(canvas.toBuffer('image/png'), async () => {
           const source = await scanned(engine.pdfjs, page);
           return source && enhance(source);
-        });
+        }, () => scanned(engine.pdfjs, page));
         const read = found.texte;
         // Relecture demandée : le texte reconnu remplace celui du fichier, sauf s'il ne trouve rien.
         if (force ? read : read.length > text.length) {
@@ -524,9 +558,9 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   const type = kind(whole ? input : input.head, name);
   if (!type) return false;
   let worker = null;
-  const ocr = async (image, second) => {
+  const ocr = async (image, second, page) => {
     worker ||= await recognizer();
-    return recognize(worker, image, second);
+    return recognize(worker, image, second, page);
   };
   try {
     if (type === 'pdf') await pdf(input, from, emit, ocr, force, { maxPages, reload });
@@ -535,7 +569,8 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
     else {
       const data = whole ? input : input.read(0, input.size);
       if (type === 'image') {
-        const found = await ocr(await prepare(data), async () => enhance(await require('@napi-rs/canvas').loadImage(data)));
+        const picture = () => require('@napi-rs/canvas').loadImage(data);
+        const found = await ocr(await prepare(data), async () => enhance(await picture()), picture);
         await emit({ page: 1, total: 1, ...found, ocr: true });
       } else await emit({ page: 1, total: 1, texte: tidy(await (type === 'odt' ? odt : docx)(data, maxXml)), ocr: false });
     }

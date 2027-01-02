@@ -15,6 +15,8 @@ let lastPage;
   // APP_BINARY permet de rejouer le parcours sur le logiciel empaqueté.
   const app = await _electron.launch({ executablePath: process.env.APP_BINARY || require('electron'), args: [...(process.env.APP_BINARY ? [] : [path.join(__dirname, '..')]), '--no-sandbox'], env: { ...process.env, CRIMINOLOGIE_DATA_DIR: data } });
   const page = await app.firstWindow();
+  // Sans les fondus : l'audit des contrastes ne doit pas tomber au milieu de l'un d'eux.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   lastPage = page;
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
