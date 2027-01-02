@@ -519,9 +519,14 @@ let lastPage;
   await page.locator('#page-1 .barre-page').getByRole('button', { name: 'Annuler' }).click();
   assert.strictEqual(await page.locator('#page-1 form').count(), 0);
   await page.locator('#page-1 .texte').evaluate((el) => {
+    // Les douze premiers caractères, même si des mots sont soulignés.
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
-    range.setStart(el.firstChild, 0);
-    range.setEnd(el.firstChild, 12);
+    let node = walker.nextNode();
+    range.setStart(node, 0);
+    let left = 12;
+    while (left > node.length) { left -= node.length; node = walker.nextNode(); }
+    range.setEnd(node, left);
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(range);
   });
@@ -535,7 +540,17 @@ let lastPage;
   const avant = await retirer.count();
   await retirer.last().click();
   await page.waitForFunction((n) => document.querySelectorAll('#page-1 details .row').length === n - 1, avant);
+  // L'image de la page accompagne le texte, et s'agrandit pendant la correction.
+  await page.locator('#page-1 .image-page img').waitFor({ timeout: 120000 });
+  await page.locator('#page-1 .douteux').first().waitFor({ state: 'attached' });
   await click('Corriger le texte, page 1');
+  await page.locator('#page-1').getByRole('button', { name: 'Mot douteux suivant' }).click();
+  assert.ok(await page.getByLabel('Texte de la page 1').evaluate((a) => a.selectionEnd > a.selectionStart));
+  await page.locator('#page-1').getByRole('button', { name: 'Zoom +' }).click();
+  await page.locator('#page-1').getByRole('button', { name: 'Zoom +' }).click();
+  await page.locator('#page-1 .image-page').getByText('150 %').waitFor();
+  await audit('correction avec image');
+  await page.screenshot({ path: path.join(shots, 'correction.png') });
   await page.getByLabel('Texte de la page 1').fill('Coupure corrigée à la main.');
   await click('Enregistrer la correction');
   await toast('Texte corrigé.');

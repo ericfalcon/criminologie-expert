@@ -394,8 +394,21 @@ async function showReportModels(typeName = TYPES[0].nom) {
 const LIENS_COURANTS = ['est le parent de', 'est l’enfant de', 'est le frère ou la sœur de', 'est le conjoint de', 'est l’employeur de', 'est employé par', 'habite chez', 'connaît', 'est en conflit avec', 'a agressé', 'est témoin de'];
 
 // Une page de texte lu : correction, extrait et surlignage, avec une barre qui suit le défilement.
-function textPage(missionId, pieceId, p, notes, subjects) {
+function textPage(missionId, pieceId, p, notes, subjects, image) {
   const full = p.texte || '';
+  // Les mots que la reconnaissance n'a pas lus avec assurance.
+  const doubtful = p.douteux ? JSON.parse(p.douteux) : [];
+  const doubt = doubtful.length ? new RegExp(`(?<![\\p{L}\\p{N}])(${doubtful.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}])`, 'gu') : null;
+  // Le texte d'une pièce reste tel quel : les morceaux sont posés sans passer par `h`.
+  const checked = (part) => {
+    if (!doubt) return [part];
+    return part.split(doubt).map((piece, i) => {
+      if (!(i % 2)) return piece;
+      const span = h('span', { class: 'douteux', title: 'Mot à vérifier' });
+      span.textContent = piece;
+      return span;
+    });
+  };
   const text = h('p', { class: 'texte' });
   const highlights = h('div');
   const slot = h('div');
@@ -413,11 +426,11 @@ function textPage(missionId, pieceId, p, notes, subjects) {
       if (end <= done) continue;
       // Le texte d'une pièce reste tel quel : il n'est pas passé par `h`.
       const mark = h('mark', { class: n.couleur || 'jaune', title: subjects[n.couleur || 'jaune'] });
-      mark.textContent = full.slice(Math.max(done, at), end);
-      parts.push(full.slice(done, Math.max(done, at)), mark);
+      mark.replaceChildren(...checked(full.slice(Math.max(done, at), end)));
+      parts.push(...checked(full.slice(done, Math.max(done, at))), mark);
       done = end;
     }
-    parts.push(full.slice(done));
+    parts.push(...checked(full.slice(done)));
     text.replaceChildren(...(full ? parts : ['Aucun texte sur cette page.']));
     highlights.replaceChildren(marks.length ? h('details', {}, h('summary', {}, `Passages surlignés de la page (${marks.length})`),
       marks.map((n) => h('div', { class: 'row' },
@@ -464,7 +477,22 @@ function textPage(missionId, pieceId, p, notes, subjects) {
       toast('Texte corrigé. La recherche en tient compte.');
     }));
     body.replaceChildren(editor);
-    tools(h('button', { type: 'submit', class: 'primary', form: editor.id }, 'Enregistrer la correction'));
+    // D'un mot à vérifier au suivant, le mot sélectionné dans le texte à corriger.
+    const next = doubt && button('Mot douteux suivant', async () => {
+      doubt.lastIndex = area.selectionEnd;
+      const found = doubt.exec(area.value) || (doubt.lastIndex = 0, doubt.exec(area.value));
+      if (!found) return toast('Plus de mot douteux.');
+      const value = area.value;
+      // Le champ défile jusqu'au mot : on mesure la hauteur du texte qui le précède.
+      area.value = value.slice(0, found.index);
+      area.scrollTop = area.scrollHeight;
+      const top = area.scrollTop + area.clientHeight / 2;
+      area.value = value;
+      area.focus();
+      area.setSelectionRange(found.index, found.index + found[0].length);
+      area.scrollTop = top;
+    });
+    tools([h('button', { type: 'submit', class: 'primary', form: editor.id }, 'Enregistrer la correction'), next]);
     area.focus();
   };
 
@@ -504,7 +532,7 @@ function textPage(missionId, pieceId, p, notes, subjects) {
     const actions = [
       button(`Corriger le texte, page ${p.page}`, correct),
       button(`Relever un extrait, page ${p.page}`, quote, open ? '' : 'primary'),
-      open && open !== true ? open : null,
+      ...(Array.isArray(open) ? open : []),
       open ? button('Annuler', cancel) : null,
       !open && full ? button('Surligner la sélection', highlight) : null,
       !open && full ? h('label', {}, 'Surligneur', pick) : null,
@@ -515,14 +543,23 @@ function textPage(missionId, pieceId, p, notes, subjects) {
   }
   tools(false);
   paint();
+  // Au-delà d'un mot sur sept, le soulignement couvrirait la page : il reste à demander.
+  const show = h('input', { type: 'checkbox', checked: doubtful.length * 7 <= full.split(/\s+/).length, 'data-outil': 'oui' });
+  body.classList.toggle('sans-reperes', !show.checked);
+  show.addEventListener('change', () => body.classList.toggle('sans-reperes', !show.checked));
   return h('section', { class: 'card', id: `page-${p.page}`, tabindex: '-1' },
     h('h2', {}, `Page ${p.page}${p.corrige ? ' (texte corrigé par vous)' : p.ocr ? ' (texte reconnu)' : ''}`),
-    bar, slot, body, highlights);
+    bar, slot,
+    h('div', { class: image ? 'face-a-face' : '' }, image,
+      h('div', { class: 'texte-lu' },
+        doubtful.length ? h('label', { class: 'check' }, show, ` Souligner les mots à vérifier (${doubtful.length})`) : null,
+        body, highlights)));
 }
 
 async function showPieceText(missionId, pieceId, target, start = null) {
   const [{ piece, pages: shown, from, total }, notes, subjects] = await Promise.all([call('text:get', pieceId, target ?? null, start), call('note:list', pieceId), call('note:colors')]);
   const name = [piece.cote, piece.titre].filter(Boolean).join(' – ');
+  const pictured = /\.(pdf|jpe?g|png|webp)$/i.test(piece.fichier_nom || '');
   const pager = () => total > shown.length && h('p', { class: 'row' },
     h('span', {}, `Pages ${shown[0]?.page} à ${shown[shown.length - 1]?.page} sur ${total}`),
     from > 0 && button('Pages précédentes', () => leave() && showPieceText(missionId, pieceId, null, Math.max(0, from - 500))),
@@ -532,7 +569,7 @@ async function showPieceText(missionId, pieceId, target, start = null) {
     h('p', { class: 'muted', 'data-texte': piece.id }, textState(piece)),
     h('p', { class: 'muted' }, 'La reconnaissance automatique peut se tromper : vérifiez toute citation sur la pièce originale. L’écriture manuscrite est mal reconnue.'),
     pager(),
-    shown.length ? shown.map((p) => textPage(missionId, pieceId, p, notes, subjects)    ) : h('p', {}, 'Aucun texte disponible pour le moment.'),
+    shown.length ? h('div', { class: 'lecture-texte' }, shown.map((p) => textPage(missionId, pieceId, p, notes, subjects, pictured ? pageImage(pieceId, p.page) : null))) : h('p', {}, 'Aucun texte disponible pour le moment.'),
     pager());
   const found = target && document.getElementById(`page-${target}`);
   if (found) {

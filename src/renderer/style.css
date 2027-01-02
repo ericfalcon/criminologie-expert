@@ -441,3 +441,20 @@ button.tonal, .liste > .card > button.tonal { background: var(--voile); border-c
 .vues { justify-content: space-between; align-items: center; }
 .vues > .row { margin: 0; }
 .vues > div:has(> .card) { flex: 1 1 100%; order: 2; }
+
+/* ── Texte reconnu : l'image de la page à côté ── */
+main:has(.lecture-texte) { max-width: 1600px; }
+.face-a-face { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.image-page { position: sticky; top: 74px; }
+.image-page .zoom { align-items: center; margin-bottom: 8px; }
+.image-page .cadre { height: calc(100vh - 150px); min-height: 22rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: grab; }
+.image-page .cadre:active { cursor: grabbing; }
+.image-page .feuille { position: relative; cursor: inherit; }
+.image-page img { display: block; width: 100%; user-select: none; }
+.image-page .cadre p { padding: 12px; }
+.texte-lu { min-width: 0; }
+.face-a-face .feuille-texte .texte { max-width: none; margin-top: 4px; padding: 20px 24px; }
+.face-a-face .feuille-texte .correction { box-sizing: border-box; height: calc(100vh - 190px); min-height: 22rem; margin-top: 4px; padding: 20px 24px; resize: vertical; }
+.douteux { text-decoration: underline wavy #b07d00; text-decoration-thickness: 1px; text-underline-offset: 3px; background: #fff6dc; }
+.sans-reperes .douteux { text-decoration: none; background: none; }
+@media (max-width: 900px) { .face-a-face { grid-template-columns: minmax(0, 1fr); } .image-page { position: static; } .image-page .cadre { height: 60vh; } }

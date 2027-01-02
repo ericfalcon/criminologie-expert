@@ -389,10 +389,10 @@ function nextToRead(db) {
   }
 }
 
-function savePage(db, pieceId, { page, total, texte, ocr }) {
+function savePage(db, pieceId, { page, total, texte, ocr, douteux }) {
   db.transaction(() => {
     if (!db.prepare('SELECT 1 FROM texte_piece WHERE piece_id = ? AND page = ?').get(pieceId, page)) {
-      db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr) VALUES (?, ?, ?, ?)').run(pieceId, page, texte, ocr ? 1 : 0);
+      db.prepare('INSERT INTO texte_piece (piece_id, page, texte, ocr, douteux) VALUES (?, ?, ?, ?, ?)').run(pieceId, page, texte, ocr ? 1 : 0, douteux?.length ? JSON.stringify(douteux) : null);
     }
     db.prepare('UPDATE piece SET texte_pages = ? WHERE id = ?').run(total, pieceId);
   })();
@@ -440,7 +440,7 @@ function pieceText(db, pieceId, target = null, start = null) {
   const from = Math.max(0, start ?? before - (before % TRANCHE.pages));
   const pages = [];
   let size = 0;
-  for (const p of db.prepare('SELECT page, texte, ocr, corrige FROM texte_piece WHERE piece_id = ? ORDER BY page LIMIT ? OFFSET ?').iterate(pieceId, TRANCHE.pages, from)) {
+  for (const p of db.prepare('SELECT page, texte, ocr, corrige, douteux FROM texte_piece WHERE piece_id = ? ORDER BY page LIMIT ? OFFSET ?').iterate(pieceId, TRANCHE.pages, from)) {
     pages.push(p);
     size += p.texte.length;
     // On va toujours jusqu'à la page demandée.

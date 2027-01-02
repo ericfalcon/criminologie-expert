@@ -31,6 +31,11 @@ async function recognizer() {
   return worker;
 }
 
+// Sous cette sûreté moyenne, une page numérisée est relue avec une image préparée.
+const POOR = 75;
+// Au-dessous, un mot est signalé à vérifier.
+const DOUBT = 60;
+
 const tidy = (text) => String(text || '').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 function kind(data, name) {
@@ -42,6 +47,99 @@ function kind(data, name) {
   if (/\.odt$/i.test(name)) return 'odt';
   if (/\.(txt|csv|md)$/i.test(name)) return 'texte';
   return null;
+}
+
+const wordsOf = (data) => (data.blocks || []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
+const meanConfidence = (data) => {
+  const words = wordsOf(data).filter((w) => /\p{L}{3}/u.test(w.text));
+  return words.length ? words.reduce((sum, w) => sum + w.confidence, 0) / words.length : 0;
+};
+
+// Agrandie et plus contrastée, une petite image granuleuse (vieux journal, photocopie) se lit bien mieux.
+function enhance(source) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const factor = Math.max(1, Math.min(3, 3072 / source.width, 5000 / source.height));
+  const canvas = createCanvas(Math.round(source.width * factor), Math.round(source.height * factor));
+  const context = canvas.getContext('2d');
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.imageSmoothingQuality = 'high';
+  context.filter = 'contrast(1.6) brightness(1.1)';
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+// La page à la résolution de sa numérisation : l'agrandissement du moteur PDF brouille les lettres.
+// Renvoie null pour une page qui n'est pas une image de toute la page.
+async function scanned(pdfjs, page) {
+  const { createCanvas } = require('@napi-rs/canvas');
+  const base = page.getViewport({ scale: 1 });
+  const ops = await page.getOperatorList();
+  let native = 0;
+  ops.fnArray.forEach((fn, i) => {
+    if (fn !== pdfjs.OPS.paintImageXObject) return;
+    const [, width, height] = ops.argsArray[i];
+    if (width > native && width >= base.width * 0.9 && Math.abs(width / height - base.width / base.height) < 0.15) native = width;
+  });
+  if (!native) return null;
+  const viewport = page.getViewport({ scale: Math.min(native / base.width, OCR_PIXELS / Math.max(base.width, base.height)) });
+  const canvas = createCanvas(Math.round(viewport.width), Math.round(viewport.height));
+  await page.render({ canvas, viewport }).promise;
+  return canvas;
+}
+
+// Une ligne faite de traits, de taches ou de signes isolés, sans rien de sûr.
+const debris = (line) => line.confidence < 35 && !line.words.some((w) => w.confidence >= 40 && /[\p{L}\p{N}]{2}/u.test(w.text));
+// Le filet entre deux colonnes, lu comme un signe au bout de la ligne.
+const ruleMark = /^[|¦\[\]\\/_~=—–-]+$/u;
+
+// Les lignes d'un paragraphe sont réunies et les mots coupés recollés. Une ligne nettement plus
+// courte que les autres reste seule : titre, liste, adresse, fin de paragraphe.
+function compose(data) {
+  const paragraphs = [];
+  const doubtful = new Set();
+  for (const paragraph of (data.blocks || []).flatMap((b) => b.paragraphs)) {
+    const lines = [];
+    for (const line of paragraph.lines) {
+      if (debris(line)) continue;
+      const words = [...line.words];
+      while (words.length && ruleMark.test(words[0].text) && words[0].confidence < 70) words.shift();
+      while (words.length > 1 && ruleMark.test(words[words.length - 1].text) && words[words.length - 1].confidence < 70) words.pop();
+      if (!words.length) continue;
+      for (const w of words) {
+        const bare = w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+        if (w.confidence < DOUBT && /\p{L}{2}/u.test(bare)) doubtful.add(bare);
+      }
+      lines.push({ text: words.map((w) => w.text).join(' '), left: line.bbox.x0, right: line.bbox.x1 });
+    }
+    if (!lines.length) continue;
+    const left = Math.min(...lines.map((l) => l.left));
+    const width = Math.max(...lines.map((l) => l.right)) - left;
+    let text = '';
+    lines.forEach((line, i) => {
+      if (!i) text = line.text;
+      else if (/\p{L}-$/u.test(text) && /^\p{Ll}/u.test(line.text)) text = text.slice(0, -1) + line.text;
+      else text += `${lines[i - 1].right - left > width * 0.8 ? ' ' : '\n'}${line.text}`;
+    });
+    paragraphs.push(text);
+  }
+  const text = tidy(paragraphs.join('\n\n'));
+  return { texte: text, douteux: [...doubtful].filter((w) => text.includes(w)) };
+}
+
+// `second` : une autre préparation de la même page, essayée seulement si la première lecture est
+// mauvaise. La plus sûre des deux est gardée.
+async function recognize(worker, image, second) {
+  const read = async (png) => (await worker.recognize(png, {}, { text: true, blocks: true })).data;
+  let data = await read(image);
+  if (second && meanConfidence(data) < POOR) {
+    const other = await second();
+    if (other) {
+      const again = await read(other.toBuffer('image/png'));
+      if (certainty(wordsOf(again)) > certainty(wordsOf(data))) data = again;
+    }
+  }
+  return compose(data);
 }
 
 // Une coupure étroite ou un format inconnu de Tesseract : décodage et agrandissement avant lecture.
@@ -245,27 +343,34 @@ async function readZone(input, number, [x, y, w, h]) {
     // `base` : les dimensions de la page en points ; `draw` peint la zone demandée à une échelle.
     let base;
     let draw;
+    let sharp = null;
     if (single) {
       const image = await loadImage(single);
       base = { width: 595, height: 595 * image.height / image.width };
       draw = (canvas, scale, left, top) => canvas.getContext('2d').drawImage(image, left, top, base.width * scale, base.height * scale);
+      sharp = enhance(image);
     } else {
       const doc = await task.promise;
       const page = await doc.getPage(Math.min(Math.max(1, Math.trunc(number) || 1), doc.numPages));
       base = page.getViewport({ scale: 1 });
       draw = (canvas, scale, left, top) => page.render({ canvas, viewport: page.getViewport({ scale, offsetX: left, offsetY: top }) }).promise;
+      const source = await scanned(engine.pdfjs, page);
+      if (source) sharp = enhance(source);
     }
     const margin = 12;
     worker = await recognizer();
     const found = [];
     let best = null;
-    // Une grande zone est longue à lire : un seul essai.
-    for (const [dpi, layout] of w * h > 0.15 ? [[300, '3']] : ZONE_TRIES) {
+    // Une grande zone est longue à lire : un seul essai par préparation.
+    const tries = [...(w * h > 0.15 ? [[300, '3']] : ZONE_TRIES), ...(sharp ? [[0, '3'], [0, '6']] : [])];
+    for (const [dpi, layout] of tries) {
       if (layout === '6' && w > COLUMN) continue;
-      const scale = Math.min(dpi / 72, OCR_PIXELS / Math.max(w * base.width, h * base.height));
+      // Sans résolution : l'image préparée, à sa propre taille.
+      const scale = Math.min(dpi ? dpi / 72 : sharp.width / base.width, OCR_PIXELS / Math.max(w * base.width, h * base.height));
       const full = { width: base.width * scale, height: base.height * scale };
       const canvas = createCanvas(Math.ceil(w * full.width) + 2 * margin, Math.ceil(h * full.height) + 2 * margin);
-      await draw(canvas, scale, margin - x * full.width, margin - y * full.height);
+      if (dpi) await draw(canvas, scale, margin - x * full.width, margin - y * full.height);
+      else canvas.getContext('2d').drawImage(sharp, margin - x * full.width, margin - y * full.height, full.width, full.height);
       // Ce qui dépasse de la zone est masqué.
       const context = canvas.getContext('2d');
       context.fillStyle = '#fff';
@@ -311,6 +416,7 @@ async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
       const content = await page.getTextContent();
       let text = tidy(content.items.map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' ')).join(''));
       let recognized = false;
+      let doubtful = [];
       // Une page presque vide est sans doute une image : un simple tampon ne suffit pas à l'exclure.
       if (force || text.length < 200) {
         const base = page.getViewport({ scale: 1 });
@@ -318,15 +424,20 @@ async function pdf(input, from, emit, ocr, force, { maxPages, reload }) {
         const viewport = page.getViewport({ scale });
         const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
         await page.render({ canvas, viewport }).promise;
-        const read = tidy(await ocr(canvas.toBuffer('image/png')));
+        const found = await ocr(canvas.toBuffer('image/png'), async () => {
+          const source = await scanned(engine.pdfjs, page);
+          return source && enhance(source);
+        });
+        const read = found.texte;
         // Relecture demandée : le texte reconnu remplace celui du fichier, sauf s'il ne trouve rien.
         if (force ? read : read.length > text.length) {
           text = read;
           recognized = true;
+          doubtful = found.douteux;
         }
       }
       page.cleanup();
-      await emit({ page: n, total, texte: text, ocr: recognized });
+      await emit({ page: n, total, texte: text, ocr: recognized, douteux: doubtful });
     }
   } catch (err) {
     throw engine.failure || err;
@@ -413,9 +524,9 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   const type = kind(whole ? input : input.head, name);
   if (!type) return false;
   let worker = null;
-  const ocr = async (image) => {
+  const ocr = async (image, second) => {
     worker ||= await recognizer();
-    return (await worker.recognize(image)).data.text;
+    return recognize(worker, image, second);
   };
   try {
     if (type === 'pdf') await pdf(input, from, emit, ocr, force, { maxPages, reload });
@@ -423,8 +534,10 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
     else if (type === 'texte') await text(whole ? [input] : input.chunks(), emit, from, whole ? input.length : input.size);
     else {
       const data = whole ? input : input.read(0, input.size);
-      const content = type === 'image' ? await ocr(await prepare(data)) : await (type === 'odt' ? odt : docx)(data, maxXml);
-      await emit({ page: 1, total: 1, texte: tidy(content), ocr: type === 'image' });
+      if (type === 'image') {
+        const found = await ocr(await prepare(data), async () => enhance(await require('@napi-rs/canvas').loadImage(data)));
+        await emit({ page: 1, total: 1, ...found, ocr: true });
+      } else await emit({ page: 1, total: 1, texte: tidy(await (type === 'odt' ? odt : docx)(data, maxXml)), ocr: false });
     }
   } finally {
     await worker?.terminate();
@@ -432,4 +545,4 @@ async function extract(input, name, emit, from = 1, force = false, { maxPages = 
   return true;
 }
 
-module.exports = { extract, kind, render, readZone };
+module.exports = { extract, kind, render, readZone, compose };

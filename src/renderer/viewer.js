@@ -160,28 +160,7 @@ async function showViewer(missionId, piece, number = 1) {
     if (traced) collect();
   });
 
-  // Zoom : l'image s'agrandit dans son cadre, qui défile.
-  const frame = h('div', { class: 'cadre', tabindex: '0', role: 'region', 'aria-label': 'Image de la page' }, sheet);
-  let zoom = 100;
-  const level = h('span', { role: 'status' }, '100 %');
-  const setZoom = (value) => {
-    const next = Math.min(400, Math.max(50, value));
-    const ratio = next / zoom;
-    zoom = next;
-    sheet.style.width = `${zoom}%`;
-    level.textContent = `${zoom} %`;
-    frame.scrollLeft = (frame.scrollLeft + frame.clientWidth / 2) * ratio - frame.clientWidth / 2;
-    frame.scrollTop = (frame.scrollTop + frame.clientHeight / 2) * ratio - frame.clientHeight / 2;
-  };
-  frame.addEventListener('wheel', (e) => {
-    if (!e.ctrlKey) return;
-    e.preventDefault();
-    setZoom(zoom + (e.deltaY < 0 ? 25 : -25));
-  }, { passive: false });
-  const zoomBar = h('div', { class: 'row' },
-    button('Zoom −', () => setZoom(zoom - 25)), level, button('Zoom +', () => setZoom(zoom + 25)),
-    button('Ajuster à la largeur', () => setZoom(100)));
-
+  const { frame, bar: zoomBar } = zoomable(sheet);
   // Choix du surligneur ; les sujets se renomment pour classer les passages.
   const recolor = (value) => {
     color = value;
@@ -269,6 +248,60 @@ async function showViewer(missionId, piece, number = 1) {
             }, 'danger'))))
           : h('p', { class: 'vide' }, 'Aucune annotation.'),
         h('div', { class: 'row', role: 'group', 'aria-label': 'Exporter le relevé' }, exporter('Relevé (Word)', 'docx'), exporter('Relevé (ODT)', 'odt'), exporter('Relevé (PDF)', 'pdf'))))));
+}
+
+// Zoom : l'image s'agrandit dans son cadre, qui défile.
+function zoomable(sheet, label = 'Image de la page') {
+  const frame = h('div', { class: 'cadre', tabindex: '0', role: 'region', 'aria-label': label }, sheet);
+  let zoom = 100;
+  const level = h('span', { role: 'status' }, '100 %');
+  const setZoom = (value) => {
+    const next = Math.min(400, Math.max(50, value));
+    const ratio = next / zoom;
+    zoom = next;
+    sheet.style.width = `${zoom}%`;
+    level.textContent = `${zoom} %`;
+    frame.scrollLeft = (frame.scrollLeft + frame.clientWidth / 2) * ratio - frame.clientWidth / 2;
+    frame.scrollTop = (frame.scrollTop + frame.clientHeight / 2) * ratio - frame.clientHeight / 2;
+  };
+  frame.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    setZoom(zoom + (e.deltaY < 0 ? 25 : -25));
+  }, { passive: false });
+  const bar = h('div', { class: 'row zoom' },
+    button('Zoom −', () => setZoom(zoom - 25)), level, button('Zoom +', () => setZoom(zoom + 25)),
+    button('Ajuster à la largeur', () => setZoom(100)));
+  return { frame, bar };
+}
+
+// La page numérisée à côté de son texte, dessinée quand elle arrive à l'écran. On la déplace à la souris.
+function pageImage(pieceId, number) {
+  const sheet = h('div', { class: 'feuille' }, h('p', { class: 'muted' }, 'Image en préparation…'));
+  const { frame, bar } = zoomable(sheet, `Image de la page ${number}`);
+  let from = null;
+  frame.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target === frame) return;
+    e.preventDefault();
+    frame.setPointerCapture(e.pointerId);
+    from = [e.clientX + frame.scrollLeft, e.clientY + frame.scrollTop];
+  });
+  frame.addEventListener('pointermove', (e) => {
+    if (!from) return;
+    frame.scrollLeft = from[0] - e.clientX;
+    frame.scrollTop = from[1] - e.clientY;
+  });
+  frame.addEventListener('pointerup', () => { from = null; });
+  const box = h('div', { class: 'image-page' }, bar, frame);
+  const seen = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    seen.disconnect();
+    call('note:page', pieceId, number)
+      .then((shown) => sheet.replaceChildren(h('img', { src: `data:image/jpeg;base64,${shown.image}`, alt: `Page ${number} numérisée`, draggable: 'false' })))
+      .catch(() => sheet.replaceChildren(h('p', { class: 'muted' }, 'Image indisponible.')));
+  }, { rootMargin: '300px' });
+  seen.observe(box);
+  return box;
 }
 
 // Étiquettes proposées pour les pièces qui n'en ont pas : rien n'est appliqué sans validation.

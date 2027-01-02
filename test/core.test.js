@@ -1375,3 +1375,14 @@ test('clé de secours : aucun signe ambigu, et les anciennes clés restent lues'
   assert.equal(ancienne.length, 20);
   assert.deepEqual(recovery.decode('OOOO-0000-0000-0000-0000-0000-0000-25SZ'), [ancienne]);
 });
+
+test('texte reconnu : paragraphes recollés, débris écartés, mots douteux signalés', () => {
+  const { compose } = require('../src/core/extract');
+  const line = (texts, x0, x1, confidence = 90) => ({ confidence, bbox: { x0, x1 }, words: texts.map((t) => (typeof t === 'string' ? { text: t, confidence: 90 } : t)) });
+  const data = { blocks: [{ paragraphs: [
+    { lines: [line(['La', 'tentative', 'des', 'conseil-'], 0, 100), line(['lers', 'a', { text: 'échoué', confidence: 30 }, { text: '|', confidence: 20 }], 0, 98), line(['ici.'], 0, 20)] },
+    { lines: [line([{ text: '=~', confidence: 10 }], 0, 5, 10)] },
+    { lines: [line(['Liste', 'courte'], 0, 30), line(['autre', 'ligne', 'bien', 'plus', 'longue'], 0, 100)] },
+  ] }] };
+  assert.deepEqual(compose(data), { texte: 'La tentative des conseillers a échoué ici.\n\nListe courte\nautre ligne bien plus longue', douteux: ['échoué'] });
+});
